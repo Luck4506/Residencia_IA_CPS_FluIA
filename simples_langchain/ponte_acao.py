@@ -8,7 +8,7 @@ import sys
 RAIZ_ACAO = Path(__file__).resolve().parents[1] / 'rag_agente_acao'
 
 
-def montar_entrada_acao(analise: dict, diagnostico_id: str, texto: str) -> dict:
+def montar_entrada_acao(analise: dict, diagnostico_id: str, texto: str, *, avaliado_em: str) -> dict:
     contexto = analise['contexto']
     perfil = contexto['perfil'].get('dados', {})
     evento = analise.get('evento_aplicativo') or {}
@@ -30,7 +30,12 @@ def montar_entrada_acao(analise: dict, diagnostico_id: str, texto: str) -> dict:
     return {
         'diagnostico_id': diagnostico_id,
         'diagnostico': texto,
-        'evento_detectado': {**evento, 'periodo_uso': analise['periodo_uso']},
+        'evento_detectado': {
+            **evento,
+            'periodo_uso': analise['periodo_uso'],
+            'avaliado_em': avaliado_em,
+            'horario_de_silencio_ativo': False,
+        },
         'objetivos_usuario': [meta['descricao'] for meta in perfil.get('metas', [])],
         'restricoes': [
             *perfil.get('preferencias', []),
@@ -57,12 +62,17 @@ def propor_com_rag(entrada: dict) -> tuple[dict | None, list[dict], str]:
         sys.path.remove(raiz)
 
     evidencias = [{'id': chunk.id, 'texto': chunk.texto} for chunk in chunks]
-    if decisao.ferramenta_solicitada is None:
-        return None, evidencias, decisao.justificativa
-    proposta = {
+    return montar_proposta(decisao), evidencias, decisao.justificativa
+
+
+def montar_proposta(decisao) -> dict | None:
+    ferramenta = decisao.ferramenta_solicitada
+    if ferramenta is None or (isinstance(ferramenta, str) and ferramenta.strip().casefold() in {'', 'null'}):
+        return None
+    return {
         'metodo_acao': {
             'acao': decisao.estrategia_selecionada,
-            'tool': decisao.ferramenta_solicitada,
+            'tool': ferramenta,
             'parametros': decisao.parametros_ferramenta,
         },
         'justificativa': {
@@ -70,4 +80,3 @@ def propor_com_rag(entrada: dict) -> tuple[dict | None, list[dict], str]:
             'evidencias': [decisao.chunk_referencia] if decisao.chunk_referencia else [],
         },
     }
-    return proposta, evidencias, decisao.justificativa

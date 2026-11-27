@@ -1,10 +1,12 @@
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from demo_integracao import HORA_MOCK, MOCK, executar_fluxo
 from integracao_android import EntradaMonitor
+from ponte_acao import montar_proposta
 from prototipo_analista import AgenteAnalista, Avaliacao, Sintese, ler_json
 
 
@@ -59,6 +61,8 @@ def test_encaminha_e_revisa_com_os_trechos_reais_desta_consulta(entrada, agente)
     assert enviado['diagnostico_id'] == resultado['diagnostico_id']
     assert enviado['evento_detectado']['tempo_primeiro_plano_ms'] == 3_480_000
     assert enviado['evento_detectado']['limite_diario_minutos'] == 40
+    assert enviado['evento_detectado']['avaliado_em'] == HORA_MOCK
+    assert enviado['evento_detectado']['horario_de_silencio_ativo'] is False
     assert '58 min' in texto
     assert 'Quantidade de aberturas não informada' in texto
     assert any('13h às 18h' in regra for regra in enviado['restricoes'])
@@ -94,6 +98,11 @@ def test_registra_decisao_sem_acao(entrada, agente):
 
     assert resultado['sem_acao']['chunks_recuperados'] == ['chunk-014']
     assert 'avaliacao' not in resultado
+
+
+@pytest.mark.parametrize('ferramenta', [None, 'null', ''])
+def test_reconhece_saida_sem_ferramenta(ferramenta):
+    assert montar_proposta(SimpleNamespace(ferramenta_solicitada=ferramenta)) is None
 
 
 def test_expediente_confirma_diagnostico_e_interrompe_antes_da_acao(entrada, agente):

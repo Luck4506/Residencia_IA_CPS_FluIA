@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
+from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -62,7 +63,10 @@ def executar_fluxo(
         diagnostico['encaminhamento'] = 'falha_na_sintese'
         return resultado
 
-    entrada_acao = montar_entrada_acao(analise['analise'], diagnostico_id, diagnostico['texto'])
+    hora_local = instante.astimezone(ZoneInfo(entrada.fuso))
+    entrada_acao = montar_entrada_acao(
+        analise['analise'], diagnostico_id, diagnostico['texto'], avaliado_em=hora_local.isoformat(),
+    )
     diagnostico['encaminhamento'] = 'avaliar_proposta'
     try:
         proposta, chunks, justificativa = propor(entrada_acao)
