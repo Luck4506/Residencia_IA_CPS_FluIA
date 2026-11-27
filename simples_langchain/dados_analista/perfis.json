@@ -1,0 +1,62 @@
+{
+  "usuario-demo-tiktok": {
+    "usuario_id": "usuario-demo-tiktok",
+    "metas": [
+      {
+        "descricao": "Limitar o TikTok a 40 minutos por dia.",
+        "limite_diario_minutos": 40,
+        "aplicativos": [
+          "com.zhiliaoapp.musically"
+        ]
+      }
+    ],
+    "preferencias": [
+      "Reduzir o uso gradualmente e manter o TikTok acessível."
+    ]
+  },
+  "usuario-demo-instagram": {
+    "usuario_id": "usuario-demo-instagram",
+    "metas": [
+      {
+        "descricao": "Reduzir as interrupções durante o estudo.",
+        "contexto": "estudo",
+        "aplicativos": [
+          "com.instagram.android"
+        ]
+      }
+    ],
+    "preferencias": [
+      "Continuar recebendo mensagens importantes."
+    ]
+  },
+  "usuario-demo-whatsapp": {
+    "usuario_id": "usuario-demo-whatsapp",
+    "aplicativos_de_trabalho": [
+      "com.whatsapp"
+    ],
+    "metas": [
+      {
+        "descricao": "Manter a comunicação de trabalho disponível."
+      }
+    ]
+  },
+  "usuario-teste-01": {
+    "usuario_id": "usuario-teste-01",
+    "metas": [
+      {
+        "descricao": "Reduzir distrações durante o foco."
+      }
+    ]
+  },
+  "usuario-teste-02": {
+    "usuario_id": "usuario-teste-02",
+    "metas": [
+      {
+        "descricao": "Dedicar mais atenção ao estudo."
+      }
+    ]
+  },
+  "usuario-parcial": {
+    "usuario_id": "usuario-parcial"
+  }
+}

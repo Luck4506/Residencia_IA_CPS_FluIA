@@ -1,0 +1,54 @@
+{
+  "tiktok": {
+    "alerta": {
+      "usuario_id": "usuario-demo-tiktok",
+      "script_origem": "monitor_android",
+      "motivo": "Possível excesso em relação à meta diária para o TikTok.",
+      "horario_alerta": "2026-10-29T16:00:00-03:00",
+      "periodo_uso": {
+        "inicio": "2026-10-29T14:00:00-03:00",
+        "fim": "2026-10-29T16:00:00-03:00"
+      },
+      "evento_aplicativo": {
+        "tipo": "limite_diario_app",
+        "pacote": "com.zhiliaoapp.musically",
+        "aberturas": 10
+      }
+    }
+  },
+  "instagram": {
+    "alerta": {
+      "usuario_id": "usuario-demo-instagram",
+      "script_origem": "monitor_android",
+      "motivo": "Aberturas recorrentes do Instagram durante o estudo.",
+      "horario_alerta": "2026-10-29T15:00:00-03:00",
+      "periodo_uso": {
+        "inicio": "2026-10-29T14:00:00-03:00",
+        "fim": "2026-10-29T15:00:00-03:00"
+      },
+      "evento_aplicativo": {
+        "tipo": "interrupcoes_estudo",
+        "pacote": "com.instagram.android",
+        "aberturas": 8,
+        "aberturas_apos_notificacao": 4
+      }
+    }
+  },
+  "whatsapp": {
+    "alerta": {
+      "usuario_id": "usuario-demo-whatsapp",
+      "script_origem": "monitor_android",
+      "motivo": "Uso frequente do WhatsApp durante o expediente.",
+      "horario_alerta": "2026-10-29T10:00:00-03:00",
+      "periodo_uso": {
+        "inicio": "2026-10-29T08:00:00-03:00",
+        "fim": "2026-10-29T10:00:00-03:00"
+      },
+      "evento_aplicativo": {
+        "tipo": "uso_profissional",
+        "pacote": "com.whatsapp",
+        "aberturas": 32
+      }
+    }
+  }
+}

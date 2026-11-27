@@ -1,0 +1,237 @@
+"""Avalia os fatos do alerta e gera o texto recebido pelo Agente de Ação."""
+
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from contratos_analista import Texto, ler_horario
+
+
+TipoEvento = Literal['limite_diario_app', 'interrupcoes_estudo', 'uso_profissional']
+Contagem = Annotated[int, Field(ge=0)]
+
+
+class EventoAplicativo(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    tipo: TipoEvento
+    pacote: Texto
+    aberturas: Contagem | None = None
+    aberturas_apos_notificacao: Contagem | None = None
+
+    @model_validator(mode='after')
+    def conferir_contagens(self):
+        proximas = self.aberturas_apos_notificacao
+        if proximas is not None and (self.aberturas is None or proximas > self.aberturas):
+            raise ValueError('A contagem após notificações exige o total de aberturas e deve caber nele.')
+        return self
+
+
+@dataclass
+class Conclusao:
+    status: str
+    situacao: str
+    contexto: str
+    hipotese: str | None = None
+
+
+def formatar_duracao(duracao_ms: int) -> str:
+    horas, restante = divmod(duracao_ms, 3_600_000)
+    minutos, restante = divmod(restante, 60_000)
+    partes = []
+
+    if horas:
+        partes.append(f'{horas} h')
+    if minutos:
+        partes.append(f'{minutos} min')
+    if restante:
+        partes.append(f'{restante / 1000:g} s'.replace('.', ','))
+
+    return ' e '.join(partes) or '0 min'
+
+
+def avaliar_limite_diario(evento: dict, app: dict | None, perfil: dict, uso: dict, periodo: dict) -> Conclusao:
+    limites = {
+        meta['limite_diario_minutos']
+        for meta in perfil.get('metas', [])
+        if evento['pacote'] in meta['aplicativos'] and meta['limite_diario_minutos'] is not None
+    }
+
+    if len(limites) != 1:
+        return Conclusao('inconclusivo', 'Falta um limite diário único para o aplicativo.',
+                          'Confira as metas de uso associadas ao aplicativo.')
+
+    limite = limites.pop()
+    contexto = f'O usuário definiu um limite diário de {limite} minutos para o aplicativo.'
+    if app is None:
+        return Conclusao('inconclusivo', 'Falta um total de uso para comparar com a meta.', contexto)
+
+    inicio = ler_horario(periodo['inicio'])
+    fim = ler_horario(periodo['fim']).astimezone(inicio.tzinfo)
+    ultimo_dia_medido = (fim - timedelta(microseconds=1)).date()
+
+    # Totais exatos de uma parte do mesmo dia podem provar excesso, mas não o total do dia.
+    if inicio.date() != ultimo_dia_medido or uso.get('precisao') == 'android_aggregated_not_exact':
+        return Conclusao('inconclusivo', 'O relatório não permite confirmar quanto desse total pertence ao dia da meta.', contexto)
+
+    excesso_ms = app['duracao_ms'] - limite * 60_000
+    if excesso_ms <= 0:
+        return Conclusao('inconclusivo', 'O uso desta janela não confirma excesso no dia completo.', contexto)
+
+    excesso = formatar_duracao(excesso_ms)
+    return Conclusao(
+        'confirmado',
+        f'O uso de {app["nome"]} no período já ultrapassou o limite diário em {excesso}.',
+        contexto,
+        'O usuário pode estar tendo dificuldade em manter o limite que definiu.',
+    )
+
+
+def avaliar_estudo(evento: dict, perfil: dict) -> Conclusao:
+    metas_estudo = [
+        meta for meta in perfil.get('metas', [])
+        if meta.get('contexto') == 'estudo'
+        and (not meta['aplicativos'] or evento['pacote'] in meta['aplicativos'])
+    ]
+    contexto = 'O alerta se refere a um período de estudo.'
+
+    if not metas_estudo:
+        return Conclusao('inconclusivo', 'Falta uma meta de estudo aplicável ao alerta.', contexto)
+    if (evento.get('aberturas') or 0) < 2:
+        return Conclusao('inconclusivo', 'Os dados disponíveis não confirmam acessos recorrentes.', contexto)
+
+    hipotese = None
+    if evento.get('aberturas_apos_notificacao'):
+        hipotese = 'As notificações podem ter estimulado algumas aberturas. A proximidade não comprova causalidade.'
+
+    return Conclusao(
+        'confirmado',
+        'Houve acessos recorrentes durante o estudo, em conflito com a meta de evitar interrupções.',
+        contexto,
+        hipotese,
+    )
+
+
+def avaliar_trabalho(evento: dict, perfil: dict) -> Conclusao:
+    contexto = 'O alerta se refere ao horário de trabalho.'
+    if evento['pacote'] not in perfil.get('aplicativos_de_trabalho', []):
+        return Conclusao('inconclusivo', 'Falta confirmar a finalidade profissional do aplicativo no perfil.', contexto)
+
+    return Conclusao(
+        'sem_evidencia_de_prejuizo',
+        'O aplicativo consta no perfil como uma ferramenta de trabalho. Os dados disponíveis não indicam prejuízo às tarefas.',
+        contexto,
+        'A frequência de uso pode estar relacionada à comunicação profissional.' if evento.get('aberturas') else None,
+    )
+
+
+def avaliar_sessao_foco(indicadores: dict) -> Conclusao:
+    uso = indicadores.get('minutos_distraidos')
+    limite = indicadores.get('limite_distracao')
+    contexto = 'Limite de distração configurado para a sessão de foco.'
+
+    if uso is None or limite is None or min(uso, limite) < 0:
+        return Conclusao('inconclusivo', 'O monitor não informou valores válidos de uso e limite da sessão.', contexto)
+
+    status = 'confirmado' if uso > limite else 'nao_confirmado'
+    situacao = f'O monitor de foco registrou {uso:g} min fora do foco para um limite de {limite:g} min.'
+    return Conclusao(status, situacao, contexto)
+
+
+TEXTOS_CONCLUSAO = {
+    'confirmado': 'Os dados disponíveis sustentam a situação identificada neste alerta.',
+    'nao_confirmado': 'Os dados disponíveis não indicam que o limite da sessão tenha sido ultrapassado.',
+    'inconclusivo': 'Faltam dados para confirmar a situação descrita no alerta.',
+    'sem_evidencia_de_prejuizo': 'Não há evidências suficientes para classificar o comportamento como prejudicial ou recomendar uma intervenção.',
+}
+
+
+def gerar_diagnostico(analise: dict) -> dict:
+    contexto = analise['contexto']
+    perfil = contexto['perfil'].get('dados', {})
+    uso = contexto['uso_android']
+    periodo = analise['periodo_uso']
+    evento = analise.get('evento_aplicativo')
+    app = None
+    observacoes = []
+    limitacoes = []
+
+    if contexto['perfil']['status'] != 'disponivel':
+        limitacoes.append('O perfil do usuário está indisponível.')
+    elif contexto['perfil']['status_metas'] == 'ausentes':
+        limitacoes.append('O perfil não tem metas cadastradas.')
+
+    if uso['status'] != 'disponivel':
+        limitacoes.append(f"Dados de uso do Android: {uso['status'].replace('_', ' ')}.")
+    if uso.get('precisao') == 'android_aggregated_not_exact':
+        limitacoes.append('O Android retorna totais agregados, com possibilidade de incluir parte do uso fora da janela solicitada.')
+
+    if evento:
+        app = next((item for item in uso.get('aplicativos', []) if item['pacote'] == evento['pacote']), None)
+        if app is None:
+            limitacoes.append('O relatório não contém um total utilizável para o aplicativo do alerta.')
+
+        aberturas = evento.get('aberturas')
+        if aberturas is None:
+            ocorrencia = 'Quantidade de aberturas não informada pelo script.'
+        else:
+            palavra = 'abertura' if aberturas == 1 else 'aberturas'
+            janela = ler_horario(periodo['fim']) - ler_horario(periodo['inicio'])
+            duracao_janela = formatar_duracao(int(janela.total_seconds() * 1000))
+            ocorrencia = f'O script registrou {aberturas} {palavra} em {duracao_janela}.'
+            observacoes.append(ocorrencia)
+
+        proximas = evento.get('aberturas_apos_notificacao')
+        if proximas is not None:
+            if proximas == 1:
+                observacoes.append('Uma abertura ocorreu próxima a uma notificação, segundo o script.')
+            else:
+                observacoes.append(f'{proximas} aberturas ocorreram próximas a notificações, segundo o script.')
+
+        tipo = evento['tipo']
+        if tipo == 'limite_diario_app':
+            conclusao = avaliar_limite_diario(evento, app, perfil, uso, periodo)
+        elif tipo == 'interrupcoes_estudo':
+            conclusao = avaliar_estudo(evento, perfil)
+        else:
+            conclusao = avaliar_trabalho(evento, perfil)
+    elif analise['script_origem'] == 'monitor_foco':
+        conclusao = avaliar_sessao_foco(analise['indicadores'])
+        ocorrencia = conclusao.situacao
+        if conclusao.status != 'inconclusivo':
+            observacoes.append(ocorrencia)
+    else:
+        ocorrencia = analise['motivo']
+        conclusao = Conclusao('inconclusivo', 'O alerta não especifica um tipo de evento que possa ser avaliado.',
+                              'Informações disponíveis no alerta recebido.')
+
+    duracao = formatar_duracao(app['duracao_ms']) if app else 'não informada'
+    if app:
+        observacoes.append(f'Tempo em primeiro plano informado no relatório: {duracao}.')
+    if uso.get('origem') == 'SIMULATED':
+        observacoes.append('O relatório consultado usa dados simulados.')
+
+    objetivos = [meta['descricao'] for meta in perfil.get('metas', [])]
+    objetivos.extend(perfil.get('preferencias', []))
+    aplicativo = app['nome'] if app else evento['pacote'] if evento else 'Sessão de foco'
+    linhas = ['DIAGNÓSTICO DO USUÁRIO', '', 'OBJETIVOS DO USUÁRIO:']
+    linhas.extend(f'- {objetivo}' for objetivo in objetivos or ['Nenhum objetivo informado.'])
+    linhas.extend([
+        '', 'EVENTO DETECTADO:',
+        f'- Aplicativo: {aplicativo}.',
+        f'- Ocorrência: {ocorrencia}',
+        f'- Duração total: {duracao}.',
+        f'- Contexto: {conclusao.contexto} Período: {periodo["inicio"]} a {periodo["fim"]}.',
+        '', 'SITUAÇÃO IDENTIFICADA:', conclusao.situacao,
+        '', 'ANÁLISE:', 'Observações:',
+    ])
+    linhas.extend(f'- {item}' for item in observacoes or ['Nenhuma medição disponível para confirmar o evento.'])
+    linhas.extend(['', 'Hipóteses:', f'- {conclusao.hipotese or "Nenhuma hipótese sustentada pelos dados disponíveis."}'])
+    if limitacoes:
+        linhas.extend(['', 'Limitações:'])
+        linhas.extend(f'- {item}' for item in limitacoes)
+    linhas.extend(['', 'CONCLUSÃO:', TEXTOS_CONCLUSAO[conclusao.status]])
+
+    return {'status': conclusao.status, 'texto': '\n'.join(linhas)}

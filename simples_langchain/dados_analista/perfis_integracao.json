@@ -1,0 +1,37 @@
+{
+  "usuario-demo-tiktok": {
+    "usuario_id": "usuario-demo-tiktok",
+    "metas": [
+      {
+        "descricao": "Limitar o TikTok a 40 minutos por dia.",
+        "limite_diario_minutos": 40,
+        "aplicativos": [
+          "com.zhiliaoapp.musically"
+        ]
+      }
+    ],
+    "preferencias": [
+      "Reduzir o uso gradualmente e manter o TikTok acessível."
+    ],
+    "limitacoes": [
+      {
+        "id": "lim_01",
+        "codigo": "bloquear_notificacoes_fluia",
+        "descricao": "O usuário pediu silêncio do FluIA nos dias úteis, das 13h às 18h no fuso de São Paulo.",
+        "periodo": {
+          "contexto": "trabalho",
+          "dias_da_semana": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "inicio_local": "13:00",
+          "fim_local": "18:00",
+          "fuso": "America/Sao_Paulo"
+        }
+      }
+    ]
+  }
+}

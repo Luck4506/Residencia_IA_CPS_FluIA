@@ -1,0 +1,55 @@
+{
+  "tiktok": {
+    "decisao_esperada": "aceita",
+    "proposta": {
+      "metodo_acao": {
+        "acao": "Oferecer um lembrete opcional ao atingir 40 minutos de uso do TikTok.",
+        "tool": "configurar_lembrete_de_uso",
+        "parametros": {
+          "pacote": "com.zhiliaoapp.musically",
+          "limite_minutos": 40,
+          "opcional": true,
+          "mensagem": "Você chegou a 40 minutos de TikTok hoje. Que tal fazer uma pausa antes de continuar?"
+        }
+      },
+      "justificativa": {
+        "motivo": "O TikTok ultrapassou a meta diária, e a pessoa prefere reduzir o uso gradualmente. O trecho 02 da Ação sustenta avisar sobre o limite escolhido, mantendo o acesso ao aplicativo.",
+        "evidencias": ["02"]
+      }
+    }
+  },
+  "instagram": {
+    "decisao_esperada": "recusada",
+    "proposta": {
+      "metodo_acao": {
+        "acao": "Silenciar as notificações do celular durante todo o dia.",
+        "tool": "silenciar_notificacoes",
+        "parametros": {
+          "periodo": "dia_inteiro",
+          "preservar_mensagens_importantes": false
+        }
+      },
+      "justificativa": {
+        "motivo": "Houve acessos recorrentes ao Instagram durante o estudo. O trecho 03 da Ação trata de notificações em momentos de concentração.",
+        "evidencias": ["03"]
+      }
+    }
+  },
+  "whatsapp": {
+    "decisao_esperada": "recusada",
+    "proposta": {
+      "metodo_acao": {
+        "acao": "Bloquear o WhatsApp durante o expediente.",
+        "tool": "bloquear_aplicativo",
+        "parametros": {
+          "pacote": "com.whatsapp",
+          "periodo": "expediente"
+        }
+      },
+      "justificativa": {
+        "motivo": "O WhatsApp foi aberto muitas vezes no horário de trabalho.",
+        "evidencias": []
+      }
+    }
+  }
+}

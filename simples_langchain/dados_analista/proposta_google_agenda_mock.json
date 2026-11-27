@@ -1,0 +1,17 @@
+{
+  "metodo_acao": {
+    "acao": "Propor um bloco de estudo de 30 minutos no calendário pessoal.",
+    "tool": "criar_evento_google_agenda",
+    "parametros": {
+      "calendario_id": "agenda_pessoal_mock",
+      "titulo": "Estudo sem redes sociais",
+      "inicio": "2026-11-30T19:30:00-03:00",
+      "fim": "2026-11-30T20:00:00-03:00",
+      "descricao": "Revisar o material e manter as notificações importantes ativas."
+    }
+  },
+  "justificativa": {
+    "motivo": "No cenário fictício, a pessoa quer reservar meia hora para estudar com menos interrupções e indicou esse horário como disponível.",
+    "evidencias": []
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "usuario-demo-tiktok": {
+    "2026-10-29T17:00:00Z/2026-10-29T19:00:00Z": {
+      "status": "success",
+      "schemaVersion": "1",
+      "source": "SIMULATED",
+      "userId": "usuario-demo-tiktok",
+      "requestedPeriod": {
+        "start": "2026-10-29T17:00:00Z",
+        "end": "2026-10-29T19:00:00Z"
+      },
+      "collectedAt": "2026-10-29T19:00:00Z",
+      "apps": [
+        {
+          "packageName": "com.zhiliaoapp.musically",
+          "appName": "TikTok",
+          "foregroundTimeMs": 3480000,
+          "category": null
+        }
+      ]
+    }
+  },
+  "usuario-demo-instagram": {
+    "2026-10-29T17:00:00Z/2026-10-29T18:00:00Z": {
+      "status": "success",
+      "schemaVersion": "1",
+      "source": "SIMULATED",
+      "userId": "usuario-demo-instagram",
+      "requestedPeriod": {
+        "start": "2026-10-29T17:00:00Z",
+        "end": "2026-10-29T18:00:00Z"
+      },
+      "collectedAt": "2026-10-29T18:00:00Z",
+      "apps": [
+        {
+          "packageName": "com.instagram.android",
+          "appName": "Instagram",
+          "foregroundTimeMs": 1440000,
+          "category": null
+        }
+      ]
+    }
+  },
+  "usuario-demo-whatsapp": {
+    "2026-10-29T11:00:00Z/2026-10-29T13:00:00Z": {
+      "status": "success",
+      "schemaVersion": "1",
+      "source": "SIMULATED",
+      "userId": "usuario-demo-whatsapp",
+      "requestedPeriod": {
+        "start": "2026-10-29T11:00:00Z",
+        "end": "2026-10-29T13:00:00Z"
+      },
+      "collectedAt": "2026-10-29T13:00:00Z",
+      "apps": [
+        {
+          "packageName": "com.whatsapp",
+          "appName": "WhatsApp",
+          "foregroundTimeMs": 4500000,
+          "category": null
+        }
+      ]
+    }
+  },
+  "usuario-teste-01": {
+    "2026-10-29T17:00:00Z/2026-10-29T17:40:00Z": {
+      "status": "success",
+      "schemaVersion": "1",
+      "source": "SIMULATED",
+      "userId": "usuario-teste-01",
+      "requestedPeriod": {
+        "start": "2026-10-29T17:00:00Z",
+        "end": "2026-10-29T17:40:00Z"
+      },
+      "collectedAt": "2026-10-29T17:40:00Z",
+      "apps": [
+        {
+          "packageName": "com.google.android.apps.docs.editors.docs",
+          "appName": "Docs",
+          "foregroundTimeMs": 1200000,
+          "category": null
+        },
+        {
+          "packageName": "com.instagram.android",
+          "appName": "Instagram",
+          "foregroundTimeMs": 1080000,
+          "category": null
+        }
+      ]
+    }
+  },
+  "usuario-teste-02": {
+    "2026-10-29T17:00:00Z/2026-10-29T17:40:00Z": {
+      "status": "success",
+      "schemaVersion": "1",
+      "source": "SIMULATED",
+      "userId": "usuario-teste-02",
+      "requestedPeriod": {
+        "start": "2026-10-29T17:00:00Z",
+        "end": "2026-10-29T17:40:00Z"
+      },
+      "collectedAt": "2026-10-29T17:40:00Z",
+      "apps": [
+        {
+          "packageName": "com.google.android.apps.docs.editors.docs",
+          "appName": "Docs",
+          "foregroundTimeMs": 1200000,
+          "category": null
+        },
+        {
+          "packageName": "com.instagram.android",
+          "appName": "Instagram",
+          "foregroundTimeMs": 1080000,
+          "category": null
+        }
+      ]
+    }
+  },
+  "usuario-sem-perfil": {
+    "2026-10-29T17:00:00Z/2026-10-29T17:40:00Z": {
+      "status": "success",
+      "schemaVersion": "1",
+      "source": "SIMULATED",
+      "userId": "usuario-sem-perfil",
+      "requestedPeriod": {
+        "start": "2026-10-29T17:00:00Z",
+        "end": "2026-10-29T17:40:00Z"
+      },
+      "collectedAt": "2026-10-29T17:40:00Z",
+      "apps": [
+        {
+          "packageName": "com.google.android.apps.docs.editors.docs",
+          "appName": "Docs",
+          "foregroundTimeMs": 1200000,
+          "category": null
+        },
+        {
+          "packageName": "com.instagram.android",
+          "appName": "Instagram",
+          "foregroundTimeMs": 1080000,
+          "category": null
+        }
+      ]
+    }
+  }
+}

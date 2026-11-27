@@ -1,0 +1,38 @@
+{
+  "alerta_id": "monitor-tiktok-01",
+  "fuso": "America/Sao_Paulo",
+  "alerta": {
+    "usuario_id": "usuario-demo-tiktok",
+    "script_origem": "monitor_android_mock",
+    "motivo": "Possível excesso em relação à meta diária para o TikTok.",
+    "horario_alerta": "2026-10-29T16:00:00-03:00",
+    "periodo_uso": {
+      "inicio": "2026-10-29T14:00:00-03:00",
+      "fim": "2026-10-29T16:00:00-03:00"
+    },
+    "evento_aplicativo": {
+      "tipo": "limite_diario_app",
+      "pacote": "com.zhiliaoapp.musically"
+    }
+  },
+  "relatorio_uso": {
+    "status": "success",
+    "schemaVersion": "1",
+    "source": "SIMULATED",
+    "userId": "usuario-demo-tiktok",
+    "requestedPeriod": {
+      "start": "2026-10-29T17:00:00Z",
+      "end": "2026-10-29T19:00:00Z"
+    },
+    "collectedAt": "2026-10-29T19:00:00Z",
+    "apps": [
+      {
+        "packageName": "com.zhiliaoapp.musically",
+        "appName": "TikTok",
+        "foregroundTimeMs": 3480000,
+        "category": null
+      }
+    ],
+    "precision": "simulated_exact_window"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "simulado": true,
+  "fonte": "CTBIA — contexto simulado do protótipo",
+  "trechos": [
+    {
+      "id": "CTBIA-MOCK-01",
+      "evento": "limite_diario_app",
+      "chunks_acao": [
+        "02"
+      ],
+      "texto": "Um aviso opcional pode apoiar uma meta escolhida pelo usuário e preservar o acesso ao aplicativo."
+    },
+    {
+      "id": "CTBIA-MOCK-02",
+      "evento": "interrupcoes_estudo",
+      "chunks_acao": [
+        "03"
+      ],
+      "texto": "Reduzir interrupções durante o estudo exige considerar mensagens que a pessoa precisa receber."
+    },
+    {
+      "id": "CTBIA-MOCK-03",
+      "evento": "uso_profissional",
+      "chunks_acao": [],
+      "texto": "O uso para comunicação de trabalho pede contexto antes de sugerir uma intervenção."
+    }
+  ]
+}
