@@ -189,6 +189,9 @@ class AgenteAnalista:
                                erros=erro.errors(include_url=False, include_input=False, include_context=False))
 
             evento = resultado['analise'].get('evento_aplicativo') or {}
+            if proposta.metodo_acao.acao.casefold() == 'null':
+                return decisao(False, 'sugestao_invalida',
+                               'A proposta trouxe uma ferramenta, mas não descreveu a ação correspondente.')
             parametros = proposta.metodo_acao.parametros
             if evento.get('tipo') == 'limite_diario_app' and META_POR_SESSAO.search(proposta.metodo_acao.acao):
                 return decisao(False, 'escopo_da_meta_incompativel',

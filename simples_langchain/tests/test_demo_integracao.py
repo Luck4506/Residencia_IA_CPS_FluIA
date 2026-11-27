@@ -83,6 +83,16 @@ def test_recusa_notificacao_de_outro_aplicativo(entrada, agente):
     assert resultado['avaliacao']['codigo'] == 'aplicativo_incompativel'
 
 
+def test_recusa_ferramenta_sem_descricao_da_acao(entrada, agente):
+    proposta = proposta_tiktok()
+    proposta['metodo_acao']['acao'] = 'null'
+    propor = Mock(return_value=(proposta, CHUNKS, 'Descrição ausente.'))
+    resultado = rodar(entrada, agente, propor, HORA_MOCK, HORA_MOCK)
+
+    assert resultado['avaliacao']['decisao'] == 'recusada'
+    assert resultado['avaliacao']['codigo'] == 'sugestao_invalida'
+
+
 def test_recusa_converter_limite_diario_em_limite_por_sessao(entrada, agente):
     proposta = proposta_tiktok()
     proposta['metodo_acao']['acao'] = 'Configurar um limite de sessão de 40 minutos.'
