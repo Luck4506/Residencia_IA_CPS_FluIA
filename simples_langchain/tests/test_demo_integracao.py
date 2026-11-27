@@ -4,7 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from demo_integracao import HORA_MOCK, MOCK, executar_fluxo
+import demo_integracao
+from demo_integracao import CASOS_MENU, HORA_MOCK, MOCK, executar_fluxo
 from integracao_android import EntradaMonitor
 from ponte_acao import montar_proposta
 from prototipo_analista import AgenteAnalista, Avaliacao, Sintese, ler_json
@@ -149,3 +150,34 @@ def test_evidencia_insuficiente_nao_chega_ao_agente_de_acao(entrada, agente, alt
     assert resultado['diagnostico']['status'] == 'inconclusivo'
     assert resultado['diagnostico']['encaminhamento'] == 'encerrar_sem_proposta'
     propor.assert_not_called()
+
+
+@pytest.mark.parametrize(('opcao', 'status', 'chama_acao'), [
+    ('3', 'confirmado', True),
+    ('4', 'sem_evidencia_de_prejuizo', False),
+])
+def test_mocks_alternativos_usam_perfis_e_relatorios_correspondentes(opcao, status, chama_acao, agente):
+    _, arquivo, horario = CASOS_MENU[opcao]
+    propor = Mock(return_value=(None, CHUNKS, 'Sem proposta.'))
+    resultado = rodar(ler_json(arquivo), agente, propor, horario)
+
+    assert resultado['diagnostico']['status'] == status
+    assert resultado['uso_android']['status'] == 'disponivel'
+    assert propor.called is chama_acao
+
+
+def test_menu_troca_de_mock_e_volta_apos_erro(monkeypatch, tmp_path, capsys):
+    arquivo_proprio = tmp_path / 'meu mock.json'
+    respostas = iter(['8', '5', f'"{arquivo_proprio}"', '3', '2', '0'])
+    monkeypatch.setattr('builtins.input', lambda _: next(respostas))
+    executar = Mock(side_effect=[FileNotFoundError('Arquivo ausente'), 0, 0])
+    monkeypatch.setattr(demo_integracao, 'executar_arquivo', executar)
+
+    assert demo_integracao.executar_menu() == 0
+    assert executar.call_args_list[0].args == (arquivo_proprio, None)
+    assert executar.call_args_list[1].args[0].name == 'monitor_instagram.json'
+    assert executar.call_args_list[2].args == (MOCK, datetime.fromisoformat('2026-10-29T16:00:00-03:00'))
+    saida = capsys.readouterr().out
+    assert 'Escolha uma das opções exibidas.' in saida
+    assert 'Arquivo ausente' in saida
+    assert saida.count('FluIA · escolha um cenário') == 5

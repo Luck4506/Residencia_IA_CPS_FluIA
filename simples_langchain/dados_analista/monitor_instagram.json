@@ -1,0 +1,40 @@
+{
+  "alerta_id": "monitor-instagram-01",
+  "fuso": "America/Sao_Paulo",
+  "alerta": {
+    "usuario_id": "usuario-demo-instagram",
+    "script_origem": "monitor_android_mock",
+    "motivo": "Aberturas recorrentes do Instagram durante o estudo.",
+    "horario_alerta": "2026-10-29T15:00:00-03:00",
+    "periodo_uso": {
+      "inicio": "2026-10-29T14:00:00-03:00",
+      "fim": "2026-10-29T15:00:00-03:00"
+    },
+    "evento_aplicativo": {
+      "tipo": "interrupcoes_estudo",
+      "pacote": "com.instagram.android",
+      "aberturas": 8,
+      "aberturas_apos_notificacao": 4
+    }
+  },
+  "relatorio_uso": {
+    "status": "success",
+    "schemaVersion": "1",
+    "source": "SIMULATED",
+    "userId": "usuario-demo-instagram",
+    "requestedPeriod": {
+      "start": "2026-10-29T17:00:00Z",
+      "end": "2026-10-29T18:00:00Z"
+    },
+    "collectedAt": "2026-10-29T18:00:00Z",
+    "apps": [
+      {
+        "packageName": "com.instagram.android",
+        "appName": "Instagram",
+        "foregroundTimeMs": 1440000,
+        "category": null
+      }
+    ],
+    "precision": "simulated_exact_window"
+  }
+}

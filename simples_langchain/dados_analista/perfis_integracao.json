@@ -33,5 +33,25 @@
         }
       }
     ]
+  },
+  "usuario-demo-instagram": {
+    "usuario_id": "usuario-demo-instagram",
+    "metas": [
+      {
+        "descricao": "Reduzir as interrupções durante o estudo.",
+        "contexto": "estudo",
+        "aplicativos": ["com.instagram.android"]
+      }
+    ],
+    "preferencias": ["Continuar recebendo mensagens importantes."]
+  },
+  "usuario-demo-whatsapp": {
+    "usuario_id": "usuario-demo-whatsapp",
+    "aplicativos_de_trabalho": ["com.whatsapp"],
+    "metas": [
+      {
+        "descricao": "Manter a comunicação de trabalho disponível."
+      }
+    ]
   }
 }

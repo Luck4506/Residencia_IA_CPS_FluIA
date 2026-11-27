@@ -1,0 +1,39 @@
+{
+  "alerta_id": "monitor-whatsapp-01",
+  "fuso": "America/Sao_Paulo",
+  "alerta": {
+    "usuario_id": "usuario-demo-whatsapp",
+    "script_origem": "monitor_android_mock",
+    "motivo": "Uso frequente do WhatsApp durante o expediente.",
+    "horario_alerta": "2026-10-29T10:00:00-03:00",
+    "periodo_uso": {
+      "inicio": "2026-10-29T08:00:00-03:00",
+      "fim": "2026-10-29T10:00:00-03:00"
+    },
+    "evento_aplicativo": {
+      "tipo": "uso_profissional",
+      "pacote": "com.whatsapp",
+      "aberturas": 32
+    }
+  },
+  "relatorio_uso": {
+    "status": "success",
+    "schemaVersion": "1",
+    "source": "SIMULATED",
+    "userId": "usuario-demo-whatsapp",
+    "requestedPeriod": {
+      "start": "2026-10-29T11:00:00Z",
+      "end": "2026-10-29T13:00:00Z"
+    },
+    "collectedAt": "2026-10-29T13:00:00Z",
+    "apps": [
+      {
+        "packageName": "com.whatsapp",
+        "appName": "WhatsApp",
+        "foregroundTimeMs": 4500000,
+        "category": null
+      }
+    ],
+    "precision": "simulated_exact_window"
+  }
+}

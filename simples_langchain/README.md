@@ -20,6 +20,23 @@ python rag_agente_acao/util/ingestao.py
 
 ## Executar
 
+Para escolher um cenário e voltar ao menu depois de cada rodada, use:
+
+```bash
+python simples_langchain/demo_integracao.py --menu
+```
+
+| Opção | JSON | O que demonstra |
+| --- | --- | --- |
+| 1 | [monitor_tiktok.json](dados_analista/monitor_tiktok.json) | Excesso da meta às 18h05, fora do horário de silêncio |
+| 2 | [monitor_tiktok.json](dados_analista/monitor_tiktok.json) | O mesmo relatório, avaliado às 16h, com encaminhamento bloqueado |
+| 3 | [monitor_instagram.json](dados_analista/monitor_instagram.json) | Oito aberturas do Instagram durante o estudo |
+| 4 | [monitor_whatsapp.json](dados_analista/monitor_whatsapp.json) | WhatsApp previsto no perfil como ferramenta de trabalho, sem evidência de prejuízo |
+| 5 | Caminho informado no menu | Outro relatório no contrato do monitor. As regras de horário usam a hora atual |
+| 0 | | Sai do menu |
+
+Para rodar uma vez com o mock padrão, use:
+
 ```bash
 python simples_langchain/demo_integracao.py
 ```

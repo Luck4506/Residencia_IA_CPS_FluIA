@@ -5,11 +5,12 @@ from collections.abc import Callable
 from contextlib import redirect_stdout
 from datetime import datetime, timezone
 import json
+from os.path import expanduser
 from pathlib import Path
 import sys
 from zoneinfo import ZoneInfo
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 
 from contratos_analista import Horario
 from integracao_android import EntradaMonitor, PerfilIntegracao, analisar_entrada, limitacao_vigente
@@ -21,6 +22,12 @@ from prototipo_analista import AgenteAnalista, DADOS
 PERFIS_INTEGRACAO = BasePerfisMock(DADOS / 'perfis_integracao.json', PerfilIntegracao)
 MOCK = DADOS / 'monitor_tiktok.json'
 HORA_MOCK = '2026-10-29T18:05:00-03:00'
+CASOS_MENU = {
+    '1': ('TikTok · fora do expediente', MOCK, HORA_MOCK),
+    '2': ('TikTok · horário de silêncio', MOCK, '2026-10-29T16:00:00-03:00'),
+    '3': ('Instagram · durante o estudo', DADOS / 'monitor_instagram.json', '2026-10-29T15:05:00-03:00'),
+    '4': ('WhatsApp · uso profissional', DADOS / 'monitor_whatsapp.json', '2026-10-29T10:05:00-03:00'),
+}
 
 
 def executar_fluxo(
@@ -115,26 +122,15 @@ def exibir(resultado: dict) -> None:
         print(avaliacao['justificativa'])
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--entrada', type=Path, help='JSON do monitor. O padrão lê o mock do TikTok.')
-    parser.add_argument('--em', help='Horário ISO 8601 com fuso reservado ao mock do TikTok.')
-    parser.add_argument('--json', action='store_true', help='Imprime as etapas em um objeto JSON.')
-    args = parser.parse_args()
-    if args.entrada and args.em:
-        parser.error('--em só está disponível para o mock integrado.')
-    try:
-        entrada = EntradaMonitor.model_validate_json((args.entrada or MOCK).read_text(encoding='utf-8'))
-        instante_mock = None if args.entrada else TypeAdapter(Horario).validate_python(args.em or HORA_MOCK)
-    except (OSError, ValidationError) as erro:
-        parser.error(str(erro))
+def executar_arquivo(caminho: Path, instante_mock: datetime | None, *, emitir_json: bool = False) -> int:
+    entrada = EntradaMonitor.model_validate_json(caminho.read_text(encoding='utf-8'))
 
     def agora() -> datetime:
         return instante_mock or datetime.now(timezone.utc)
 
     with redirect_stdout(sys.stderr):
         resultado = executar_fluxo(entrada, agora=agora, analista=AgenteAnalista())
-    if args.json or resultado.get('status') == 'rejeitado':
+    if emitir_json or resultado.get('status') == 'rejeitado':
         print(json.dumps(resultado, ensure_ascii=False, indent=2))
     else:
         exibir(resultado)
@@ -144,6 +140,62 @@ def main() -> int:
         or resultado['diagnostico']['llm']['status'] == 'erro'
         or resultado.get('avaliacao', {}).get('codigo') == 'ollama_indisponivel'
     )
+
+
+def executar_menu() -> int:
+    while True:
+        print('\nFluIA · escolha um cenário')
+        for numero, (nome, _, _) in CASOS_MENU.items():
+            print(f'  {numero}  {nome}')
+        print('  5  Abrir outro JSON do monitor\n  0  Sair')
+        try:
+            opcao = input('Opção: ').strip()
+            if opcao == '0':
+                return 0
+            if opcao == '5':
+                arquivo = input('Caminho do JSON: ').strip().strip('\'"').strip()
+                if not arquivo:
+                    print('Informe o caminho de um arquivo JSON.')
+                    continue
+                caminho, instante = Path(expanduser(arquivo)), None
+            elif opcao in CASOS_MENU:
+                _, caminho, horario = CASOS_MENU[opcao]
+                instante = datetime.fromisoformat(horario)
+            else:
+                print('Escolha uma das opções exibidas.')
+                continue
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+
+        print(f'\nJSON selecionado · {caminho}')
+        try:
+            executar_arquivo(caminho, instante)
+        except (OSError, ValueError) as erro:
+            print(f'Não foi possível processar o JSON.\n{erro}')
+        except KeyboardInterrupt:
+            print('\nExecução interrompida.')
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    entrada = parser.add_mutually_exclusive_group()
+    entrada.add_argument('--entrada', type=Path, help='JSON do monitor. O padrão lê o mock do TikTok.')
+    entrada.add_argument('--menu', action='store_true', help='Escolhe e repete casos no mesmo terminal.')
+    parser.add_argument('--em', help='Horário ISO 8601 com fuso reservado ao mock do TikTok.')
+    parser.add_argument('--json', action='store_true', help='Imprime as etapas em um objeto JSON.')
+    args = parser.parse_args()
+    if args.menu:
+        if args.em or args.json:
+            parser.error('--menu não pode ser combinado com --em ou --json.')
+        return executar_menu()
+    if args.entrada and args.em:
+        parser.error('--em só está disponível para o mock integrado.')
+    try:
+        instante = None if args.entrada else TypeAdapter(Horario).validate_python(args.em or HORA_MOCK)
+        return executar_arquivo(args.entrada or MOCK, instante, emitir_json=args.json)
+    except (OSError, ValueError) as erro:
+        parser.error(str(erro))
 
 
 if __name__ == '__main__':
