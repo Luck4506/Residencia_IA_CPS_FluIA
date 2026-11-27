@@ -20,7 +20,7 @@ Abra [demo_integracao.py](demo_integracao.py) e comece em `main()`. Ele carrega 
 
 - [uso_android.py](uso_android.py), `normalizar_relatorio()` verifica o usuário, o período, a origem e a precisão dos dados.
 - [diagnostico.py](diagnostico.py), `gerar_diagnostico()` monta as seções do diagnóstico e chama `avaliar_limite_diario()` no caso do TikTok.
-- [prototipo_analista.py](prototipo_analista.py), `PROMPT_DIAGNOSTICO` e `completar_diagnostico()` instruem o modelo a escrever a síntese. A chamada ao serviço local fica em [analista_ollama.py](analista_ollama.py), `responder_ollama()`.
+- [prompts_analista.py](prompts_analista.py) define `SYSTEM_PROMPT_DIAGNOSTICO`. [prototipo_analista.py](prototipo_analista.py) usa esse prompt em `completar_diagnostico()`. A chamada ao serviço local fica em [analista_ollama.py](analista_ollama.py), `responder_ollama()`.
 - [integracao_android.py](integracao_android.py), `limitacao_vigente()` compara o horário do encaminhamento com a regra do perfil em seu fuso.
 
 ## 3. Mostrar o que mudou na Ação
@@ -45,7 +45,7 @@ Volte para [ponte_acao.py](ponte_acao.py). Mostre a conversão do retorno para `
 > O Analista revisa a mesma análise que gerou o diagnóstico. Ele verifica se a ferramenta e os parâmetros fazem sentido, se as referências vieram daquela consulta e se a proposta respeita o perfil. A decisão e a proposta carregam o mesmo ID do diagnóstico. Neste protótipo, a rodada termina nessa decisão.
 
 - [contrato_acao.py](contrato_acao.py), `PropostaAcao` valida o formato e os parâmetros.
-- [prototipo_analista.py](prototipo_analista.py), `avaliar_analise()` executa as verificações e usa `PROMPT_AVALIACAO` para avaliar pertinência, fundamentação e respeito ao perfil.
+- [prototipo_analista.py](prototipo_analista.py), `avaliar_analise()` executa as verificações e usa `SYSTEM_PROMPT_AVALIACAO`, definido em [prompts_analista.py](prompts_analista.py), para avaliar pertinência, fundamentação e respeito ao perfil.
 - [agente.py](../rag_agente_acao/agente/agente.py), `AgenteAcao.executar()` é o fluxo isolado do colega, que inclui a execução de ferramentas simuladas. A ponte chama `RecuperadorAgente` e `MotorDecisao` separadamente para reservar a revisão ao Analista.
 
 ## 5. Rodar no terminal
