@@ -182,3 +182,20 @@ não substitui homologação permanente. Hospedagem grátis não garante SLA.
 - Verificação desta alteração: `./gradlew :app:assembleDebug :app:testDebugUnitTest
   --offline` aprovado em 01/12/2026 com endpoint padrão. Não foi realizado teste
   de conexão HTTPS remota, instalação em aparelho ou teste instrumentado.
+
+### Continuidade — CI Python inicial
+
+- Adicionado `.github/workflows/backend-tests.yml`: pushes em `androidAPI`/`main`,
+  pull requests e disparo manual; Ubuntu 24.04, Python 3.14, limite de 10 minutos,
+  permissão somente de leitura e cancelamento de execução obsoleta.
+- Instala somente o cliente Ollama fixado em `requirements-ci.txt`, para executar
+  também o contrato de schema que seria ignorado sem essa dependência. Não inicia
+  Ollama/ADB, baixa modelos, treina ou acessa dados reais. Chamadas são mockadas.
+- Dependências transitivas desse ambiente leve ainda não estão congeladas;
+  próximo refinamento: lock CI reproduzível em Linux, sem carregar Torch/Chroma.
+- Após publicar a branch, conferir **Actions → Backend contracts**. Primeira
+  execução Linux ainda pendente; execução local não comprova execução no GitHub.
+  O disparo manual depende de o workflow estar disponível na branch padrão.
+- Depois da primeira execução bem-sucedida, configurar o check `contracts` como
+  obrigatório no PR, se o plano do GitHub permitir. Builds Android e avaliação real
+  de modelos continuam como próximos incrementos separados.
