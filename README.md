@@ -155,3 +155,30 @@ não substitui homologação permanente. Hospedagem grátis não garante SLA.
 - https://doc.dvc.org/user-guide
 - https://docs.github.com/en/billing/concepts/product-billing/github-codespaces
 - https://www.w3.org/WAI/WCAG22/quickref/
+
+### Continuidade — pequena entrega em 01/12/2026
+
+- Plano de conclusão acima: commit `8e4a968` na `androidAPI`.
+- PoC Flutter: commit `102de8b`, branch `codex/flutter-web-poc`, enviada ao origin.
+  Seu README contém execução, testes e plano de paridade; não foi mesclada no Android.
+- Na `androidAPI`, o chat agora recebe o endpoint via `BuildConfig.CHAT_URL`.
+  Padrão preservado: `http://10.0.2.2:8765/chat`. Para compilar para uma API HTTPS:
+
+  ```sh
+  cd android
+  ./gradlew :app:assembleDebug -PfluiaChatUrl=https://SEU_HOST/chat
+  ```
+
+  O parâmetro exige HTTPS, sem credenciais, query ou fragmento; somente o endereço
+  HTTP original do emulador é aceito. Não flexibilizamos a segurança de rede.
+  A URL fica no APK: nunca inserir tokens. Esta alteração não publica o backend,
+  não habilita acesso pela LAN e não altera o destino de nenhum APK já instalado.
+  Confirmar destino e consentimento antes de enviar conversas para servidor remoto.
+- Próximo passo pequeno: CI para testes Python/Android com versões fixas. Depois,
+  começar a etapa 2 de MLOps, definindo alvo/split antes de automatizar treinamento.
+  API remota ainda precisa de HTTPS, autenticação, configuração e homologação.
+- O ZIP `android/fluia_ui_design_system.zip` já estava não rastreado e foi preservado.
+  Não adicionar automaticamente ao Git. Nenhuma coleta, treino ou notificação executada.
+- Verificação desta alteração: `./gradlew :app:assembleDebug :app:testDebugUnitTest
+  --offline` aprovado em 01/12/2026 com endpoint padrão. Não foi realizado teste
+  de conexão HTTPS remota, instalação em aparelho ou teste instrumentado.

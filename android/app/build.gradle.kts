@@ -1,6 +1,19 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Configuração de build, nunca credenciais. O padrão preserva o emulador local.
+val chatEndpoint = providers.gradleProperty("fluiaChatUrl")
+    .getOrElse("http://10.0.2.2:8765/chat")
+val chatUri = URI(chatEndpoint)
+require(chatUri.host != null && chatUri.userInfo == null &&
+    chatUri.rawQuery == null && chatUri.rawFragment == null &&
+    chatEndpoint.none { it == '\"' || it == '\\' || it.isWhitespace() } &&
+    (chatUri.scheme == "https" || chatEndpoint == "http://10.0.2.2:8765/chat")) {
+    "fluiaChatUrl deve ser HTTPS sem credenciais/query/fragmento, ou o endpoint padrão do emulador."
 }
 
 android {
@@ -11,6 +24,7 @@ android {
 
     defaultConfig {
         applicationId = "com.fluia.fluiagent"
+        buildConfigField("String", "CHAT_URL", "\"$chatEndpoint\"")
         minSdk = 26
         targetSdk = 37
         versionCode = 2
@@ -33,6 +47,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

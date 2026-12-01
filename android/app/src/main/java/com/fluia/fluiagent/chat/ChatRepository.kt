@@ -1,5 +1,6 @@
 package com.fluia.fluiagent.chat
 
+import com.fluia.fluiagent.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -34,7 +35,7 @@ class LocalChatRepository : ChatRepository {
     }
 
     override fun reply(messages: List<ChatMessage>, focusContext: String?): ChatMessage {
-        val connection = URL("http://10.0.2.2:8765/chat").openConnection() as HttpURLConnection
+        val connection = URL(BuildConfig.CHAT_URL).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
