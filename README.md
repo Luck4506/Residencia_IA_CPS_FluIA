@@ -48,3 +48,110 @@ Em 26/11/2026: compilação debug concluída; 54 testes unitários aprovados; li
 ### Correção da barra inferior
 
 A `NavigationBar` ocupa o inset inferior do Android: o fundo dela chega até a borda e os rótulos ficam acima dos botões do sistema. O `Scaffold` não reserva esse espaço de novo. Nas telas sem essa barra, o conteúdo usa o mesmo inset uma única vez.
+
+## Plano de conclusão — 01/12/2026
+
+Este plano é incremental; não aprova migração integral. A PoC Flutter ficará em
+branch própria. O Android e os experimentos originais serão preservados.
+
+### Etapas e critérios de aceite
+
+1. **Ambiente reproduzível e CI inicial.** Fixar Python e matriz JDK/Gradle/SDK;
+   conferir instalação limpa em Linux e numa segunda máquina; separar dependências
+   de treino/inferência; parametrizar endpoints. Automatizar testes Python,
+   contratos, testes JVM, lint e APK. Aceite: checkout limpo reproduz os testes,
+   sem arquivos pessoais, caches, pesos ou credenciais no Git.
+2. **MLOps mínimo (prioridade).** Definir alvo não clínico, features, unidades,
+   janelas, origem e disponibilidade na inferência. Auditar duplicatas/licenças;
+   separar dados sintéticos/reais e participantes ou períodos antes do ajuste.
+   Extrair preparação/treino/avaliação dos notebooks, sem coleta implícita.
+   Comparar MLP, classe majoritária, regressão logística e regra geradora.
+   Registrar F1 macro, acurácia balanceada, métricas por classe, matriz de confusão,
+   curvas de perda/aprendizagem, convergência e limites. Preservar teste final.
+   Aceite: outra pessoa reproduz um run com commit, dataset, seed, parâmetros,
+   dependências e artefatos identificados. Acurácia de treino não aprova modelo.
+3. **Versionamento e promoção.** Git para código/prompts/contratos; DVC para dados
+   autorizados/corpus; MLflow para runs/modelos. Não duplicar pesos em dois sistemas.
+   Manifesto associa hash do modelo, run, commit, schema, corpus, embedding e prompt.
+   API carrega versão imutável do pipeline completo; promoção manual após avaliação;
+   rollback testado. Treinamento nunca ocorre ao iniciar servidor ou atender chat.
+4. **API e agentes.** Evoluir a ponte para FastAPI/Pydantic, preservando contratos e
+   módulos RAG/Ollama. Integrar analista e MLP somente após conciliar schemas.
+   Separar fatos, previsão, evidência e geração. Avaliar recuperação e geração
+   separadamente, com paráfrases, contradições, ausência de evidência e injeção;
+   revisão humana permanece explícita. Não presumir colaboração agentiva apenas
+   pelo nome de funções. Aceite: integração testável sem Android e sem coleta.
+5. **Homologação web e entrega.** Cliente web com contexto sintético visível;
+   HTTPS, autenticação, isolamento, limites, mesma origem ou CORS restrito.
+   Não publicar a ponte ADB: ações retornam ao Android e são autorizadas localmente.
+   CI de PR usa mocks; avaliação real de LLM/treino é job separado, solicitado.
+   Merge publica homologação; versão aprovada promove modelo. Aceite: todos acessam
+   URL e conseguem distinguir demonstração, erro e resposta real.
+6. **Monitoramento e privacidade.** Latência, erros, timeouts, versão, entradas
+   inválidas e ausência de evidência; sem registrar conversas/telemetria por padrão.
+   Definir retenção, exclusão, backup e restauração. Drift dispara investigação,
+   não retreino automático. Confirmar mudança de destino antes de dados reais.
+7. **Revamp visual e acessibilidade (camada final).** Reduzir textos, usar resumo
+   com detalhes expansíveis e uma ação principal por tela. Rever claro/escuro,
+   contraste, foco, teclado, leitor de tela, zoom e tamanhos de toque. Objetivo:
+   WCAG 2.2 AA; texto normal >=4,5:1, grande >=3:1, componentes relevantes >=3:1;
+   não usar somente cor. Testar 200% de texto, reflow, TalkBack e leitor de tela web.
+   Preferir alvos de 48 unidades lógicas no mobile; auditar critérios web específicos.
+   Aceite: checklist por tela com medições e revisão manual; não alegar conformidade
+   apenas por usar Material. Corrigir bloqueios de acessibilidade desde a PoC.
+
+### Serviços: decisão sugerida e alternativas
+
+Preços consultados em 01/12/2026; confirmar no cadastro. Valores em USD, sem impostos.
+Não foram criadas contas, contratados planos nem enviados dados nesta etapa.
+
+| Opção | Uso inicial e limites | Evolução / decisão |
+|---|---|---|
+| MLflow + DVC em máquina do time | Sem mensalidade de SaaS; custo de hardware, energia e administração. SQLite e artefatos em volume persistente, acesso privado e backup | **Padrão inicial privado** se o plano gratuito hospedado não acomodar o time; migrar SQLite para PostgreSQL e artefatos para storage ao crescer |
+| DagsHub Individual | Plano gratuito anuncia 20 GB, até 100 experimentos privados e até 2 colaboradores privados; não comercial. A tabela da mesma página diverge em armazenamento: confirmar limite efetivo | Melhor candidato a MLflow/DVC gerenciados gratuitos se limites atenderem. Não tornar dados públicos para contornar limites. Team anunciado a US$119/usuário/mês mensal: salto caro |
+| Render | Frontend estático e API leve podem usar modalidades gratuitas; web service dorme após 15 min; não depender do filesystem efêmero para runs/modelos | Útil para demonstração; backend RAG/Ollama precisa orçamento de RAM/CPU e persistência, não prometer que cabe no gratuito |
+| Hugging Face Spaces | Static gratuito; documentação consultada exige plano pago para criar Spaces Docker/Gradio, embora CPU Basic não tenha cobrança horária | Bom para demo de ML, mas não assumir backend dinâmico totalmente gratuito; revisar exposição do app e dados |
+| Railway Hobby | Compromisso mínimo de US$5/mês, aplicado ao consumo; excedente cobrado | **Candidato de provedor único** para web/API, MLflow, banco e volumes. Configuração própria, não plataforma MLOps pronta; Ollama pode elevar muito custo. Orçar serviços e impor limite de gasto antes de ativar |
+| Uma VM com Docker Compose | Custo depende do provedor/região/RAM; não há cotação validada aqui | Alternativa integrada: web, API, MLflow, volumes e Ollama na mesma VM se couberem. Mais administração e ponto único de falha; separar serviços quando necessário |
+
+Recomendação: GitHub para revisão/CI; MLflow + DVC local privado ou DagsHub se
+os limites privados atenderem; web estática e backend privado inicialmente.
+Se o time aceitar mensalidade e desejar um provedor de execução, avaliar Railway
+com medição real de RAM/latência do Ollama. US$5 não é orçamento para todo o sistema.
+Não adotar Kubernetes, Airflow, feature store ou retreinamento automático agora.
+Codespaces é opcional para desenvolver no navegador, com orçamento e auto-stop;
+não substitui homologação permanente. Hospedagem grátis não garante SLA.
+
+### Checklist manual de configuração
+
+- [ ] Time: escolher responsável técnico, proprietário das contas, região, orçamento
+      e quantidade de colaboradores; confirmar licenças e dados permitidos.
+- [ ] Responsável: criar projeto privado no serviço escolhido; convidar membros com
+      acessos individuais mínimos; habilitar MFA. Não compartilhar token único.
+- [ ] MLOps: criar experimento MLflow; configurar tracking URI e credenciais fora do
+      Git; configurar remote DVC privado e credenciais locais/CI; testar upload e
+      recuperação usando somente fixture sintética. Validar quota e backup.
+- [ ] ML: executar primeiro run completo; registrar origem e split dos dados;
+      revisar métricas e limitações; aprovar explicitamente versão experimental.
+- [ ] Infra: provisionar persistência, autenticação e HTTPS; configurar URL da API,
+      destino Ollama e modelo/revisão. Nunca expor Ollama/MLflow abertamente.
+- [ ] GitHub: cadastrar secrets e ambientes; limitar permissões dos workflows;
+      habilitar checks de PR. Se aprovação de ambiente não existir no plano,
+      usar promoção manual por PR revisado em vez de publicação automática.
+- [ ] Deploy: publicar somente artefatos permitidos; verificar saúde, timeout,
+      erro sem fallback, rollback e restauração do backup.
+- [ ] Time: testar onboarding numa segunda máquina e acesso pela web; confirmar
+      ausência de envio real automático e registrar validação Android separada.
+- [ ] UX: inventariar telas e medir contraste antes/depois; teste com teclado,
+      leitor de tela, texto ampliado e telas estreitas; registrar pendências.
+
+### Fontes oficiais
+
+- https://dagshub.com/pricing/
+- https://render.com/docs/free
+- https://huggingface.co/docs/hub/en/spaces-overview
+- https://docs.railway.com/pricing
+- https://mlflow.org/docs/latest/self-hosting
+- https://doc.dvc.org/user-guide
+- https://docs.github.com/en/billing/concepts/product-billing/github-codespaces
+- https://www.w3.org/WAI/WCAG22/quickref/
