@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A exceção HTTP local não integra o APK de release. -->
+    <application android:networkSecurityConfig="@xml/local_chat_network" />
+</manifest>

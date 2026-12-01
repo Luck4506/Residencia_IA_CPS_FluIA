@@ -6,29 +6,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Set of Material typography styles to start with
+// O export referencia fontes remotas, sem arquivos. Fallback local, sem baixar fontes em execução.
+private fun style(size: Int, height: Int, bold: Boolean = false) = TextStyle(
+    fontFamily = FontFamily.SansSerif, fontSize = size.sp, lineHeight = height.sp,
+    fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+)
 val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
+    displayLarge = style(40, 48, true), displayMedium = style(32, 38, true),
+    headlineLarge = style(28, 34, true), headlineMedium = style(22, 28, true),
+    titleLarge = style(18, 24, true), titleMedium = style(16, 22, true),
+    bodyLarge = style(16, 24), bodyMedium = style(14, 20),
+    labelLarge = style(14, 20, true), labelMedium = style(12, 16),
 )

@@ -2,7 +2,7 @@
 
 Criado em 17/11/2026. Objetivo do componente: oferecer uma interface de acesso aos dados de uso do Android para os agentes do FluIA. A primeira demonstração permitirá autorizar o acesso, tocar em **Consultar uso** e visualizar o tempo em primeiro plano por aplicativo, mantendo a consulta separada da interface visual.
 
-A evolução pretendida inclui um monitor que acompanhe o uso ao longo do tempo e forneça dados para detectar desvios em relação à rotina planejada pelo usuário. O botão é uma ferramenta inicial de validação; a consulta deve ser reutilizável pelo monitor. Frequência, execução em segundo plano e comunicação com os agentes ainda precisam ser definidas e validadas.
+Desde 26/11, existe um monitor Kotlin de sessões explícitas, com JSONs locais e consulta a eventos a cada aproximadamente 15 segundos. A consulta manual continua separada dos intervalos da sessão. Execução real em segundo plano, consumo de bateria e comunicação de estatísticas aos agentes ainda precisam de validação/integracão.
 
 ## Como acompanhar
 
@@ -113,7 +113,7 @@ env JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gr
 
 **Conclusão:** dados reais estruturados e estados explícitos, sem depender de componentes visuais.
 
-**Limitação:** o Android pode expandir o período solicitado para seus intervalos de agregação. Não prometer medição exata de uma sessão ou recorte temporal estrito. Avaliar `queryEvents` futuramente apenas se essa precisão for necessária.
+**Limitação:** o Android pode expandir o período solicitado para seus intervalos de agregação. Não prometer medição exata de uma sessão ou recorte temporal estrito. Desde 26/11, `queryEvents` também fornece entradas observadas; isso não altera a duração agregada nem reconstrói sessões completas.
 
 **Contrato aplicado:** o repositório retorna apenas pacotes com `foregroundTimeMs > 0`, em ordem decrescente, com desempate pelo pacote. Não aplica top 10 nem exclui aplicativos de sistema ou o próprio FluIA. Mantém milissegundos no modelo; nomes indisponíveis usam o pacote como alternativa. Confere autorização antes e depois da leitura e distingue sucesso vazio de indisponibilidade do serviço/usuário bloqueado. Não armazena nem transmite o relatório.
 
@@ -140,7 +140,7 @@ env JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gr
 
 **Atualização de 24/11/2026:** `usage/UsagePeriods.kt` centraliza `UsagePeriodPreset.resolve(now, zone)`. Hoje é meia-noite local até agora; os outros presets são janelas móveis de 24, 72 e 168 horas, sem confundir a semana móvel com a semana civil anterior. O instante de referência é capturado no clique. Trocar a seleção limpa o resultado anterior e não coleta dados; durante uma leitura a seleção fica desabilitada. `UsageRepository.queryUsage(UsagePeriod)` continua aceitando início/fim personalizados, sem UI ou ViewModel. O seletor não muda a limitação de precisão dos agregados Android.
 
-Guia da conexão com Python: [INTEGRACAO_AGENTES.md](INTEGRACAO_AGENTES.md). Inclui a API Kotlin existente, contrato HTTP proposto, exemplos LangChain com e sem Ollama e pendências. A ponte de rede, serialização JSON e consulta a sessões/eventos ainda não estão implementadas.
+Guia da conexão com Python: [INTEGRACAO_AGENTES.md](INTEGRACAO_AGENTES.md). Inclui API Kotlin, JSON local, regras da contagem observada e exemplos de integração. HTTP é somente uma alternativa para agentes externos. Ponte de runtime/rede e reconstrução de sessões completas ainda não estão implementadas.
 
 1. `usage/AndroidUsageRepository.kt` conecta os serviços reais ao contrato. Seu construtor interno permite testar a lógica sem acessar dados do aparelho.
 2. `usage/UsagePresentation.kt` calcula o período no fuso local e formata durações; inclui tratamento de meia-noite e horário de verão.
@@ -178,6 +178,18 @@ Lint concluiu sem erros bloqueantes, com avisos de label redundante e cores não
 
 ## 6. Verificar e documentar
 
+### Exportação JSON — incremento de 26/11/2026
+
+- [x] Adicionar `UsageResult.toJson()` e `UsageRepository.queryUsageJson(period)` com schema versionado, datas UTC, unidades explícitas e nulls preservados.
+- [x] Consultar eventos da janela e calcular entradas por sequência de pacotes; ignorar retomadas consecutivas do mesmo pacote e reiniciar a sequência em barreiras de tela/bloqueio (API 28+) e reinício/desligamento (API 29+).
+- [x] Incluir categoria, último uso agregado, primeira entrada observada e contagem observada; marcar cobertura desconhecida e eventos indisponíveis separadamente.
+- [x] Oferecer **Ver JSON / Copiar JSON**, sem nova consulta ou envio automático.
+- [ ] Validar no emulador visualização, cópia, categorias ausentes, janela sem eventos e revogação; não presumir correspondência exata com `appLaunchCount` do ADB.
+
+Arquivos didáticos: `UsageEventSummary.kt` define a heurística, `AndroidUsageRepository.kt` lê e combina fontes e `UsageJson.kt` serializa. A produção usa `org.json` já fornecido pelo Android. Apenas os testes JVM adicionam `org.json:json:20240303`, pois os stubs do SDK não executam a serialização real. Os testes não leem dados pessoais.
+
+Validação em 26/11/2026: `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline` concluiu com **BUILD SUCCESSFUL** e **31 testes, zero falhas**. A primeira execução sem `--offline` baixou a dependência de testes. Lint sem erros bloqueantes; permanecem avisos de template, sugestões de atualização e falso positivo de ortografia para “momento”. O ajuste de compatibilidade dos eventos removeu os avisos de API 28/29. Não executados E2E nem consulta/cópia no dispositivo pelo assistente.
+
 ### Testes unitários e verificações locais
 
 - [x] Testar período inválido e duração negativa; preservar precisão em milissegundos.
@@ -191,7 +203,7 @@ Lint concluiu sem erros bloqueantes, com avisos de label redundante e cores não
 - [ ] Verificar acesso concedido, recusado e revogado.
 - [ ] Verificar ausência de registros e erros quando reproduzíveis.
 - [ ] Usar aplicativos e consultar novamente; registrar comportamento observado, atrasos e diferenças.
-- [ ] Confirmar que os dados permanecem locais e em memória nesta versão.
+- [ ] Confirmar que os dados ficam em memória até ação explícita de copiar JSON; a cópia os coloca na área de transferência do sistema.
 
 ### Documentação
 
@@ -205,21 +217,21 @@ Lint concluiu sem erros bloqueantes, com avisos de label redundante e cores não
 
 ## 7. Planejar a integração com agentes e o monitor
 
-Direção do produto, ainda sem implementação de coleta contínua ou envio de dados.
+Monitor de sessões implementado em 26/11; sem transmissão automática de telemetria e sem promessa de observação ininterrupta.
 
 - [ ] Definir onde os agentes executarão e o contrato de comunicação com o Android: formato, unidades, timestamps, erros e versão do schema.
-- [ ] Definir a rotina planejada pelo usuário e o que constitui um desvio, separando observações de interpretações dos agentes.
-- [ ] Definir janelas, frequência de consulta e latência aceitável; avaliar se agregados bastam ou se será necessário processar `queryEvents`.
+- [x] Definir sessão de estudo editável: objetivo, duração, pacotes permitidos e limite de minutos fora da lista.
+- [x] Consultar `queryEvents` na janela da sessão a cada aproximadamente 15 segundos, sem somar totais diários.
 - [ ] Avaliar execução em segundo plano nas versões Android suportadas, consumo de bateria e comportamento com o app fechado. Não prometer observação ininterrupta antes dessa validação.
-- [ ] Planejar início, pausa e encerramento pelo usuário, consentimento explícito e revogação do acesso.
-- [ ] Definir minimização, retenção e exclusão; identificar destino e autorização antes de qualquer transmissão.
-- [ ] Reutilizar `UsageRepository`, mantendo monitoramento, regras de rotina, agentes e tela separados.
+- [x] Implementar início e encerramento explícitos, notificação persistente e interrupção por perda de acesso; validar no emulador. Pausa/retomada da mesma sessão fica para depois.
+- [x] Reter somente o último resumo, em diretório privado sem backup, com exclusão pelo usuário; não transmitir automaticamente.
+- [x] Manter monitor, regras e tela separados. Reutilizar o verificador de acesso; usar um leitor de eventos próprio, pois os agregados de `UsageRepository` não delimitam exatamente uma sessão.
 
 **Conclusão futura:** estratégia documentada e validável para conectar a fonte Android aos agentes e acompanhar a rotina definida pelo usuário.
 
 ## Limites da primeira demonstração
 
-- Nesta primeira demonstração, consultas locais acionadas pelo usuário após autorização, sem coleta periódica, persistência de histórico ou envio de telemetria. O monitoramento é uma evolução planejada na etapa 7.
+- A demonstração original tinha apenas consultas manuais. A etapa 7 agora adiciona sessões explícitas com coleta periódica e persistência local do último resumo; não há envio automático de telemetria.
 - Não incluir dados pessoais de uso ou capturas sensíveis no Git.
 - Manter implementação simples; justificar qualquer dependência adicional.
 - Integração com agentes Python e transporte de dados, possivelmente JSON, serão planejados depois. A interface Kotlin não é diretamente acessível por agentes Python externos ao app.
@@ -240,6 +252,51 @@ Direção do produto, ainda sem implementação de coleta contínua ou envio de 
 | 17/11/2026 | Implementados repositório Android, consulta manual em IO, ViewModel e lista com origem/período/avisos. Build, 19 testes unitários e lint concluíram. | Validar leitura real, atualização, rotação e revogação no emulador. Monitor e integração com agentes ainda não implementados. |
 | 18/11/2026 | Usuário aprovou o resultado anterior e solicitou lista linear expansível. Implementados nome/tempo lado a lado, detalhes ao toque e categoria opcional do Android. Mesmo comando de validação das etapas 4/5: build e 19 testes passaram; lint sem erros bloqueantes. Nenhuma dependência adicionada. | Validar nova apresentação e metadados no emulador; sem testes E2E nem leitura de dados pelo assistente. |
 | 24/11/2026 | Implementados quatro períodos selecionáveis e resolução reutilizável. Criado INTEGRACAO_AGENTES.md. Executado o comando de build/testes/lint da seção 4/5 com `--offline`: sucesso, 23 testes sem falhas e lint sem erros bloqueantes (avisos de template/versões). Exemplos Python/JSON verificados apenas quanto à sintaxe. Nenhuma dependência adicionada. | Validar seletor no emulador. API HTTP e transporte Python–Android são propostas; precisão por sessão exige outra implementação. |
+| 26/11/2026 | Implementado JSON local com metadados, totais, categoria, último uso e entradas observadas; visualização e cópia explícita. Build, 31 testes e lint concluídos. Guia atualizado para chamada interna sem HTTP. | Validar eventos e copiar JSON no emulador. Contagem é heurística, não lançamentos exatos; reconstrução de sessões e monitor contínuo não implementados. |
+
+## Chat inicial — 26/11/2026
+
+- [x] Inspecionar branches remotas sem trocar a branch `androidAPI` nem sobrescrever as alterações locais.
+- [x] Abrir no chat, mantendo a tela de uso acessível por sete toques no título FluIA.
+- [x] Separar autorização de uso da navegação principal e permitir retorno ao chat.
+- [x] Adaptar o agente de ação para um serviço Python local, com RAG opcional e indicação de modo/fontes.
+- [x] Testar contrato, falha de conexão e gesto de acesso com dados sintéticos.
+- [x] Verificar resposta do adaptador com Ollama local usando mensagem fictícia.
+- [ ] Validar visualmente chat, rotação e retorno da tela técnica no emulador.
+- [x] Preparar ambiente RAG e verificar recuperação real com a base selecionada (27/11).
+- [ ] Avaliar fundamentação e fidelidade das recomendações com casos revisados.
+- [x] Definir contrato local de sessão/metas e implementar monitor Kotlin independente do chat.
+- [ ] Integrar ferramentas dos agentes ao contrato local, com confirmação das alterações e envio explícito de dados.
+
+Execução e análise das branches: [guia do chat](../chat_service/README.md). O serviço atual recebe texto; não implementa o transporte de estatísticas proposto no guia de agentes.
+
+## Configuração e monitor — 26/11/2026
+
+- [x] Mapear ferramentas da branch `Agente_Acao@0832d05` e implementar notificações, consulta do objetivo como tarefa e histórico por pacote no Android.
+- [x] Adicionar botões independentes na tela secreta e retorno JSON explícito.
+- [x] Criar ponte loopback debug por ADB/token e adaptador Python para substituir os mocks.
+- [x] Detectar versão antiga do serviço de chat que ignora contexto.
+- [x] Verificar build/lint, 52 testes Android e 15 Python, incluindo token inválido, requisição truncada, parâmetros incorretos e ponte antiga.
+- [ ] Validar botões/notificações, histórico e ponte ADB no aparelho; não considerar mocks de teste como validação real.
+
+- [ ] **Melhoria solicitada: substituir o campo de pacotes por uma lista clicável de aplicativos para selecionar os permitidos.** Manter pacote como identificador interno; implementar depois.
+- [x] Incluir contexto de foco atualizado em cada mensagem, sem toggle, conforme solicitado; não exportar eventos ou uso por pacote.
+- [x] Tratar Estudar Python como configuração inicial efetiva, preservando personalizações e sem iniciar o monitor automaticamente.
+- [x] Simplificar loading para “Consultando o agente…”.
+- [x] Responder consultas diretas de estado com a regra do monitor e distinguir falta de dados, leitura antiga, acesso revogado e sessão não ativa.
+- [ ] Validar no emulador a conversa com contexto após reiniciar o serviço Python e atualizar o APK.
+
+- [x] Adaptar a separação dos antigos `configuracao.json` e `uso.json`, usando pacotes e unidades explícitas.
+- [x] Oferecer base editável para estudar Python, Docs, Drive e Pydroid, sem presumir instalação.
+- [x] Persistir configuração e último resumo em `noBackupFilesDir/focus`, com escrita atômica por arquivo.
+- [x] Monitorar a sessão em serviço Kotlin visível, com notificação e ação Encerrar.
+- [x] Emitir no máximo um aviso quando o tempo observado fora da lista ultrapassar o limite.
+- [x] Permitir apagar o último uso e preparar o objetivo no rascunho do chat, sem anexar estatísticas.
+- [x] Executar build, 43 testes unitários Android e lint sem erros bloqueantes; casos novos usam eventos sintéticos.
+- [ ] Validar no emulador: permissões, persistência, troca de apps, aviso, encerramento, revogação e morte do processo.
+- [ ] Avaliar precisão e consumo de bateria em aparelho real. Não considerar o monitor validado apenas pelos testes locais.
+
+Detalhes, schema e limitações em [INTEGRACAO_AGENTES.md](INTEGRACAO_AGENTES.md#configuração-e-monitor-kotlin--26112026).
 
 ## Referências
 
@@ -248,3 +305,12 @@ Direção do produto, ainda sem implementação de coleta contínua ou envio de 
 - [AppOpsManager](https://developer.android.com/reference/android/app/AppOpsManager)
 - [ApplicationInfo: categoria e título localizado](https://developer.android.com/reference/android/content/pm/ApplicationInfo#getCategoryTitle(android.content.Context,%20int))
 - [Configuração de acesso ao uso](https://developer.android.com/reference/android/provider/Settings#ACTION_USAGE_ACCESS_SETTINGS)
+
+### Integração RAG — 27/11/2026
+
+- [x] Importar componentes de Agente_Acao@cb66212 com registro de origem.
+- [x] Usar busca híbrida e motor de decisão no chat, sem mocks em falhas.
+- [x] Disponibilizar ferramentas reais somente com ponte/token configurados.
+- [x] Preparação explícita do índice e respostas com IDs/fontes recuperados.
+- [ ] Avaliar relevância/fidelidade em conjunto de perguntas revisadas pela equipe.
+- [ ] Integrar contratos do analista/rede neural; não confundir meta diária e sessão.

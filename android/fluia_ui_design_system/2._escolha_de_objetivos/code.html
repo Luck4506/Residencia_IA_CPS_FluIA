@@ -1,0 +1,266 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Escolha de objetivos — FluIA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#00514F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0F6B68',
+        'light-on-primary-container': '#9BE9E4',
+        'light-secondary': '#675687',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DAC5FE',
+        'light-on-secondary-container': '#604F80',
+        'light-tertiary': '#1B504D',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#366865',
+        'light-on-tertiary-container': '#B1E5E1',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F0FCFA',
+        'light-on-background': '#131D1D',
+        'light-surface': '#F0FCFA',
+        'light-surface-dim': '#D1DCDB',
+        'light-surface-bright': '#F0FCFA',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EBF6F4',
+        'light-surface-container': '#E5F0EF',
+        'light-surface-container-high': '#DFEAE9',
+        'light-surface-container-highest': '#D9E5E3',
+        'light-on-surface': '#131D1D',
+        'light-surface-variant': '#DAE5E3',
+        'light-on-surface-variant': '#3F4948',
+        'light-outline': '#6F7978',
+        'light-outline-variant': '#BEC9C7',
+        'light-inverse-surface': '#283232',
+        'light-inverse-on-surface': '#E8F3F2',
+        'light-inverse-primary': '#87D4D0',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#87D4D0',
+        'dark-on-primary': '#003735',
+        'dark-primary-container': '#0F6B68',
+        'dark-on-primary-container': '#9BE9E4',
+        'dark-secondary': '#D2BDF6',
+        'dark-on-secondary': '#382856',
+        'dark-secondary-container': '#4F3E6E',
+        'dark-on-secondary-container': '#C0ACE3',
+        'dark-tertiary': '#9DD0CC',
+        'dark-on-tertiary': '#003735',
+        'dark-tertiary-container': '#366865',
+        'dark-on-tertiary-container': '#B1E5E1',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1515',
+        'dark-on-background': '#D9E5E3',
+        'dark-surface': '#0B1515',
+        'dark-surface-dim': '#0B1515',
+        'dark-surface-bright': '#313B3A',
+        'dark-surface-container-lowest': '#06100F',
+        'dark-surface-container-low': '#131D1D',
+        'dark-surface-container': '#172121',
+        'dark-surface-container-high': '#222C2B',
+        'dark-surface-container-highest': '#2C3736',
+        'dark-on-surface': '#D9E5E3',
+        'dark-surface-variant': '#3F4948',
+        'dark-on-surface-variant': '#BEC9C7',
+        'dark-outline': '#889392',
+        'dark-outline-variant': '#3F4948',
+        'dark-inverse-surface': '#D9E5E3',
+        'dark-inverse-on-surface': '#283232',
+        'dark-inverse-primary': '#0B6A67',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;family=Commissioner:wght@400;500;600&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col justify-between px-page-margin py-gutter-lg max-w-md mx-auto" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Cabeçalho contextual -->
+    <header class="flex items-center justify-between gap-gutter-sm">
+      <a href="../01-boas-vindas/BoasVindas.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Voltar para Boas-vindas" class="inline-flex items-center justify-center w-[48px] h-[48px] rounded-full bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container-high">
+        <span class="material-symbols-outlined text-[22px]">arrow_back</span>
+      </a>
+      <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Etapa 1 de 2</span>
+      <a href="../03-transparencia-demo/TransparenciaDados.html" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" class="inline-flex items-center justify-center min-h-[48px] px-gutter-sm rounded-full text-light-primary font-label text-label-lg">
+        <span data-design-text-token="label-lg">Pular</span>
+      </a>
+    </header>
+
+    <!-- Pergunta e opções -->
+    <main class="flex-1 flex flex-col gap-gutter-lg py-gutter-md">
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">
+          O que você gostaria de cuidar na sua rotina?
+        </h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+          Você pode escolher uma ou mais opções. Seus objetivos podem ser alterados depois a qualquer momento.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm" role="group" aria-label="Objetivos pessoais">
+        <button type="button" onclick="toggleGoal(this)" aria-pressed="true" class="goal-option flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-low border-2 border-light-primary text-left transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-light-primary text-[22px]" aria-hidden="true">menu_book</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Ter mais foco para estudar</span>
+          </div>
+          <span class="goal-check material-symbols-outlined text-light-primary text-[22px]" aria-hidden="true">check_circle</span>
+        </button>
+
+        <button type="button" onclick="toggleGoal(this)" aria-pressed="false" class="goal-option flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-left transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-light-on-surface-variant text-[22px]" aria-hidden="true">touch_app</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Usar o celular com mais intenção</span>
+          </div>
+          <span class="goal-check material-symbols-outlined text-light-outline text-[22px]" aria-hidden="true">radio_button_unchecked</span>
+        </button>
+
+        <button type="button" onclick="toggleGoal(this)" aria-pressed="true" class="goal-option flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-low border-2 border-light-primary text-left transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-light-primary text-[22px]" aria-hidden="true">bedtime</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Reservar tempo para descansar</span>
+          </div>
+          <span class="goal-check material-symbols-outlined text-light-primary text-[22px]" aria-hidden="true">check_circle</span>
+        </button>
+
+        <button type="button" onclick="toggleGoal(this)" aria-pressed="false" class="goal-option flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-left transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-light-on-surface-variant text-[22px]" aria-hidden="true">query_stats</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Entender meus hábitos</span>
+          </div>
+          <span class="goal-check material-symbols-outlined text-light-outline text-[22px]" aria-hidden="true">radio_button_unchecked</span>
+        </button>
+
+        <button type="button" onclick="toggleCustom(this)" aria-pressed="false" class="goal-option flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-left transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-light-secondary text-[22px]" aria-hidden="true">edit</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Definir meu próprio objetivo</span>
+          </div>
+          <span class="goal-check material-symbols-outlined text-light-outline text-[22px]" aria-hidden="true">radio_button_unchecked</span>
+        </button>
+      </div>
+
+      <!-- Campo opcional quando o usuário escolhe objetivo próprio -->
+      <div id="custom-goal-box" class="hidden flex-col gap-gutter-xs">
+        <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Seu objetivo pessoal</span>
+          <input type="text" placeholder="Ex.: Evitar redes sociais antes de dormir" class="w-full min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+        </label>
+      </div>
+    </main>
+
+    <!-- Ação inferior -->
+    <footer class="flex flex-col gap-gutter-sm pt-gutter-md">
+      <a href="../03-transparencia-demo/TransparenciaDados.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center min-h-[48px] px-gutter-lg py-gutter-sm rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
+        <span data-design-text-token="label-lg">Continuar</span>
+      </a>
+    </footer>
+
+  </div>
+
+  <script>
+    function toggleGoal(btn) {
+      const pressed = btn.getAttribute('aria-pressed') === 'true';
+      btn.setAttribute('aria-pressed', String(!pressed));
+      const icon = btn.querySelector('.goal-check');
+      if (!pressed) {
+        btn.classList.remove('bg-light-surface-container-lowest', 'border', 'border-light-outline-variant');
+        btn.classList.add('bg-light-surface-container-low', 'border-2', 'border-light-primary');
+        icon.textContent = 'check_circle';
+        icon.classList.remove('text-light-outline');
+        icon.classList.add('text-light-primary');
+      } else {
+        btn.classList.remove('bg-light-surface-container-low', 'border-2', 'border-light-primary');
+        btn.classList.add('bg-light-surface-container-lowest', 'border', 'border-light-outline-variant');
+        icon.textContent = 'radio_button_unchecked';
+        icon.classList.remove('text-light-primary');
+        icon.classList.add('text-light-outline');
+      }
+    }
+    function toggleCustom(btn) {
+      toggleGoal(btn);
+      const box = document.getElementById('custom-goal-box');
+      if (btn.getAttribute('aria-pressed') === 'true') {
+        box.classList.remove('hidden');
+        box.classList.add('flex');
+      } else {
+        box.classList.add('hidden');
+        box.classList.remove('flex');
+      }
+    }
+  </script>
+
+
+</body></html>

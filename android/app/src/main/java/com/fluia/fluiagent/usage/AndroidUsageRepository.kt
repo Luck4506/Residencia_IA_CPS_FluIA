@@ -1,11 +1,14 @@
 package com.fluia.fluiagent.usage
 
 import android.app.usage.UsageStatsManager
+import android.app.usage.UsageEvents
+import android.os.Build
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.UserManager
 import java.time.Clock
+import java.time.Instant
 import java.util.concurrent.CancellationException
 
 /**
@@ -17,10 +20,12 @@ class AndroidUsageRepository internal constructor(
     private val checkAccess: () -> UsageAccessStatus,
     private val readUsage: (Long, Long) -> List<AppUsage>?,
     private val clock: Clock = Clock.systemUTC(),
+    private val readEvents: ((Long, Long) -> List<UsageObservation>?)? = null,
 ) : UsageRepository {
     constructor(context: Context) : this(
         checkAccess = UsageAccessChecker(context.applicationContext)::checkAccess,
         readUsage = createReader(context.applicationContext),
+        readEvents = createEventReader(context.applicationContext),
     )
 
     override fun queryUsage(period: UsagePeriod): UsageResult {
@@ -34,6 +39,17 @@ class AndroidUsageRepository internal constructor(
                 return UsageResult.Failure("O período precisa ter ao menos um milissegundo.")
             }
             val records = readUsage(startMs, endMs)
+            // Falha dos eventos não inutiliza os totais agregados; o relatório
+            // informa indisponibilidade. Recusa de acesso continua sendo erro de acesso.
+            val events = try {
+                readEvents?.invoke(startMs, endMs)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: SecurityException) {
+                throw error
+            } catch (_: RuntimeException) {
+                null
+            }
             // Uma revogação durante a leitura não deve resultar em lista vazia ou
             // na exibição de um relatório obtido com uma autorização já revogada.
             accessProblem()?.let { return it }
@@ -41,10 +57,20 @@ class AndroidUsageRepository internal constructor(
                 return UsageResult.Failure("Dados indisponíveis. Desbloqueie o aparelho e tente novamente.")
             }
 
-            val apps = records.filter { it.foregroundTimeMs > 0 }
+            val summaries = summarizeEntries(events.orEmpty(), period)
+            val eventsStatus = when {
+                readEvents == null -> UsageEventsStatus.NOT_QUERIED
+                events == null -> UsageEventsStatus.UNAVAILABLE
+                events.isEmpty() -> UsageEventsStatus.NO_RELEVANT_EVENTS_RETURNED
+                else -> UsageEventsStatus.OBSERVED_COVERAGE_UNKNOWN
+            }
+            val apps = records.filter { it.foregroundTimeMs > 0 }.map { app ->
+                val summary = summaries[app.packageName]
+                app.copy(observedForegroundEntries = summary?.count, firstObservedOpeningAt = summary?.first)
+            }
                 .sortedWith(compareByDescending<AppUsage> { it.foregroundTimeMs }.thenBy { it.packageName })
             UsageResult.Success(
-                UsageReport(period, clock.instant(), UsageSource.ANDROID_USAGE_STATS, apps),
+                UsageReport(period, clock.instant(), UsageSource.ANDROID_USAGE_STATS, apps, eventsStatus),
             )
         } catch (error: CancellationException) {
             throw error // Cancelar uma consulta não é uma falha a mostrar ao usuário.
@@ -74,8 +100,39 @@ class AndroidUsageRepository internal constructor(
                 // O Android agrupa por pacote e pode expandir o período solicitado.
                 // totalTimeInForeground não é duração de serviço em primeiro plano.
                 manager.queryAndAggregateUsageStats(start, end)?.map { (packageName, stats) ->
-                    resolveApp(context, packageName, stats.totalTimeInForeground)
+                    resolveApp(context, packageName, stats.totalTimeInForeground).copy(
+                        lastTimeUsed = stats.lastTimeUsed.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
+                    )
                 }
+            }
+        }
+
+        /** Consulta eventos na mesma janela, mantendo somente os necessários à contagem. */
+        @Suppress("DEPRECATION") // MOVE_TO_FOREGROUND é o equivalente disponível nas APIs 26–28.
+        private fun createEventReader(context: Context): (Long, Long) -> List<UsageObservation>? = { start, end ->
+            val manager = context.getSystemService(UsageStatsManager::class.java)
+            val unlocked = context.getSystemService(UserManager::class.java)?.isUserUnlocked == true
+            val stream = if (unlocked) manager?.queryEvents(start, end) else null
+            if (stream == null) null else {
+                val result = mutableListOf<UsageObservation>()
+                val event = UsageEvents.Event()
+                val resumed = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_RESUMED
+                    else UsageEvents.Event.MOVE_TO_FOREGROUND
+                while (stream.hasNextEvent()) {
+                    stream.getNextEvent(event)
+                    val screenReset = Build.VERSION.SDK_INT >= 28 &&
+                        (event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE ||
+                            event.eventType == UsageEvents.Event.KEYGUARD_SHOWN)
+                    val deviceReset = Build.VERSION.SDK_INT >= 29 &&
+                        (event.eventType == UsageEvents.Event.DEVICE_SHUTDOWN ||
+                            event.eventType == UsageEvents.Event.DEVICE_STARTUP)
+                    val reset = screenReset || deviceReset
+                    if (event.eventType == resumed || reset) {
+                        result += UsageObservation(Instant.ofEpochMilli(event.timeStamp), event.packageName,
+                            if (reset) UsageObservation.Kind.RESET else UsageObservation.Kind.RESUMED)
+                    }
+                }
+                result
             }
         }
 

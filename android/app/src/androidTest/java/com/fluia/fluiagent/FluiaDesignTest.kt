@@ -1,0 +1,68 @@
+package com.fluia.fluiagent
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import com.fluia.fluiagent.ui.WelcomeStore
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runners.model.Statement
+
+/** Navega apenas pela demonstração: não consulta estatísticas nem envia mensagens. */
+class FluiaDesignTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: TestRule = RuleChain.outerRule(TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                WelcomeStore.complete(InstrumentationRegistry.getInstrumentation().targetContext)
+                base.evaluate()
+            }
+        }
+    }).around(compose)
+
+    private fun click(text: String, scroll: Boolean = true) {
+        val node = compose.onNodeWithText(text)
+        if (scroll) node.performScrollTo()
+        node.performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun demoNavigationGoalAndPrivacy() {
+        compose.onNodeWithTag("demo-indicator").assertIsDisplayed()
+        compose.onNodeWithText("Dados de demonstração").assertDoesNotExist()
+        compose.onNodeWithText("Você está na demonstração").assertDoesNotExist()
+        click("Hábitos", false)
+        click("Semana")
+        compose.onNodeWithText("3 h 5 min").assertExists()
+        click("Metas", false)
+        click("Pausar meta")
+        click("Início", false)
+        compose.onNodeWithText("Sua meta está pausada. Ajuste quando fizer sentido.").assertExists()
+        click("Metas", false)
+        click("Ajustar meta")
+        compose.onNodeWithText("Objetivo pessoal").performScrollTo().performTextReplacement("Descansar")
+        click("Salvar meta")
+        compose.onNodeWithText("Objetivo: Descansar").assertExists()
+        click("Assistente", false)
+        click("Que pequena mudança posso experimentar?")
+        click("Por que essa sugestão?")
+        compose.onNodeWithText("4. Sugestão").assertExists()
+        compose.onNodeWithText("Nenhuma fonte recuperada. Esta sugestão usa o exemplo da demonstração, não uma consulta ao aparelho.").assertExists()
+        click("‹ Voltar", false)
+        click("Privacidade", false)
+        click("Excluir histórico de conversas")
+        compose.onNodeWithText("Excluir histórico de conversas?").assertIsDisplayed()
+        click("Cancelar", false)
+        click("Gerenciar consulta do aparelho")
+        click("Voltar ao FluIA", false)
+        compose.onNodeWithText("Privacidade e configurações").assertExists()
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+        compose.onNodeWithText("Privacidade e configurações").assertExists()
+        click("‹ Voltar", false)
+        click("Metas", false)
+        compose.onNodeWithText("Objetivo: Descansar").assertExists()
+    }
+}

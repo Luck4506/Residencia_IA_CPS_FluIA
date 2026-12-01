@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -46,6 +49,7 @@ import com.fluia.fluiagent.usage.UsageSource
 import com.fluia.fluiagent.usage.UsageUiState
 import com.fluia.fluiagent.usage.UsagePeriodPreset
 import com.fluia.fluiagent.usage.formatUsageDuration
+import com.fluia.fluiagent.usage.toJson
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -58,6 +62,7 @@ fun UsageHomeScreen(
     onManageAccess: () -> Unit,
     modifier: Modifier = Modifier,
     onSelectPeriod: (UsagePeriodPreset) -> Unit = {},
+    onCopyJson: (String) -> Unit = {},
 ) {
     val result = state.result
     val report = (result as? UsageResult.Success)?.report
@@ -116,6 +121,22 @@ fun UsageHomeScreen(
             is UsageResult.Success -> Unit // Metadados e lista são apresentados abaixo.
         }
         if (report != null) {
+            item {
+                // O JSON é gerado do relatório já consultado: abrir ou copiar não coleta de novo.
+                // Não usamos rememberSaveable para o conteúdo: histórico não vai para estado salvo.
+                var showJson by remember(report) { mutableStateOf(false) }
+                Column {
+                    OutlinedButton(onClick = { showJson = !showJson }) {
+                        Text(stringResource(if (showJson) R.string.usage_hide_json else R.string.usage_show_json))
+                    }
+                    if (showJson) {
+                        val json = remember(report) { UsageResult.Success(report).toJson() }
+                        Text(stringResource(R.string.usage_json_notice))
+                        TextButton(onClick = { onCopyJson(json) }) { Text(stringResource(R.string.usage_copy_json)) }
+                        SelectionContainer { Text(json, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(

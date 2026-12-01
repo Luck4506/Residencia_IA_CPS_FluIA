@@ -13,6 +13,33 @@ class AndroidUsageRepositoryTest {
     private val period = UsagePeriod(start, end)
     private val clock = Clock.fixed(end, ZoneOffset.UTC)
 
+    @Test fun `eventos enriquecem somente o pacote observado e ausencia nao vira zero`() {
+        val repository = AndroidUsageRepository({ UsageAccessStatus.GRANTED }, { _, _ ->
+            listOf(AppUsage("a", "A", 1000), AppUsage("b", "B", 2000))
+        }, clock, { from, to ->
+            assertEquals(start.toEpochMilli(), from)
+            assertEquals(end.toEpochMilli(), to)
+            listOf(UsageObservation(start.plusSeconds(1), "a", UsageObservation.Kind.RESUMED))
+        })
+        val report = (repository.queryUsage(period) as UsageResult.Success).report
+        assertEquals(UsageEventsStatus.OBSERVED_COVERAGE_UNKNOWN, report.eventsStatus)
+        assertEquals(1, report.apps.first { it.packageName == "a" }.observedForegroundEntries)
+        assertNull(report.apps.first { it.packageName == "b" }.observedForegroundEntries)
+    }
+
+    @Test fun `falha dos eventos preserva agregado mas revogacao bloqueia relatorio`() {
+        val repository = AndroidUsageRepository({ UsageAccessStatus.GRANTED }, { _, _ ->
+            listOf(AppUsage("a", "A", 1000))
+        }, clock, { _, _ -> error("Indisponível") })
+        val report = (repository.queryUsage(period) as UsageResult.Success).report
+        assertEquals(UsageEventsStatus.UNAVAILABLE, report.eventsStatus)
+        assertEquals(1000L, report.apps.single().foregroundTimeMs)
+        assertNull(report.apps.single().observedForegroundEntries)
+        val denied = AndroidUsageRepository({ UsageAccessStatus.GRANTED }, { _, _ -> emptyList() }, clock,
+            { _, _ -> throw SecurityException() })
+        assertEquals(UsageResult.AccessDenied, denied.queryUsage(period))
+    }
+
     @Test
     fun `preserva periodo e unidades filtra zero e ordena sem top dez`() {
         val repository = AndroidUsageRepository(

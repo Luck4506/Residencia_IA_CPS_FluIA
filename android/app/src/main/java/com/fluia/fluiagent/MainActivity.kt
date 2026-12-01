@@ -2,15 +2,39 @@ package com.fluia.fluiagent
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.PersistableBundle
+import android.widget.Toast
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.fluia.fluiagent.chat.ChatViewModel
+import com.fluia.fluiagent.focus.FocusStore
+import com.fluia.fluiagent.focus.focusChatContext
+import com.fluia.fluiagent.ui.FluiaApp
+import com.fluia.fluiagent.ui.AgentToolsScreen
+import com.fluia.fluiagent.tools.ToolsViewModel
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import com.fluia.fluiagent.goals.DailyGoalViewModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -20,8 +44,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.fluia.fluiagent.ui.WelcomeStore
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -33,6 +60,7 @@ import com.fluia.fluiagent.ui.UsageHomeScreen
 import com.fluia.fluiagent.usage.AndroidUsageRepository
 import com.fluia.fluiagent.usage.UsageAccessChecker
 import com.fluia.fluiagent.usage.UsageAccessStatus
+import com.fluia.fluiagent.usage.UsagePeriodPreset
 import com.fluia.fluiagent.usage.UsageViewModel
 
 /** Coordena o ciclo de vida e a navegação para as configurações do sistema. */
@@ -44,6 +72,7 @@ class MainActivity : ComponentActivity() {
     // autorização antiga: ela sempre é consultada novamente ao retomar o app.
     private var accessStatus by mutableStateOf(UsageAccessStatus.UNAVAILABLE)
     private var settingsError by mutableStateOf(false)
+    private var resumeTick by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,30 +87,115 @@ class MainActivity : ComponentActivity() {
             }
         })[UsageViewModel::class.java]
         refreshAccess()
-        enableEdgeToEdge()
+        val appContext = applicationContext
+        val toolsViewModel = ViewModelProvider(this)[ToolsViewModel::class.java]
+        val dailyGoalModel = ViewModelProvider(this)[DailyGoalViewModel::class.java]
+        val chatViewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass == ChatViewModel::class.java)
+                @Suppress("UNCHECKED_CAST")
+                return ChatViewModel(focusContextProvider = {
+                    focusChatContext(FocusStore.get(appContext).state.value, System.currentTimeMillis(),
+                        UsageAccessChecker(appContext).checkAccess() == UsageAccessStatus.GRANTED)
+                }) as T
+            }
+        })[ChatViewModel::class.java]
+        // Sem scrim: a barra do app desenha o fundo até a borda e os ícones do Android ficam sobre ela.
+        enableEdgeToEdge(
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+        )
         setContent {
             MyApplicationTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    // A autorização define a tela atual, sem empilhar a tela de
-                    // permissão no histórico. onResume atualiza esse estado ao
-                    // voltar das configurações; revogar o acesso faz o caminho inverso.
-                    if (accessStatus == UsageAccessStatus.GRANTED) {
-                        UsageHomeScreen(
-                            state = usageViewModel.state,
-                            onQuery = usageViewModel::querySelectedPeriod,
-                            onSelectPeriod = usageViewModel::selectPreset,
-                            settingsError = settingsError,
-                            onManageAccess = ::openUsageSettings,
-                            modifier = Modifier.padding(innerPadding),
-                        )
-                    } else {
-                        UsageAccessScreen(
-                            status = accessStatus,
-                            settingsError = settingsError,
-                            onOpenSettings = ::openUsageSettings,
-                            onRefresh = ::refreshAccess,
-                            modifier = Modifier.padding(innerPadding),
-                        )
+                // A demonstração não consulta estatísticas. A área técnica existente
+                // continua separada e exige uma consulta explícita.
+                val screenState = rememberSaveableStateHolder()
+                var showUsage by rememberSaveable { mutableStateOf(false) }
+                var showTools by rememberSaveable { mutableStateOf(false) }
+                var realMode by rememberSaveable { mutableStateOf(false) }
+                var welcomeCompleted by remember { mutableStateOf(WelcomeStore.isCompleted(this@MainActivity)) }
+                fun setRealMode(real: Boolean) {
+                    if (realMode == real) return
+                    realMode = real
+                    usageViewModel.clearUsage()
+                    usageViewModel.selectPreset(UsagePeriodPreset.TODAY)
+                }
+                BackHandler(enabled = showUsage) { showUsage = false }
+                // O inset inferior não entra no padding do conteúdo: a NavigationBar
+                // o ocupa, e o fundo dela chega até os botões do Android. Reservar
+                // esse espaço aqui deixava uma faixa vazia entre as duas barras.
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                ) { innerPadding ->
+                    // onResume atualiza a autorização ao voltar das configurações.
+                    // A permissão não inicia consultas ao abrir a demonstração.
+                    if (!showUsage) {
+                        screenState.SaveableStateProvider("fluia") {
+                            FluiaApp(
+                                model = chatViewModel,
+                                onOpenUsage = { showUsage = true },
+                                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+                                usageState = usageViewModel.state,
+                                accessStatus = accessStatus,
+                                settingsError = settingsError,
+                                onManageAccess = ::openUsageSettings,
+                                onRefreshAccess = ::refreshAccess,
+                                onQueryUsage = usageViewModel::querySelectedPeriod,
+                                onSelectPeriod = usageViewModel::selectPreset,
+                                onClearUsage = usageViewModel::clearUsage,
+                                dailyGoal = dailyGoalModel.goal,
+                                goalBusy = dailyGoalModel.busy,
+                                goalError = dailyGoalModel.error,
+                                onSaveDailyGoal = dailyGoalModel::save,
+                                onDeleteDailyGoal = dailyGoalModel::delete,
+                                initialPage = if (welcomeCompleted) "main" else "welcome",
+                                realMode = realMode,
+                                welcomeCompleted = welcomeCompleted,
+                                onWelcomeCompleted = {
+                                    WelcomeStore.complete(this@MainActivity)
+                                    welcomeCompleted = true
+                                },
+                                resumeTick = resumeTick,
+                            )
+                        }
+                    } else Column(
+                        Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
+                            .navigationBarsPadding(),
+                    ) {
+                        TextButton(onClick = { showUsage = false }) { Text("Voltar ao FluIA") }
+                        Text(if (realMode) "Dados do aparelho" else "Demonstração", style = MaterialTheme.typography.titleMedium)
+                        Row {
+                            TextButton(onClick = { setRealMode(false) }) { Text(if (!realMode) "✓ Demonstração" else "Demonstração") }
+                            TextButton(onClick = { setRealMode(true) }) { Text(if (realMode) "✓ Dados do aparelho" else "Dados do aparelho") }
+                        }
+                        TextButton(onClick = { showTools = !showTools }) {
+                            Text(if (showTools) "Ver estatísticas de uso" else "Abrir ferramentas do agente")
+                        }
+                        if (showTools) {
+                            AgentToolsScreen(toolsViewModel, Modifier.weight(1f))
+                        } else if (accessStatus == UsageAccessStatus.GRANTED) {
+                            UsageHomeScreen(
+                                state = usageViewModel.state,
+                                onQuery = usageViewModel::querySelectedPeriod,
+                                onSelectPeriod = usageViewModel::selectPreset,
+                                onCopyJson = ::copyUsageJson,
+                                settingsError = settingsError,
+                                onManageAccess = ::openUsageSettings,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            UsageAccessScreen(
+                                status = accessStatus,
+                                settingsError = settingsError,
+                                onOpenSettings = ::openUsageSettings,
+                                onRefresh = ::refreshAccess,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -93,6 +207,7 @@ class MainActivity : ComponentActivity() {
         // Também cobre recusa, concessão ou revogação enquanto o app estava fora
         // de foco. Não usamos o retorno da tela de configurações como autorização.
         refreshAccess()
+        resumeTick++
     }
 
     private fun refreshAccess() {
@@ -111,6 +226,20 @@ class MainActivity : ComponentActivity() {
         } catch (_: SecurityException) {
             settingsError = true
         }
+    }
+
+    /** Copia somente por ação explícita, sem enviar o relatório a outro serviço. */
+    private fun copyUsageJson(json: String) {
+        refreshAccess()
+        if (accessStatus != UsageAccessStatus.GRANTED) return
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        val clip = ClipData.newPlainText("FluIA JSON", json)
+        // Chave compatível com versões antigas; Android recente oculta a prévia sensível.
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        clipboard.setPrimaryClip(clip)
+        Toast.makeText(this, R.string.usage_json_copied, Toast.LENGTH_SHORT).show()
     }
 }
 

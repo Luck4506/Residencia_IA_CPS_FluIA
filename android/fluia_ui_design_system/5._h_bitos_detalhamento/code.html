@@ -1,0 +1,431 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hábitos — Detalhamento — FluIA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#00514F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0F6B68',
+        'light-on-primary-container': '#9BE9E4',
+        'light-secondary': '#675687',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DAC5FE',
+        'light-on-secondary-container': '#604F80',
+        'light-tertiary': '#1B504D',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#366865',
+        'light-on-tertiary-container': '#B1E5E1',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F0FCFA',
+        'light-on-background': '#131D1D',
+        'light-surface': '#F0FCFA',
+        'light-surface-dim': '#D1DCDB',
+        'light-surface-bright': '#F0FCFA',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EBF6F4',
+        'light-surface-container': '#E5F0EF',
+        'light-surface-container-high': '#DFEAE9',
+        'light-surface-container-highest': '#D9E5E3',
+        'light-on-surface': '#131D1D',
+        'light-surface-variant': '#DAE5E3',
+        'light-on-surface-variant': '#3F4948',
+        'light-outline': '#6F7978',
+        'light-outline-variant': '#BEC9C7',
+        'light-inverse-surface': '#283232',
+        'light-inverse-on-surface': '#E8F3F2',
+        'light-inverse-primary': '#87D4D0',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#87D4D0',
+        'dark-on-primary': '#003735',
+        'dark-primary-container': '#0F6B68',
+        'dark-on-primary-container': '#9BE9E4',
+        'dark-secondary': '#D2BDF6',
+        'dark-on-secondary': '#382856',
+        'dark-secondary-container': '#4F3E6E',
+        'dark-on-secondary-container': '#C0ACE3',
+        'dark-tertiary': '#9DD0CC',
+        'dark-on-tertiary': '#003735',
+        'dark-tertiary-container': '#366865',
+        'dark-on-tertiary-container': '#B1E5E1',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1515',
+        'dark-on-background': '#D9E5E3',
+        'dark-surface': '#0B1515',
+        'dark-surface-dim': '#0B1515',
+        'dark-surface-bright': '#313B3A',
+        'dark-surface-container-lowest': '#06100F',
+        'dark-surface-container-low': '#131D1D',
+        'dark-surface-container': '#172121',
+        'dark-surface-container-high': '#222C2B',
+        'dark-surface-container-highest': '#2C3736',
+        'dark-on-surface': '#D9E5E3',
+        'dark-surface-variant': '#3F4948',
+        'dark-on-surface-variant': '#BEC9C7',
+        'dark-outline': '#889392',
+        'dark-outline-variant': '#3F4948',
+        'dark-inverse-surface': '#D9E5E3',
+        'dark-inverse-on-surface': '#283232',
+        'dark-inverse-primary': '#0B6A67',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;family=Commissioner:wght@400;500;600&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col max-w-md mx-auto bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- App Shell: Cabeçalho superior compartilhado -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-8 h-8 rounded-sm bg-light-primary flex items-center justify-center text-light-on-primary">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">spa</span>
+        </div>
+        <span data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">FluIA</span>
+        <span data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">science</span>
+          <span data-design-text-token="label-md">Dados de demonstração</span>
+        </span>
+      </div>
+      <a href="../09-privacidade/PrivacidadeConfiguracoes.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Privacidade e configurações" class="inline-flex items-center justify-center w-[48px] h-[48px] rounded-full bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container-high">
+        <span class="material-symbols-outlined text-[22px]">settings</span>
+      </a>
+    </header>
+
+    <!-- Conteúdo principal -->
+    <main class="flex-1 flex flex-col gap-gutter-lg px-page-margin py-gutter-lg">
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Hábitos</h1>
+        <p id="period-caption" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+          Período exibido: hoje, de 00h até 21h (exemplo simulado).
+        </p>
+      </div>
+
+      <!-- Alternância Dia / Semana -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+        <div role="tablist" aria-label="Período de visualização" class="grid grid-cols-2 p-gutter-xs rounded-full bg-light-surface-container-high">
+          <button role="tab" id="tab-dia" aria-selected="true" aria-controls="panel-dia" onclick="switchPeriod(&#39;dia&#39;)" class="min-h-[40px] rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">Dia</span>
+          </button>
+          <button role="tab" id="tab-semana" aria-selected="false" aria-controls="panel-semana" onclick="switchPeriod(&#39;semana&#39;)" class="min-h-[40px] rounded-full bg-transparent text-light-on-surface-variant font-label text-label-lg transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">Semana</span>
+          </button>
+        </div>
+
+        <!-- Painel Dia -->
+        <div role="tabpanel" id="panel-dia" aria-labelledby="tab-dia" class="flex flex-col gap-gutter-lg mt-gutter-md">
+          <!-- Gráfico de uso por período do dia com valores e rótulos -->
+          <article class="p-gutter-lg rounded-lg bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-md">
+            <div class="flex items-baseline justify-between">
+              <div>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Total do dia</p>
+                <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary tabular-nums">3 h 20 min</p>
+              </div>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">Meta: 3 h</span>
+            </div>
+
+            <div class="grid grid-cols-4 gap-gutter-md items-end h-36 pt-gutter-md" aria-label="Uso distribuído por período do dia">
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant tabular-nums">35m</span>
+                <div class="w-full max-w-[36px] rounded-t-sm bg-light-primary-container" style="height: 36%;"></div>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Manhã</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant tabular-nums">1h 05m</span>
+                <div class="w-full max-w-[36px] rounded-t-sm bg-light-primary" style="height: 68%;"></div>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Tarde</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant tabular-nums">1h 20m</span>
+                <div class="w-full max-w-[36px] rounded-t-sm bg-light-secondary" style="height: 84%;"></div>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Noite</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant tabular-nums">20m</span>
+                <div class="w-full max-w-[36px] rounded-t-sm bg-light-surface-container-highest" style="height: 22%;"></div>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Madrug.</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Lista completa de aplicativos (soma exata = 3 h 20 min) -->
+          <section class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+              <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Uso por aplicativo</h2>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Toque para detalhar</span>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+              <button type="button" onclick="showAppDetail(&#39;Instagram&#39;, &#39;55 min&#39;, &#39;Maior concentração entre 19h e 21h. 14 aberturas no dia.&#39;)" class="flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary text-left">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded-sm bg-light-surface-container-low flex items-center justify-center text-light-primary font-label text-label-md">IG</span>
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Instagram</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">55 min</span>
+                  <span class="material-symbols-outlined text-light-on-surface-variant text-[18px]" aria-hidden="true">chevron_right</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="showAppDetail(&#39;WhatsApp&#39;, &#39;45 min&#39;, &#39;Uso distribuído ao longo do dia em intervalos curtos.&#39;)" class="flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary text-left">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded-sm bg-light-surface-container-low flex items-center justify-center text-light-primary font-label text-label-md">WA</span>
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">WhatsApp</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">45 min</span>
+                  <span class="material-symbols-outlined text-light-on-surface-variant text-[18px]" aria-hidden="true">chevron_right</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="showAppDetail(&#39;YouTube&#39;, &#39;40 min&#39;, &#39;Duas sessões principais à tarde e à noite.&#39;)" class="flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary text-left">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded-sm bg-light-surface-container-low flex items-center justify-center text-light-primary font-label text-label-md">YT</span>
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">YouTube</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">40 min</span>
+                  <span class="material-symbols-outlined text-light-on-surface-variant text-[18px]" aria-hidden="true">chevron_right</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="showAppDetail(&#39;Chrome&#39;, &#39;30 min&#39;, &#39;Consultas rápidas pela manhã e à tarde.&#39;)" class="flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary text-left">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded-sm bg-light-surface-container-low flex items-center justify-center text-light-primary font-label text-label-md">CH</span>
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Chrome</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">30 min</span>
+                  <span class="material-symbols-outlined text-light-on-surface-variant text-[18px]" aria-hidden="true">chevron_right</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="showAppDetail(&#39;Outros aplicativos&#39;, &#39;30 min&#39;, &#39;Soma de utilitários, câmera, agenda e mapas.&#39;)" class="flex items-center justify-between gap-gutter-md p-gutter-md min-h-[56px] rounded-md bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary text-left">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded-sm bg-light-surface-container-high flex items-center justify-center text-light-on-surface-variant font-label text-label-md">•••</span>
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Outros aplicativos</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">30 min</span>
+                  <span class="material-symbols-outlined text-light-on-surface-variant text-[18px]" aria-hidden="true">chevron_right</span>
+                </div>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between px-gutter-md py-gutter-sm rounded-md bg-light-surface-container text-light-on-surface">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Total detalhado</span>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums">3 h 20 min</span>
+            </div>
+          </section>
+        </div>
+
+        <!-- Painel Semana (oculto por padrão) -->
+        <div role="tabpanel" id="panel-semana" aria-labelledby="tab-semana" class="hidden flex-col gap-gutter-lg mt-gutter-md">
+          <article class="p-gutter-lg rounded-lg bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-md">
+            <div class="flex items-baseline justify-between">
+              <div>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Média diária na semana</p>
+                <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary tabular-nums">3 h 05 min</p>
+              </div>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">Meta: 3 h/dia</span>
+            </div>
+
+            <div class="grid grid-cols-7 gap-gutter-xs items-end h-36 pt-gutter-md" aria-label="Uso diário na semana">
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span class="font-mono text-label-md text-light-on-surface-variant tabular-nums">2h40</span>
+                <div class="w-full rounded-t-sm bg-light-primary" style="height: 55%;"></div>
+                <span class="font-label text-label-md text-light-on-surface-variant">S</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span class="font-mono text-label-md text-light-on-surface-variant tabular-nums">3h10</span>
+                <div class="w-full rounded-t-sm bg-light-secondary" style="height: 70%;"></div>
+                <span class="font-label text-label-md text-light-on-surface-variant">T</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span class="font-mono text-label-md text-light-on-surface-variant tabular-nums">2h50</span>
+                <div class="w-full rounded-t-sm bg-light-primary" style="height: 60%;"></div>
+                <span class="font-label text-label-md text-light-on-surface-variant">Q</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span class="font-mono text-label-md text-light-on-surface-variant tabular-nums">3h30</span>
+                <div class="w-full rounded-t-sm bg-light-secondary" style="height: 80%;"></div>
+                <span class="font-label text-label-md text-light-on-surface-variant">Q</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span class="font-mono text-label-md text-light-on-surface-variant tabular-nums">3h00</span>
+                <div class="w-full rounded-t-sm bg-light-primary" style="height: 65%;"></div>
+                <span class="font-label text-label-md text-light-on-surface-variant">S</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span class="font-mono text-label-md text-light-on-surface-variant tabular-nums">3h05</span>
+                <div class="w-full rounded-t-sm bg-light-secondary" style="height: 68%;"></div>
+                <span class="font-label text-label-md text-light-on-surface-variant">S</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                <span class="font-mono text-label-md text-light-primary tabular-nums">3h20</span>
+                <div class="w-full rounded-t-sm bg-light-secondary" style="height: 75%;"></div>
+                <span class="font-label text-label-md text-light-primary font-semibold">Hoje</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Painel de detalhamento do aplicativo ao tocar -->
+      <article id="app-detail-panel" class="hidden flex-col gap-gutter-sm p-gutter-lg rounded-lg bg-light-surface-container-low border border-light-primary">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <h3 id="detail-app-name" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Instagram</h3>
+          <button type="button" onclick="document.getElementById(&#39;app-detail-panel&#39;).classList.add(&#39;hidden&#39;)" aria-label="Fechar detalhes" class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+        <p id="detail-app-time" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary tabular-nums">55 min</p>
+        <p id="detail-app-note" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Maior concentração entre 19h e 21h. 14 aberturas no dia.</p>
+      </article>
+    </main>
+
+    <!-- App Shell: Barra inferior compartilhada -->
+    <nav aria-label="Navegação principal" class="sticky bottom-0 z-20 bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm py-gutter-xs grid grid-cols-4 gap-gutter-xs">
+      <a href="../04-inicio/InicioResumo.html" class="flex flex-col items-center justify-center min-h-[52px] rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low">
+        <span class="px-gutter-md py-gutter-xs flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Início</span>
+      </a>
+      <a href="../05-habitos/HabitosDetalhamento.html" aria-current="page" class="flex flex-col items-center justify-center min-h-[52px] rounded-md text-light-primary">
+        <span class="px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bar_chart</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md font-semibold">Hábitos</span>
+      </a>
+      <a href="../06-metas/Metas.html" class="flex flex-col items-center justify-center min-h-[52px] rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low">
+        <span class="px-gutter-md py-gutter-xs flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">flag</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Metas</span>
+      </a>
+      <a href="../07-assistente/AssistenteFluIA.html" class="flex flex-col items-center justify-center min-h-[52px] rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low">
+        <span class="px-gutter-md py-gutter-xs flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chat_bubble_outline</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Assistente</span>
+      </a>
+    </nav>
+
+  </div>
+
+  <script>
+    function switchPeriod(period) {
+      const tabDia = document.getElementById('tab-dia');
+      const tabSem = document.getElementById('tab-semana');
+      const panelDia = document.getElementById('panel-dia');
+      const panelSem = document.getElementById('panel-semana');
+      const caption = document.getElementById('period-caption');
+      if (period === 'dia') {
+        tabDia.setAttribute('aria-selected', 'true');
+        tabSem.setAttribute('aria-selected', 'false');
+        tabDia.className = 'min-h-[40px] rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg transition-colors duration-state-change';
+        tabSem.className = 'min-h-[40px] rounded-full bg-transparent text-light-on-surface-variant font-label text-label-lg transition-colors duration-state-change';
+        panelDia.classList.remove('hidden');
+        panelDia.classList.add('flex');
+        panelSem.classList.add('hidden');
+        panelSem.classList.remove('flex');
+        caption.textContent = 'Período exibido: hoje, de 00h até 21h (exemplo simulado).';
+      } else {
+        tabSem.setAttribute('aria-selected', 'true');
+        tabDia.setAttribute('aria-selected', 'false');
+        tabSem.className = 'min-h-[40px] rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg transition-colors duration-state-change';
+        tabDia.className = 'min-h-[40px] rounded-full bg-transparent text-light-on-surface-variant font-label text-label-lg transition-colors duration-state-change';
+        panelSem.classList.remove('hidden');
+        panelSem.classList.add('flex');
+        panelDia.classList.add('hidden');
+        panelDia.classList.remove('flex');
+        caption.textContent = 'Período exibido: últimos 7 dias (exemplo simulado).';
+      }
+    }
+    function showAppDetail(name, time, note) {
+      document.getElementById('detail-app-name').textContent = name;
+      document.getElementById('detail-app-time').textContent = time;
+      document.getElementById('detail-app-note').textContent = note;
+      const panel = document.getElementById('app-detail-panel');
+      panel.classList.remove('hidden');
+      panel.classList.add('flex');
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  </script>
+
+
+</body></html>

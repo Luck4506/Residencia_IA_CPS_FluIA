@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Chat enviado somente quando o usuário toca em Enviar. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 / API 37 exige autorização em runtime para a ponte local. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Apenas o launcher padrão é resolvido para não contar navegação como distração. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
 
     <!-- A declaração permite solicitar acesso especial nas configurações.
          Ela não concede autorização nem inicia uma coleta de dados. -->
@@ -17,6 +32,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
+        <service android:name=".focus.FocusMonitorService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started bounded study session: observe app usage locally and notify when the chosen distraction budget is exceeded." />
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true"

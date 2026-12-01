@@ -17,3 +17,14 @@ keystore.properties
 
 # Local reservado para dados reais de uso, nunca fixtures ou código.
 /dados-locais/
+
+# Ambiente e caches do serviço Python local.
+.venv/
+__pycache__/
+*.pyc
+
+# Índice RAG reconstruído localmente; não versionar cache/telemetria.
+/rag_agente_acao/data/base_conhecimento/
+
+# Handover local para outra IA. Não versionar.
+/HANDOVER_FLUIA_SESSAO.md

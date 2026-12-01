@@ -1,0 +1,118 @@
+# Chat Android + agente de ação com RAG
+
+## Executar
+
+Na raiz do repositório, prepare uma vez o ambiente (Python 3.14 no Mac atual):
+
+```sh
+python3.14 -m venv chat_service/.venv
+source chat_service/.venv/bin/activate
+python -m pip install -r chat_service/requirements-lock.txt
+python chat_service/prepare_rag.py
+```
+
+A preparação baixa o embedding multilíngue MiniLM e indexa a base Markdown importada
+em `rag_agente_acao/data/base_conhecimento/` (ignorada pelo Git). Não baixa modelos
+Ollama nem consulta dados do aparelho. A coleção é `bem_estar_digital`; reexecute a
+preparação se a base mudar. Cada máquina precisa preparar seu índice.
+
+Abra o Ollama, confira `ollama list` e, se necessário, baixe explicitamente
+`ollama pull qwen2.5:3b`. Depois:
+
+```sh
+source chat_service/.venv/bin/activate
+python chat_service/server.py --model qwen2.5:3b
+```
+
+**Encerre primeiro o servidor antigo com Ctrl+C.** Python não recarrega sozinho.
+A mensagem de início deve dizer **RAG híbrido ativo · Agente_Acao@cb66212**.
+`curl http://127.0.0.1:8765/health` informa protocolo 3, revisão, RAG e configuração
+das ferramentas. Falta de base/dependências interrompe a inicialização, sem fallback
+silencioso. `--without-rag` existe somente como modo explícito de diagnóstico.
+
+Execute o APK debug atualizado. No modo Dados do aparelho, a aba Assistente abre o
+chat conectado; a conversa demonstrativa continua ilustrativa. O emulador acessa
+`10.0.2.2:8765`, o servidor escuta `127.0.0.1:8765` e Ollama `127.0.0.1:11434`.
+Autorize a rede local quando o Android solicitar. Transporte para celular físico
+ou release ainda precisa de configuração própria.
+
+## Fluxo integrado
+
+`Chat Android → resumo de sessão → RecuperadorAgente → BuscaHibrida
+(embeddings + BM25 + RRF) → MotorDecisao/Ollama → resposta e ferramentas Android`.
+
+Usamos os módulos da branch **Agente_Acao@cb66212**, de Vicente, presentes neste
+checkout: não é necessário manter outra worktree nem passar `--rag-root`.
+Origem e adaptações estão em `rag_agente_acao/ORIGEM.md`.
+
+A busca usa a pergunta atual e o objetivo da sessão. A decisão recebe também o
+histórico limitado e o resumo factual. Perguntas diretas como “Como estou?” usam
+as regras determinísticas existentes, sem pedir à LLM que calcule o limite.
+A configuração inicial Estudar Python continua válida; ausência de sessão/eventos,
+permissão revogada e dados antigos não são tratados como sucesso de foco.
+A meta diária da nova interface permanece separada da sessão: não se presume que
+uma seja a outra. O monitor Kotlin continua local, sem chamadas periódicas ao RAG.
+
+A API retorna `answer`, `mode`, `sources` (IDs recuperados), `cited_sources`
+(IDs selecionados pelo modelo), `source_details` (origem/referência documental) e
+`execution` quando uma ferramenta for chamada. IDs citados precisam pertencer aos
+recuperados. Isso NÃO valida fidelidade semântica. A base é experimental e referências
+precisam de revisão. Sem estratégia pertinente, o agente deve explicar a limitação.
+A resposta não contém o campo interno `pensamento`.
+
+## Ferramentas reais, opcionais
+
+Na tela técnica (sete toques em FluIA), abra Ferramentas e ative a ponte. Ela permite
+notificação, consulta da configuração de estudo e histórico por pacote. No terminal:
+
+```sh
+adb forward tcp:8766 tcp:8766
+export FLUIA_ANDROID_TOOLS_TOKEN='token exibido na tela técnica'
+python chat_service/server.py
+```
+
+O token é local, temporário e nunca deve ir ao Git. Reinicie o serviço após configurá-lo.
+Sem token, o catálogo fica vazio e o chat com RAG continua funcionando sem executar
+ferramentas. A ativação no Android deve permanecer válida. Falhas não usam mocks nem
+repetem notificações automaticamente. “Aceita pelo Android” não garante que um banner
+foi visto. Histórico exige pacote exato e autorização de uso; não inventamos dados.
+Resultados consultados são mostrados na resposta sem uma segunda inferência.
+
+Mensagens e resumo de sessão são enviados apenas ao computador local. Não há upload
+periódico; o índice contém documentos, não telemetria. O servidor não persiste conversa
+nem registra seu conteúdo. Limpar chat no app não apaga configuração ou sessão.
+
+## Verificar
+
+```sh
+python -B -m unittest discover -s chat_service -v
+cd android
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline
+```
+
+Testes de contrato usam dados sintéticos e ferramentas falsas injetadas, não coleta
+real. Não adicionamos E2E. Avaliação científica de recuperação/geração e integração
+contínua do agente analista/rede neural continuam pendentes; estes componentes não
+foram conectados apenas por estarem em outras branches.
+
+### Verificação em 27/11/2026
+
+- Ambiente preparado neste Mac: Python 3.14, dependências registradas no lock,
+  14 chunks indexados a partir do Markdown da revisão cb66212.
+- 26 testes Python e 59 testes Android passaram. APK debug gerado; lint sem erros
+  e com 17 avisos. Não executamos testes instrumentados nem coletamos uso real.
+- Chamada HTTP em porta temporária → recuperação híbrida → Ollama funcionou com
+  mensagem/objetivo fictícios. O teste final com qwen2.5:3b recuperou CHUNK 02,
+  CHUNK 00 e CHUNK 14, citou CHUNK 02 e sugeriu limites por aplicativo; nenhuma
+  ferramenta foi executada. A porta temporária foi encerrada; o servidor habitual
+  do usuário precisa ser reiniciado para carregar o código novo.
+- Durante a integração, apareceram string "null", confusão entre situação do
+  documento e uso observado e recusa de orientar sem ferramentas. Ajustamos schema,
+  normalização e instruções. O teste posterior respondeu sem execução de ferramentas,
+  mas ainda usou tom técnico/terceira pessoa. Isso é verificação funcional, não uma
+  avaliação de qualidade: fidelidade e naturalidade ainda precisam de revisão.
+- qwen3:4b foi experimentado uma vez, mas não retornou decisão válida; mantivemos
+  qwen2.5:3b. Esse caso isolado não estabelece superioridade entre modelos.
+- Ferramentas reais foram verificadas por testes de contrato, sem disparar
+  notificações ou consultar histórico do aparelho nesta etapa. Validar visualmente
+  o APK atualizado e a ponte autorizada no emulador continua sendo uma etapa manual.

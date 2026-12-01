@@ -13,8 +13,8 @@ android {
         applicationId = "com.fluia.fluiagent"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -50,6 +50,9 @@ dependencies {
     testImplementation(libs.junit)
     // Permite controlar o tempo e os dispatchers nos testes locais, sem emulador.
     testImplementation(libs.kotlinx.coroutines.test)
+    // A API org.json já existe no Android; nos testes JVM usamos a implementação
+    // real para verificar escaping, null e números, em vez dos stubs do SDK.
+    testImplementation(libs.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

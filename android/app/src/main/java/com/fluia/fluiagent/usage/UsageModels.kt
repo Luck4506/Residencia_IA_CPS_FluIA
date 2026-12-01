@@ -25,6 +25,10 @@ data class AppUsage(
     // Título localizado fornecido pelo Android; null significa não informado ou
     // indisponível. Não inferimos categoria a partir do nome ou do comportamento.
     val category: String? = null,
+    val lastTimeUsed: Instant? = null,
+    // null significa que não observamos uma entrada; não comprova zero aberturas.
+    val observedForegroundEntries: Int? = null,
+    val firstObservedOpeningAt: Instant? = null,
 ) {
     init {
         require(packageName.isNotBlank()) { "O pacote não pode estar vazio." }
@@ -51,7 +55,11 @@ data class UsageReport(
     val collectedAt: Instant,
     val source: UsageSource,
     val apps: List<AppUsage>,
+    val eventsStatus: UsageEventsStatus = UsageEventsStatus.NOT_QUERIED,
 )
+
+/** Mesmo uma consulta com eventos não garante cobertura completa do intervalo. */
+enum class UsageEventsStatus { NOT_QUERIED, UNAVAILABLE, NO_RELEVANT_EVENTS_RETURNED, OBSERVED_COVERAGE_UNKNOWN }
 
 /** Estados explícitos evitam transformar falta de autorização ou erro em uso zero. */
 sealed interface UsageResult {
