@@ -2,6 +2,28 @@
 
 Aplicativo Android experimental e serviço de conversa do projeto FluIA.
 
+## Estado e escopo atual — 02/12/2026
+
+Esta seção prevalece sobre os registros históricos abaixo.
+
+- Produto Android Kotlin; **Flutter e frontend web fora do projeto**. A PoC antiga
+  fica apenas como experimento, sem compromisso de integração. CORS não é pendência
+  do cliente Android nativo.
+- Backend Railway com Gemini, Firebase Auth e RAG hospedado leve já implementado.
+  Health e CI (contracts/cloud-image) conferidos em 02/12; login no aparelho e
+  pergunta aberta foram confirmados pelo usuário na sessão anterior.
+- Conversas não precisam persistir. Remover o chat livre na beta 1 está em discussão,
+  não foi implementado nem decidido como remoção do agente de ação. Recomendações
+  estruturadas podem continuar usando LLM/RAG sem interface conversacional.
+- Avaliação corrigida: embeddings reais por consulta, métricas e rastreio; consultar
+  `chat_service/mlops/README.md`. Resultados antigos com vetor médio não medem
+  qualidade semântica. Rótulos de desenvolvimento ainda aguardam revisão humana.
+- Prioridades: avaliar retrieval/geração, rede neural + analista, colaboração entre
+  agentes e reprodução de experimentos. MLflow/DVC são opções, não pré-requisitos
+  para esta etapa. Infraestrutura permanente local não faz parte da solução escolhida.
+- UX beta: textos concisos, TalkBack, fonte ampliada, contraste e alvos de toque.
+  Fidelidade visual absoluta ao Stitch e fontes específicas não são requisitos.
+
 ## Agente RAG integrado — 27/11/2026
 
 A ponte agora usa a recuperação híbrida e o motor de decisão de **Agente_Acao@cb66212**,
@@ -51,8 +73,9 @@ A `NavigationBar` ocupa o inset inferior do Android: o fundo dela chega até a b
 
 ## Plano de conclusão — 01/12/2026
 
-Este plano é incremental; não aprova migração integral. A PoC Flutter ficará em
-branch própria. O Android e os experimentos originais serão preservados.
+Registro histórico do plano de 01/12. O escopo atual acima substitui as propostas
+de Flutter/web, persistência de chat e infraestrutura permanente local. As tabelas
+de serviços abaixo são alternativas levantadas naquele momento, não decisões atuais.
 
 ### Etapas e critérios de aceite
 
@@ -81,7 +104,7 @@ branch própria. O Android e os experimentos originais serão preservados.
    separadamente, com paráfrases, contradições, ausência de evidência e injeção;
    revisão humana permanece explícita. Não presumir colaboração agentiva apenas
    pelo nome de funções. Aceite: integração testável sem Android e sem coleta.
-5. **Homologação web e entrega.** Cliente web com contexto sintético visível;
+5. **Plano histórico de homologação web (fora do escopo atual).** Cliente web com contexto sintético visível;
    HTTPS, autenticação, isolamento, limites, mesma origem ou CORS restrito.
    Não publicar a ponte ADB: ações retornam ao Android e são autorizadas localmente.
    CI de PR usa mocks; avaliação real de LLM/treino é job separado, solicitado.

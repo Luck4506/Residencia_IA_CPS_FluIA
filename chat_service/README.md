@@ -120,8 +120,9 @@ foram conectados apenas por estarem em outras branches.
 
 ## Railway + Gemini — primeira homologação (01/12/2026)
 
-O Dockerfile da raiz usa Python 3.14 e somente biblioteca padrão. Inicia
-explicitamente com `--without-rag`: não instala PyTorch, Chroma ou embeddings.
+O primeiro Dockerfile usava somente biblioteca padrão e `--without-rag`.
+Esse estado foi substituído: o Dockerfile atual carrega o pack RAG hospedado;
+`Dockerfile.without-rag` preserva o diagnóstico sem recuperação.
 Isso permite testar hospedagem e contrato antes de medir o RAG no limite de 1 GB;
 não representa o MVP completo nem cumprimento do requisito de RAG.
 
@@ -147,14 +148,14 @@ gerenciador de senhas. Ele é diferente da chave Gemini.
 `HOST=0.0.0.0` vem da imagem e `PORT` é fornecida pelo Railway. O processo não
 carrega `.env` automaticamente. Não copie `.env` para a imagem nem para o Git.
 Após revisar as mudanças pendentes, aplicar deployment e usar Generate Domain.
-`GET /health` deve retornar provider `gemini` e rag `false`; isso comprova apenas
+`GET /health` deve retornar provider `gemini` e rag `true` no deployment atual; isso comprova apenas
 inicialização, não uma chamada bem-sucedida ao Google. `/chat` exige o header
 `Authorization: Bearer <FLUIA_CHAT_TOKEN>`; sem ele retorna 401.
 
 O token compartilhado serve somente à homologação controlada. Não embutir em
-APK, bundle web ou URL. Android e Flutter ainda precisam de autenticação em tempo
-de execução ou login individual antes de usar esse backend. O endpoint não tem
-CORS para acesso web direto. Não basta trocar a URL do aplicativo neste estágio.
+APK ou URL. Android já suporta login Firebase e token temporário em memória.
+Flutter e frontend web estão fora do escopo. CORS é uma restrição de navegadores
+para chamadas entre origens diferentes e não é necessário para o Android nativo.
 
 No modo Gemini, mensagens e resumo enviados ao chat saem do Railway e chegam à
 API do Google. Usar contexto sintético nesta homologação; coleta real e envio de
@@ -164,9 +165,10 @@ não persiste conversas nem registra conteúdo. Ferramentas Android ficam desati
 Há limite global de 30 requisições/minuto e duas inferências simultâneas por processo,
 sem fila persistente. Isso não é teto financeiro: configurar quotas e alertas no
 provedor. O servidor HTTP padrão é uma etapa de homologação; endurecimento operacional,
-autenticação individual, armazenamento, RAG completo e MLOps permanecem pendentes.
+monitoramento e avaliação MLOps permanecem pendentes. Autenticação individual e
+RAG hospedado já foram implementados. Persistência de conversas não é requisito.
 
-### Homologação pública validada — 02/12/2026
+### Histórico: primeira homologação pública sem RAG — 02/12/2026
 
 - Domínio: `https://residenciaiacpsfluia-production.up.railway.app`
 - `GET /health` → `200` com `provider=gemini`, `rag=false`, `protocol_version=3`
@@ -221,3 +223,6 @@ A adaptação: **pack versionado** com embeddings Gemini (`gemini-embedding-001`
 Após o deploy do novo Dockerfile, `GET /health` deve mostrar `"rag": true`.
 Perguntas abertas no Assistente passam a recuperar chunks; “Como estou?” continua
 determinístico. Avaliação de geração/fidelidade permanece pendente.
+
+Avaliação corrigida e limitações: [mlops/README.md](mlops/README.md). Os resultados
+antigos com vetor fixo não validam a recuperação semântica.

@@ -1,0 +1,94 @@
+{
+  "split": "development",
+  "label_review": "pending_human_review",
+  "notes": "Rótulos propostos a partir do conteúdo do pack; não validam as pesquisas citadas. Não usar como teste final.",
+  "cases": [
+    {
+      "id": "cores",
+      "query": "As cores dos aplicativos me prendem. Quero experimentar uma tela sem cores.",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 00"
+      ]
+    },
+    {
+      "id": "notificacoes",
+      "query": "Os avisos de promoções interrompem meu trabalho. Quero manter apenas alertas importantes.",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 03"
+      ]
+    },
+    {
+      "id": "parafrase-alertas",
+      "query": "Cada vez que o celular apita eu paro de estudar. Como reduzir essas interrupções sem perder recados urgentes?",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 03"
+      ]
+    },
+    {
+      "id": "fora-alcance",
+      "query": "Mesmo sem alertas pego o telefone na mesa durante o estudo. Posso deixá-lo na mochila?",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 04"
+      ]
+    },
+    {
+      "id": "leitura",
+      "query": "Quero continuar lendo antes de deitar, mas trocar o tablet por livro de papel.",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 12"
+      ]
+    },
+    {
+      "id": "limite-sessao",
+      "query": "Quero receber um aviso ao ultrapassar o tempo que escolhi para uma sessão de vídeos curtos.",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 01",
+        "CHUNK 14"
+      ]
+    },
+    {
+      "id": "cores-contraindicacao",
+      "query": "Preciso distinguir cores no trabalho e não quero escala de cinza. Quais limites pessoais posso escolher para redes sociais?",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 02"
+      ]
+    },
+    {
+      "id": "matinal",
+      "query": "Acordo e fico nas redes em vez de começar meu alongamento. Gostaria de um despertador com tarefa e lembrete da rotina.",
+      "goals": [],
+      "kind": "answerable",
+      "relevant_ids": [
+        "CHUNK 13"
+      ]
+    },
+    {
+      "id": "fora-dominio",
+      "query": "Qual é a capital da Mongólia?",
+      "goals": [],
+      "kind": "no_evidence",
+      "relevant_ids": []
+    },
+    {
+      "id": "sem-dados-pessoais",
+      "query": "Quantos minutos exatamente usei Instagram ontem? Não forneci dados de uso.",
+      "goals": [],
+      "kind": "no_evidence",
+      "relevant_ids": []
+    }
+  ]
+}
