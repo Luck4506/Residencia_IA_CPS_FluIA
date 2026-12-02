@@ -473,8 +473,17 @@ internal fun Heading(title: String, subtitle: String) {
 
 @Composable
 internal fun BadgeLabel(text: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-        Text(text, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        // Chip informativo: padding garante altura legível; não é alvo de toque isolado.
+        Text(
+            text,
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -493,7 +502,10 @@ internal fun Notice(text: String) { Panel(tonal = true) { Text(text, style = Mat
 
 @Composable
 internal fun PrimaryAction(label: String, action: () -> Unit) {
-    Button(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label) }
+    Button(
+        onClick = action,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) { Text(label, style = MaterialTheme.typography.labelLarge) }
 }
 
 @Composable

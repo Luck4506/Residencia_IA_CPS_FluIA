@@ -18,8 +18,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.fluia.fluiagent.chat.ChatMessage
 import com.fluia.fluiagent.chat.ChatViewModel
 import com.fluia.fluiagent.chat.DeveloperTapGate
+import com.fluia.fluiagent.ui.theme.minTouchHeight
+import com.fluia.fluiagent.ui.theme.minTouchTarget
 
 /** Assistente conectado: envio explícito, independente do protótipo demonstrativo. */
 @Composable
@@ -74,7 +90,11 @@ fun ChatScreen(
                         .testTag("demo-indicator"),
                 )
             }
-            TextButton(onClick = model::clear, enabled = !model.loading) { Text("Limpar") }
+            TextButton(
+                onClick = model::clear,
+                enabled = !model.loading,
+                modifier = Modifier.minTouchTarget(),
+            ) { Text("Limpar") }
         }
 
         FocusPanel(onUseGoal = { if (!model.loading) model.draft = it })
@@ -97,33 +117,57 @@ fun ChatScreen(
                     )
                     suggestedPrompts.forEach { prompt ->
                         Surface(
-                            modifier = Modifier.fillMaxWidth().clickable(enabled = !model.loading) {
-                                model.sendSuggested(prompt, offlineReply(prompt))
-                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minTouchHeight()
+                                .clickable(enabled = !model.loading) {
+                                    model.sendSuggested(prompt, offlineReply(prompt))
+                                },
                             shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ) {
-                            Text(prompt, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                            Text(
+                                prompt,
+                                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
                         }
                     }
                 }
             }
             items(model.messages) { message ->
+                val userBubble = message.role == "user"
                 Card(
                     Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
+                        // Sem contentColor, o Compose usava onSurface escuro no primaryContainer (~2,7:1).
+                        containerColor = if (userBubble) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = if (userBubble) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurface,
                     ),
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (message.role == "user") "Você" else "FluIA", style = MaterialTheme.typography.labelLarge)
-                        SelectionContainer { Text(message.content) }
+                        Text(if (userBubble) "Você" else "FluIA", style = MaterialTheme.typography.labelLarge)
+                        SelectionContainer { Text(message.content, style = MaterialTheme.typography.bodyLarge) }
                         if (message.evidence.isNotEmpty()) {
-                            Text(message.evidence, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                message.evidence,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (userBubble) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (message.action == "sources") {
-                            TextButton(onClick = onWhySuggestion) { Text("Por que essa sugestão?") }
+                            TextButton(
+                                onClick = onWhySuggestion,
+                                modifier = Modifier.minTouchHeight(),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = if (userBubble) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.primary,
+                                ),
+                            ) { Text("Por que essa sugestão?") }
                         }
                     }
                 }
@@ -163,7 +207,7 @@ fun ChatScreen(
         Button(
             onClick = sendWithPermission,
             enabled = !model.loading && !model.authBusy && model.draft.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).minTouchHeight(),
         ) { Text("Enviar") }
     }
 }
@@ -193,12 +237,19 @@ private fun AuthAccessPanel(model: ChatViewModel) {
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                Modifier
+                    .fillMaxWidth()
+                    .minTouchHeight()
+                    .clickable { expanded = !expanded },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(status, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                Text(if (expanded) "Ocultar" else "Entrar / token", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    if (expanded) "Ocultar" else "Entrar / token",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             if (!expanded) return@Column
 
@@ -237,16 +288,16 @@ private fun AuthAccessPanel(model: ChatViewModel) {
                         label = { Text("Senha") },
                     )
                     Spacer(Modifier.height(8.dp))
-                    Button(
-                        enabled = !model.loading && !model.authBusy &&
-                            emailDraft.isNotBlank() && passwordDraft.isNotBlank(),
-                        onClick = {
-                            model.signIn(emailDraft, passwordDraft)
-                            passwordDraft = ""
-                            expanded = false
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (model.authBusy) "Entrando…" else "Entrar com Firebase") }
+                            Button(
+                                enabled = !model.loading && !model.authBusy &&
+                                    emailDraft.isNotBlank() && passwordDraft.isNotBlank(),
+                                onClick = {
+                                    model.signIn(emailDraft, passwordDraft)
+                                    passwordDraft = ""
+                                    expanded = false
+                                },
+                                modifier = Modifier.fillMaxWidth().minTouchHeight(),
+                            ) { Text(if (model.authBusy) "Entrando…" else "Entrar com Firebase") }
                 }
             }
 
@@ -282,7 +333,7 @@ private fun AuthAccessPanel(model: ChatViewModel) {
                                 tokenDraft = ""
                                 expanded = false
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().minTouchHeight(),
                         ) { Text("Aplicar token nesta sessão") }
                     }
                 }

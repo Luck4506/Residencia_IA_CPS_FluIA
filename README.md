@@ -321,8 +321,9 @@ separada `codex/flutter-web-poc` (commit histórico `102de8b`), não foi integra
    RAG, `Dockerfile.without-rag` para rollback, `/health` com versões do pack e
    `chat_service/mlops/eval_retrieval.py`. Não declara MLflow, rede neural ou
    pipeline de treino. Validar no Railway: `/health` com `"rag": true` após redeploy.
-8. Só depois avançar nas features Flutter e no revamp de acessibilidade WCAG,
-   contraste e redução de texto. O plano maior já está neste README.
+8. Acessibilidade WCAG no Android (sem Flutter nesta etapa): tokens de contraste,
+   tipografia mínima e alvos de toque 48 dp ajustados em 02/12/2026. Redução de
+   verbosidade/layout do chat e fidelidade plena ao design system ainda pendentes.
 
 **Limitações operacionais:** servidor HTTP padrão e limites em memória são uma
 homologação, não autenticação multiusuário ou teto de custo. Configurar quotas e
