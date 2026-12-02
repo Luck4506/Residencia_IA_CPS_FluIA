@@ -85,6 +85,10 @@ class ChatViewModel(
                 error = unauthorized.message
             } catch (rateLimited: ChatRateLimitException) {
                 error = rateLimited.message
+            } catch (http: ChatHttpException) {
+                error = http.message
+            } catch (network: ChatNetworkException) {
+                error = network.message
             } catch (_: Exception) {
                 error = if (isRemoteEndpoint) {
                     "Não foi possível responder. Confira a conexão HTTPS, o token e a disponibilidade do serviço."
@@ -121,6 +125,10 @@ class ChatViewModel(
             } catch (unauthorized: ChatUnauthorizedException) {
                 authRequired = true
                 if (messages == shown) error = unauthorized.message
+            } catch (http: ChatHttpException) {
+                if (messages == shown) error = http.message
+            } catch (network: ChatNetworkException) {
+                if (messages == shown) error = network.message
             } catch (_: Exception) {
                 // Sem conexão, a resposta configurada para essa sugestão permanece.
             }

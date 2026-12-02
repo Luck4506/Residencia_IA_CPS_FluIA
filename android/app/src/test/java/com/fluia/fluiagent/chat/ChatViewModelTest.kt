@@ -144,6 +144,9 @@ class ChatViewModelTest {
             remoteVm.clearAuthToken()
             assertFalse(remoteVm.hasAuthToken)
             assertTrue(remoteVm.authRequired)
+
+            assertTrue(ChatNetworkException("timeout").message!!.contains("hibernar"))
+            assertTrue(ChatHttpException(503, "http_404:NOT_FOUND").message!!.contains("http_404:NOT_FOUND"))
         } finally {
             server.stop(0)
         }
