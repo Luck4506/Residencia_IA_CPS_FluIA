@@ -303,18 +303,18 @@ separada `codex/flutter-web-poc` (commit histórico `102de8b`), não foi integra
    a seção anterior e resolver a interação entre GITHUB_TOKEN, checks e Wait for CI.
    Conferir divergência antes de qualquer atualização; não usar force push.
 4. Railway: usuário confirmou configuração e os dois secrets. Conferir sem expor
-   valores: modelo `gemini-2.5-flash-lite` disponível, raiz vazia, Dockerfile,
-   comandos customizados vazios, health `/health`, uma réplica. Aplicar mudanças
-   pendentes se houver e conferir logs de build/deploy. Configuração detalhada em
+   valores: modelo efetivo via `/health`, raiz vazia, Dockerfile, comandos
+   customizados vazios, health `/health`, uma réplica. Configuração detalhada em
    `chat_service/README.md`. Não precisar manter servidor local.
-5. Gerar domínio e validar `/health`, 401 sem token e status sintético com Bearer.
-   Depois realizar uma chamada Gemini com contexto fictício para validar modelo,
-   quota e contrato. Nunca imprimir secrets nem enviar telemetria real nesse teste.
-6. Implementar autenticação de cliente antes de apontar Android/Flutter ao serviço.
-   Hoje os clientes ainda não enviam o Bearer; só mudar a URL causará 401. O token
-   compartilhado é temporário para homologação: não embutir em APK/bundle web.
-   Planejar login individual para o time; acesso web direto também precisa de CORS
-   restrito às origens aprovadas, ou proxy autenticado.
+5. ~~Gerar domínio e validar `/health`, 401, status Bearer e chamada Gemini.~~
+   **Concluído em 02/12/2026** em
+   `https://residenciaiacpsfluia-production.up.railway.app` com
+   `gemini-3.1-flash-lite`. `ListModels` listou também `gemini-2.5-flash-lite`,
+   mas `generateContent` desse ID retornou `http_404:NOT_FOUND` no adaptador
+   anterior; o default validado ficou `gemini-3.1-flash-lite`.
+6. Autenticação de cliente: Android passa a aceitar Bearer só em memória na UI
+   do chat HTTPS (não embutir no APK). CORS web opcional via `FLUIA_CORS_ORIGINS`
+   (origens HTTPS explícitas; nunca `*`). Login individual do time ainda pendente.
 7. Prioridade seguinte: RAG hospedado e MLOps incremental. Medir dependências e RAM
    antes de escolher imagem completa ou adaptação do retrieval. Preservar embeddings,
    avaliar recuperação e geração separadamente, registrar versões de dados/modelo,

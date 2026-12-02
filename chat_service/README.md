@@ -137,8 +137,9 @@ Configuração manual no Railway, após disponibilizar este código na branch do
 | Réplicas | 1 |
 | `GEMINI_API_KEY` | chave já cadastrada, somente no servidor |
 | `FLUIA_LLM_PROVIDER` | `gemini` |
-| `FLUIA_LLM_MODEL` | `gemini-2.5-flash-lite` (confirmar disponibilidade na conta) |
+| `FLUIA_LLM_MODEL` | `gemini-3.1-flash-lite` (validado em 02/12/2026; ver nota de modelos) |
 | `FLUIA_CHAT_TOKEN` | segredo aleatório com pelo menos 32 caracteres |
+| `FLUIA_CORS_ORIGINS` | opcional; origens HTTPS explícitas separadas por vírgula (nunca `*`) |
 
 O usuário confirmou em 01/12/2026 que cadastrou o token no Railway; seu valor não
 foi inspecionado. Para substituir, gere com `openssl rand -hex 32` ou em um
@@ -165,7 +166,18 @@ sem fila persistente. Isso não é teto financeiro: configurar quotas e alertas 
 provedor. O servidor HTTP padrão é uma etapa de homologação; endurecimento operacional,
 autenticação individual, armazenamento, RAG completo e MLOps permanecem pendentes.
 
-Validação atual: 36 testes locais de contrato passaram, com dados sintéticos e
-transporte Gemini falso. Nenhuma chamada real ao Gemini, build Docker ou deployment
-Railway foi validado nesta etapa. O workflow inclui smoke test da imagem sem chamar
-Google; seu resultado remoto deve ser conferido depois do push.
+### Homologação pública validada — 02/12/2026
+
+- Domínio: `https://residenciaiacpsfluia-production.up.railway.app`
+- `GET /health` → `200` com `provider=gemini`, `rag=false`, `protocol_version=3`
+- `POST /chat` sem Bearer e com Bearer inválido → `401`
+- Status determinístico autenticado (“Como estou?”) → `200`, sem chamada Gemini
+- Contexto fictício autenticado → `200` com `gemini-3.1-flash-lite`
+- `ListModels` nesta conta listou `gemini-2.5-flash-lite` e `gemini-3.1-flash-lite`.
+  O `generateContent` de `gemini-2.5-flash-lite` retornou `http_404:NOT_FOUND` com o
+  adaptador anterior (incl. `thinkingConfig.thinkingBudget=0`). Não afirmar que o
+  ID “não existe”; o padrão validado e o default do código passaram a
+  `gemini-3.1-flash-lite`. Troca de modelo: variável `FLUIA_LLM_MODEL` no Railway.
+- Android: token Bearer só em memória na UI do chat HTTPS; não embutir no APK.
+  CORS web permanece desligado até configurar `FLUIA_CORS_ORIGINS` com origens
+  explícitas. Login individual e RAG hospedado continuam pendentes.

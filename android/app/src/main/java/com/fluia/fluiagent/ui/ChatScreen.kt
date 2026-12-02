@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.fluia.fluiagent.chat.ChatMessage
 import com.fluia.fluiagent.chat.ChatViewModel
@@ -48,7 +49,7 @@ fun ChatScreen(
     }
     val sendWithPermission = {
         val permission = "android.permission.ACCESS_LOCAL_NETWORK"
-        if (Build.VERSION.SDK_INT >= 37 &&
+        if (!model.isRemoteEndpoint && Build.VERSION.SDK_INT >= 37 &&
             ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
             permissionLauncher.launch(permission)
         } else {
@@ -78,6 +79,48 @@ fun ChatScreen(
         Text("Toque numa sugestão para conversar. Sem o serviço no computador, a resposta fica neste aparelho. O resumo de uso não é enviado automaticamente.",
             style = MaterialTheme.typography.bodySmall)
         FocusPanel(onUseGoal = { if (!model.loading) model.draft = it })
+        if (model.isRemoteEndpoint || model.authRequired || model.hasAuthToken) {
+            // Rascunho de credencial usa remember simples (nunca rememberSaveable) para não gravar em Bundle.
+            var tokenDraft by remember { mutableStateOf("") }
+            val remoteHost = remember(model.endpointUrl) { Uri.parse(model.endpointUrl).host ?: "remoto" }
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (model.isRemoteEndpoint) {
+                        Text("Homologação HTTPS ($remoteHost): mensagens e resumo da sessão saem deste aparelho para o serviço configurado.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (model.hasAuthToken) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("Token Bearer ativo apenas em memória.", style = MaterialTheme.typography.labelMedium)
+                            TextButton(enabled = !model.loading, onClick = {
+                                tokenDraft = ""
+                                model.clearAuthToken()
+                            }) { Text("Remover token") }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = tokenDraft,
+                            onValueChange = { if (it.length <= 512) tokenDraft = it },
+                            enabled = !model.loading,
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Token de homologação (somente em memória)") },
+                        )
+                        Button(
+                            enabled = !model.loading && tokenDraft.isNotBlank(),
+                            onClick = {
+                                model.setAuthToken(tokenDraft)
+                                tokenDraft = ""
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Aplicar token nesta sessão") }
+                    }
+                }
+            }
+        }
         Text("Ao enviar, o assistente recebe seu objetivo e o resumo disponível da sessão de foco.",
             style = MaterialTheme.typography.bodySmall)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -111,8 +111,9 @@ class GeminiClient:
         options = options or {}
         config = {"temperature": options.get("temperature", 0.2),
                   "maxOutputTokens": min(options.get("num_predict", 1024), 1500)}
-        if model == "gemini-2.5-flash-lite":
-            config["thinkingConfig"] = {"thinkingBudget": 0}
+        # Não forçar thinkingConfig: em 02/12/2026, generateContent de
+        # gemini-2.5-flash-lite retornou 404 com thinkingBudget=0 nesta conta,
+        # embora ListModels listasse o ID. gemini-3.1-flash-lite respondeu sem isso.
         if format is not None:
             config.update(responseMimeType="application/json", responseJsonSchema=format)
         systems = [m["content"] for m in messages if m["role"] == "system"]

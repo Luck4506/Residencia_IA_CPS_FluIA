@@ -12,6 +12,7 @@ import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from focus_context import validate_context, focus_summary, is_status_question
 
@@ -110,22 +111,62 @@ class RequestBudget:
             return True
 
 
-def handler_for(agent, access_token=None, budget=None):
+def parse_cors_origins(raw):
+    """Aceita apenas origens explícitas (https://host ou loopback http), nunca '*'."""
+    origins = set()
+    for item in (raw or "").split(","):
+        origin = item.strip()
+        if not origin:
+            continue
+        parts = urlsplit(origin)
+        is_loopback = parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")
+        if (origin == "*" or not (parts.scheme == "https" or is_loopback)
+                or not parts.netloc or parts.username or parts.password
+                or parts.path not in ("", "/") or parts.query or parts.fragment):
+            raise ValueError("Origem CORS inválida.")
+        origins.add(f"{parts.scheme}://{parts.netloc}")
+    return frozenset(origins)
+
+
+def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset()):
     slots = threading.BoundedSemaphore(2)
     class Handler(BaseHTTPRequestHandler):
         # Não grava mensagens nem URLs em logs; histórico pertence ao cliente.
         def log_message(self, *_):
             pass
 
+        def send_cors_headers(self):
+            origin = self.headers.get("Origin", "")
+            if origin and origin in cors_origins:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
         def respond(self, status, body):
             # O APK recusa uma ponte antiga que ignoraria o contexto de foco.
             body = {**body, "protocol_version": 3}
             data = json.dumps(body, ensure_ascii=False).encode()
             self.send_response(status)
+            self.send_cors_headers()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+
+        def do_OPTIONS(self):
+            if self.path not in ("/chat", "/health"):
+                self.respond(404, {"error": "Rota inexistente."})
+                return
+            origin = self.headers.get("Origin", "")
+            if not origin or origin not in cors_origins:
+                self.respond(403, {"error": "Origem não autorizada."})
+                return
+            self.send_response(204)
+            self.send_cors_headers()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_GET(self):
             if self.path == "/health":
@@ -204,18 +245,19 @@ def main():
     parser.add_argument("--without-rag", action="store_true",
                         help="Modo de diagnóstico explicitamente sem recuperação documental")
     args = parser.parse_args()
-    model = args.model or ("gemini-2.5-flash-lite" if args.provider == "gemini" else "qwen2.5:3b")
+    model = args.model or ("gemini-3.1-flash-lite" if args.provider == "gemini" else "qwen2.5:3b")
     token = os.environ.get("FLUIA_CHAT_TOKEN", "")
     if args.host not in ("127.0.0.1", "localhost", "::1") and len(token) < 32:
         parser.error("Para escutar fora do loopback, configure FLUIA_CHAT_TOKEN com ao menos 32 caracteres.")
     if not 1 <= args.port <= 65535:
         parser.error("Porta inválida")
     try:
+        cors_origins = parse_cors_origins(os.environ.get("FLUIA_CORS_ORIGINS", ""))
         agent = build_agent(args.provider, model, args.without_rag)
     except Exception:
-        parser.exit(1, "Falha de configuração. Confira provedor, chave, dependências e preparação RAG.\n")
+        parser.exit(1, "Falha de configuração. Confira provedor, chave, CORS, dependências e preparação RAG.\n")
     server = ThreadingHTTPServer((args.host, args.port),
-                                handler_for(agent, token or None, RequestBudget()))
+                                handler_for(agent, token or None, RequestBudget(), cors_origins))
     print(f"FluIA em {args.host}:{args.port}; provedor={args.provider}; "
           + ("SEM RAG (diagnóstico explícito)" if args.without_rag else "RAG híbrido ativo"), flush=True)
     try:

@@ -76,3 +76,24 @@ class HostedContractTest(unittest.TestCase):
         self.assertIn(b'503', raw)
         body = json.loads(raw.split(b'\r\n\r\n', 1)[1])
         self.assertEqual('http_429:RESOURCE_EXHAUSTED', body['reason_code'])
+
+    def test_cors_allows_only_explicit_https_or_loopback_origins(self):
+        from server import parse_cors_origins
+        for invalid in ('*', 'http://exemplo.com', 'https://user:pass@exemplo.com', 'https://exemplo.com/caminho'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                parse_cors_origins(invalid)
+        allowed = parse_cors_origins('https://app.fluia.exemplo, http://localhost:3000')
+        self.assertEqual(frozenset({'https://app.fluia.exemplo', 'http://localhost:3000'}), allowed)
+
+        preflight = (b'OPTIONS /chat HTTP/1.1\r\nHost: localhost\r\n'
+                     b'Origin: https://app.fluia.exemplo\r\n\r\n')
+        sock = MemorySocket(preflight)
+        handler_for(Agent(), access_token='segredo-de-teste', cors_origins=allowed)(sock, ('127.0.0.1', 0), object())
+        out = bytes(sock.output)
+        self.assertIn(b'204', out)
+        self.assertIn(b'Access-Control-Allow-Origin: https://app.fluia.exemplo', out)
+
+        blocked = MemorySocket(b'OPTIONS /chat HTTP/1.1\r\nHost: localhost\r\nOrigin: https://outro.exemplo\r\n\r\n')
+        handler_for(Agent(), access_token='segredo-de-teste', cors_origins=allowed)(blocked, ('127.0.0.1', 0), object())
+        self.assertIn(b'403', bytes(blocked.output))
+        self.assertNotIn(b'Access-Control-Allow-Origin', bytes(blocked.output))

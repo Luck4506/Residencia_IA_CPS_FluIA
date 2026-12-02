@@ -4,6 +4,7 @@ import com.fluia.fluiagent.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 data class ChatMessage(
@@ -18,6 +19,41 @@ class ChatServiceVersionException : Exception(
     "Ponte Python desatualizada. Reinicie o servidor com chat_service/.venv/bin/python chat_service/server.py."
 )
 
+class ChatUnauthorizedException : Exception(
+    "Acesso não autorizado (401). Informe ou confira o token de homologação em memória."
+)
+
+class ChatRateLimitException : Exception(
+    "Limite temporário de requisições atingido (429). Aguarde alguns instantes e tente novamente."
+)
+
+/**
+ * Credencial temporária de homologação mantida exclusivamente em RAM.
+ * Nunca persiste em disco, SharedPreferences, Bundle ou APK.
+ */
+class InMemoryChatAuthStore {
+    @Volatile
+    var token: String = ""
+        private set
+
+    fun update(raw: String) {
+        val clean = raw.trim()
+        require(clean.none { it == '\r' || it == '\n' }) { "Token inválido." }
+        token = clean
+    }
+
+    fun clear() {
+        token = ""
+    }
+}
+
+internal fun canSendBearerHeader(endpointUrl: String): Boolean {
+    val uri = runCatching { URI(endpointUrl) }.getOrNull() ?: return false
+    if (uri.userInfo != null || uri.rawQuery != null || uri.rawFragment != null) return false
+    if (uri.scheme == "https" && !uri.host.isNullOrBlank()) return true
+    return uri.scheme == "http" && uri.host in setOf("10.0.2.2", "127.0.0.1", "localhost")
+}
+
 internal fun requireChatProtocol(json: JSONObject) {
     if (json.optInt("protocol_version", 0) < 3) throw ChatServiceVersionException()
 }
@@ -28,14 +64,22 @@ fun interface ChatRepository {
     fun reply(messages: List<ChatMessage>, focusContext: String?): ChatMessage = reply(messages)
 }
 
-/** Ponte de desenvolvimento: 10.0.2.2 aponta para o computador do emulador. */
-class LocalChatRepository : ChatRepository {
+/** Ponte local (10.0.2.2) ou endpoint HTTPS configurado no build, com Bearer em memória opcional. */
+class LocalChatRepository(
+    private val endpointUrl: String = BuildConfig.CHAT_URL,
+    private val tokenProvider: () -> String? = { null },
+) : ChatRepository {
     override fun reply(messages: List<ChatMessage>): ChatMessage {
         return reply(messages, null)
     }
 
     override fun reply(messages: List<ChatMessage>, focusContext: String?): ChatMessage {
-        val connection = URL(BuildConfig.CHAT_URL).openConnection() as HttpURLConnection
+        val rawToken = tokenProvider()?.trim().orEmpty()
+        if (rawToken.isNotEmpty()) {
+            require(rawToken.none { it == '\r' || it == '\n' }) { "Token inválido." }
+            check(canSendBearerHeader(endpointUrl)) { "Transporte inseguro para credencial Bearer." }
+        }
+        val connection = URL(endpointUrl).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
@@ -43,6 +87,9 @@ class LocalChatRepository : ChatRepository {
             connection.readTimeout = 120_000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (rawToken.isNotEmpty()) {
+                connection.setRequestProperty("Authorization", "Bearer $rawToken")
+            }
             val history = JSONArray()
             messages.takeLast(20).forEach {
                 history.put(JSONObject().put("role", it.role).put("content", it.content))
@@ -52,7 +99,12 @@ class LocalChatRepository : ChatRepository {
                 focusContext?.let { context -> payload.put("focus_context", JSONObject(context)) }
                 it.write(payload.toString().toByteArray(Charsets.UTF_8))
             }
-            check(connection.responseCode == 200) { "Serviço local indisponível." }
+            when (connection.responseCode) {
+                200 -> Unit
+                401 -> throw ChatUnauthorizedException()
+                429 -> throw ChatRateLimitException()
+                else -> error("Serviço indisponível.")
+            }
             val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val json = JSONObject(response)
             requireChatProtocol(json)

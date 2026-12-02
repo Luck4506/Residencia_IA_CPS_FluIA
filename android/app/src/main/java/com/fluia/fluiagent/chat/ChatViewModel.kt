@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fluia.fluiagent.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineDispatcher
@@ -12,12 +13,23 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Histórico apenas em memória. Falhas preservam o rascunho para nova tentativa. */
+/** Histórico e credencial de homologação apenas em memória. Falhas preservam o rascunho. */
 class ChatViewModel(
-    private val repository: ChatRepository = LocalChatRepository(),
+    repository: ChatRepository? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val focusContextProvider: () -> String? = { null },
+    val endpointUrl: String = BuildConfig.CHAT_URL,
 ) : ViewModel() {
+    private val authStore = InMemoryChatAuthStore()
+    private val usesDefaultHttpRepository = repository == null
+    private val activeRepository: ChatRepository =
+        repository ?: LocalChatRepository(endpointUrl = endpointUrl, tokenProvider = { authStore.token })
+
+    val isRemoteEndpoint: Boolean = endpointUrl.startsWith("https://")
+    var hasAuthToken by mutableStateOf(false)
+        private set
+    var authRequired by mutableStateOf(isRemoteEndpoint)
+        private set
     var messages by mutableStateOf<List<ChatMessage>>(emptyList())
         private set
     var draft by mutableStateOf("")
@@ -27,9 +39,32 @@ class ChatViewModel(
         private set
     private var suggestionUpgrade: Job? = null
 
+    fun setAuthToken(raw: String) {
+        val clean = raw.trim()
+        if (clean.any { it == '\r' || it == '\n' }) {
+            error = "Formato de token inválido."
+            return
+        }
+        authStore.update(clean)
+        hasAuthToken = clean.isNotEmpty()
+        authRequired = isRemoteEndpoint && !hasAuthToken
+        if (hasAuthToken) error = null
+    }
+
+    fun clearAuthToken() {
+        authStore.clear()
+        hasAuthToken = false
+        authRequired = isRemoteEndpoint
+    }
+
     fun send() {
         val text = draft.trim()
         if (loading || text.isEmpty() || text.length > 4000) return
+        if (isRemoteEndpoint && usesDefaultHttpRepository && !hasAuthToken) {
+            authRequired = true
+            error = "Informe o token de homologação em memória antes de enviar ao serviço HTTPS."
+            return
+        }
         val input = (messages + ChatMessage("user", text)).takeLast(20)
         loading = true
         error = null
@@ -37,7 +72,7 @@ class ChatViewModel(
             try {
                 val answer = withContext(ioDispatcher) {
                     // Cada mensagem acompanha um snapshot atualizado do foco.
-                    repository.reply(input, focusContextProvider())
+                    activeRepository.reply(input, focusContextProvider())
                 }
                 messages = input + answer
                 draft = ""
@@ -45,8 +80,17 @@ class ChatViewModel(
                 throw cancelled
             } catch (outdated: ChatServiceVersionException) {
                 error = outdated.message
+            } catch (unauthorized: ChatUnauthorizedException) {
+                authRequired = true
+                error = unauthorized.message
+            } catch (rateLimited: ChatRateLimitException) {
+                error = rateLimited.message
             } catch (_: Exception) {
-                error = "Não foi possível responder. Confira o serviço local e o Ollama no computador e tente novamente."
+                error = if (isRemoteEndpoint) {
+                    "Não foi possível responder. Confira a conexão HTTPS, o token e a disponibilidade do serviço."
+                } else {
+                    "Não foi possível responder. Confira o serviço local e o Ollama no computador e tente novamente."
+                }
             } finally {
                 loading = false
             }
@@ -64,15 +108,19 @@ class ChatViewModel(
         val shown = input + offlineReply
         messages = shown
         error = null
+        if (isRemoteEndpoint && usesDefaultHttpRepository && !hasAuthToken) return
         // A resposta local já vale. A tentativa no serviço não trava o restante da tela.
         suggestionUpgrade = viewModelScope.launch {
             try {
-                val answer = withContext(ioDispatcher) { repository.reply(input, focusContextProvider()) }
+                val answer = withContext(ioDispatcher) { activeRepository.reply(input, focusContextProvider()) }
                 if (messages == shown) messages = input + answer.copy(action = offlineReply.action)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (outdated: ChatServiceVersionException) {
                 if (messages == shown) error = outdated.message
+            } catch (unauthorized: ChatUnauthorizedException) {
+                authRequired = true
+                if (messages == shown) error = unauthorized.message
             } catch (_: Exception) {
                 // Sem conexão, a resposta configurada para essa sugestão permanece.
             }

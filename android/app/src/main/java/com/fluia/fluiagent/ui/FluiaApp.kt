@@ -336,7 +336,7 @@ fun FluiaApp(
                         }
                         Panel {
                             Text("Processamento dos dados", style = MaterialTheme.typography.titleLarge)
-                            Text("As metas de demonstração duram nesta sessão do aplicativo. Sua meta pessoal fica no armazenamento privado do aparelho, fora do backup. As consultas de uso ficam apenas em memória. O chat conectado envia mensagens e contexto da sessão de foco à ponte Python no computador (10.0.2.2:8765), que consulta o Ollama. Seu histórico de chat fica em memória no aplicativo.")
+                            Text("As metas de demonstração duram nesta sessão do aplicativo. Sua meta pessoal fica no armazenamento privado do aparelho, fora do backup. As consultas de uso ficam apenas em memória. O chat conectado envia mensagens e contexto da sessão de foco ao endpoint configurado no build (emulador local ou HTTPS de homologação). Em HTTPS, o token Bearer fica só em memória e nunca no APK. Seu histórico de chat fica em memória no aplicativo.")
                             Text("A sessão de foco existente tem configuração e relatório privados no aparelho. A demonstração não inicia nem encerra esse monitor.")
                         }
                         Panel {

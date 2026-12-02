@@ -88,4 +88,64 @@ class ChatViewModelTest {
         advanceUntilIdle()
         assertEquals("4", contexts.last())
     }
+
+    @Test fun `endpoint remoto exige token em memoria e limpa credencial`() = runTest {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        var lastAuth: String? = null
+        server.createContext("/chat") { exchange ->
+            lastAuth = exchange.requestHeaders.getFirst("Authorization")
+            val ok = lastAuth == "Bearer token-sintetico-de-homologacao-32chars"
+            val status = if (ok) 200 else 401
+            val body = if (ok) {
+                """{"answer":"Resposta autenticada","sources":[],"mode":"conversa geral sem RAG","protocol_version":3}"""
+            } else {
+                """{"error":"Acesso não autorizado.","protocol_version":3}"""
+            }.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(status, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val store = InMemoryChatAuthStore()
+            val repo = LocalChatRepository("http://127.0.0.1:$port/chat") { store.token }
+            try {
+                repo.reply(listOf(ChatMessage("user", "Oi")))
+                fail("Esperava 401 sem token")
+            } catch (_: ChatUnauthorizedException) {
+            }
+            store.update("  token-sintetico-de-homologacao-32chars  ")
+            val reply = repo.reply(listOf(ChatMessage("user", "Oi")))
+            assertEquals("Resposta autenticada", reply.content)
+            assertEquals("Bearer token-sintetico-de-homologacao-32chars", lastAuth)
+            store.clear()
+            assertEquals("", store.token)
+
+            assertFalse(canSendBearerHeader("http://exemplo.com/chat"))
+            assertTrue(canSendBearerHeader("https://residenciaiacpsfluia-production.up.railway.app/chat"))
+
+            val remoteVm = ChatViewModel(
+                repository = null,
+                ioDispatcher = dispatcher,
+                endpointUrl = "https://residenciaiacpsfluia-production.up.railway.app/chat",
+            )
+            assertTrue(remoteVm.isRemoteEndpoint)
+            assertTrue(remoteVm.authRequired)
+            remoteVm.draft = "Teste"
+            remoteVm.send()
+            assertNotNull(remoteVm.error)
+            assertTrue(remoteVm.messages.isEmpty())
+
+            remoteVm.setAuthToken("token\ninvalido")
+            assertFalse(remoteVm.hasAuthToken)
+            remoteVm.setAuthToken("token-sintetico-de-homologacao-32chars")
+            assertTrue(remoteVm.hasAuthToken)
+            assertFalse(remoteVm.authRequired)
+            remoteVm.clearAuthToken()
+            assertFalse(remoteVm.hasAuthToken)
+            assertTrue(remoteVm.authRequired)
+        } finally {
+            server.stop(0)
+        }
+    }
 }
