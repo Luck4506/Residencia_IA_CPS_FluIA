@@ -35,3 +35,7 @@ __pycache__/
 
 # Handover local para outra IA. Não versionar.
 /HANDOVER_FLUIA_SESSAO.md
+
+# Credenciais temporárias OIDC produzidas apenas no runner.
+gha-creds-*.json
+firebase-debug.log

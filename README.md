@@ -400,3 +400,13 @@ Validação desta flag: 64 testes JVM passaram; APK debug com endpoint Railway e
 Firebase compilou; lint sem erros, com 29 avisos. Testes instrumentados compilaram,
 mas não foram executados nesta etapa. Falta testar visualmente login com/sem claim,
 switch e retorno da área interna no APK antes de distribuir aos testers.
+
+
+### Automação de distribuição preparada — 02/12/2026
+
+Workflow Android → Firebase App Distribution e scripts de configuração em
+[android/DISTRIBUTION.md](android/DISTRIBUTION.md). Grupo `equipe` criado pelo
+usuário; integrantes podem ser adicionados depois. Secrets GitHub, federação Google
+ e primeira distribuição ainda precisam de configuração/validação. Não confundir
+workflow escrito com entrega concluída. A automação não modifica a flag developer,
+monitor ou agenda de notificações.

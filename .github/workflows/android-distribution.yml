@@ -1,0 +1,150 @@
+name: Android Firebase distribution
+
+on:
+  workflow_dispatch:
+    inputs:
+      distribute:
+        description: Enviar APK aprovado ao grupo equipe
+        type: boolean
+        default: false
+  push:
+    branches: [androidAPI]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-distribution.yml'
+      - 'scripts/configure_distribution_github.py'
+
+permissions:
+  contents: read
+
+# Evita que builds concorrentes sejam publicados fora de ordem.
+concurrency:
+  group: android-firebase-distribution
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'nkborba/Residencia_IA_CPS_FluIA' &&
+      github.ref == 'refs/heads/androidAPI' &&
+      vars.FLUIA_ANDROID_CI_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      FLUIA_CI_KEYSTORE_PATH: ${{ runner.temp }}/fluia-debug.keystore
+      FLUIA_KEYSTORE_PASSWORD: android
+      FLUIA_KEY_ALIAS: androiddebugkey
+      FLUIA_KEY_PASSWORD: android
+      FLUIA_CHAT_URL: ${{ vars.FLUIA_CHAT_URL }}
+      FIREBASE_APP_ID: ${{ vars.FLUIA_FIREBASE_APP_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+      - name: Restore Firebase client configuration and stable test signing key
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.FLUIA_GOOGLE_SERVICES_JSON }}
+          KEYSTORE_BASE64: ${{ secrets.FLUIA_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os
+          from pathlib import Path
+          from urllib.parse import urlparse
+          assert os.environ['GOOGLE_SERVICES_JSON'], 'Configure FLUIA_GOOGLE_SERVICES_JSON'
+          assert os.environ['KEYSTORE_BASE64'], 'Configure FLUIA_DEBUG_KEYSTORE_BASE64'
+          config = json.loads(os.environ['GOOGLE_SERVICES_JSON'])
+          assert config['project_info']['project_id'] == 'fluia-aaac3'
+          clients = [c for c in config['client'] if c['client_info']['android_client_info']['package_name'] == 'com.fluia.fluiagent']
+          assert len(clients) == 1 and clients[0]['client_info']['mobilesdk_app_id'] == os.environ['FIREBASE_APP_ID']
+          assert urlparse(os.environ['FLUIA_CHAT_URL']).scheme == 'https', 'CI exige endpoint HTTPS'
+          Path('android/app/google-services.json').write_text(json.dumps(config))
+          target = Path(os.environ['FLUIA_CI_KEYSTORE_PATH'])
+          target.write_bytes(base64.b64decode(os.environ['KEYSTORE_BASE64'], validate=True))
+          target.chmod(0o600)
+          PY
+      - name: Test, lint and build APK
+        working-directory: android
+        run: |
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+            --no-daemon --no-configuration-cache \
+            -PfluiaChatUrl="$FLUIA_CHAT_URL" \
+            -PfluiaVersionCode="$((10000 + GITHUB_RUN_NUMBER))" \
+            -PfluiaVersionName="1.1-ci.${GITHUB_RUN_NUMBER}"
+      - name: Verify signing identity and prepare release notes
+        env:
+          EXPECTED_SHA256: ${{ vars.FLUIA_SIGNING_SHA256 }}
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs \
+            android/app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/signature.txt"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          report = (Path(os.environ['RUNNER_TEMP']) / 'signature.txt').read_text()
+          match = re.search(r'Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)', report)
+          expected = os.environ['EXPECTED_SHA256'].replace(':', '').lower()
+          assert expected and match and match[1].lower() == expected, 'Assinatura diferente da homologação'
+          Path('release-notes.txt').write_text(
+              'FluIA Android — homologação interna\n'
+              + 'Commit: ' + os.environ['GITHUB_SHA'] + '\n'
+              + 'Build: ' + os.environ['GITHUB_RUN_NUMBER'] + '\n'
+              + 'Testes JVM e lint aprovados. Validação no aparelho continua necessária.\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fluia-apk-${{ github.run_number }}
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            release-notes.txt
+          retention-days: 7
+          if-no-files-found: error
+      - name: Clean signing material
+        if: always()
+        run: rm -f "$FLUIA_CI_KEYSTORE_PATH" android/app/google-services.json
+
+  distribute:
+    needs: build
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.distribute) ||
+      (github.event_name == 'push' && vars.FLUIA_AUTO_DISTRIBUTE == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fluia-apk-${{ github.run_number }}
+          path: distribution
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Firebase CLI
+        run: npm install --global firebase-tools@15.37.0
+      # Autenticar só depois do build/download para preservar a validade do token.
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: fluia-aaac3
+          workload_identity_provider: ${{ vars.FLUIA_WIF_PROVIDER }}
+          service_account: ${{ vars.FLUIA_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Distribute to equipe
+        env:
+          FIREBASE_APP_ID: ${{ vars.FLUIA_FIREBASE_APP_ID }}
+        run: |
+          firebase appdistribution:distribute \
+            distribution/android/app/build/outputs/apk/debug/app-debug.apk \
+            --app "$FIREBASE_APP_ID" --project fluia-aaac3 \
+            --groups equipe --release-notes-file distribution/release-notes.txt \
+            --non-interactive
+      - name: Summarize
+        run: echo 'APK enviado ao grupo equipe no Firebase App Distribution.' >> "$GITHUB_STEP_SUMMARY"

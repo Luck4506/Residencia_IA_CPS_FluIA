@@ -22,6 +22,13 @@ if (firebaseAuthEnabled) {
     apply(plugin = "com.google.gms.google-services")
 }
 
+// CI reutiliza a assinatura de homologação; não altera o debug local por padrão.
+val ciKeystorePath = providers.environmentVariable("FLUIA_CI_KEYSTORE_PATH").orNull
+val ciVersionCode = providers.gradleProperty("fluiaVersionCode").orNull?.let {
+    it.toIntOrNull()?.also { value -> require(value in 1..2_100_000_000) }
+        ?: error("fluiaVersionCode deve ser inteiro positivo")
+}
+
 android {
     namespace = "com.fluia.fluiagent"
     compileSdk {
@@ -34,10 +41,19 @@ android {
         buildConfigField("boolean", "FIREBASE_AUTH_ENABLED", "$firebaseAuthEnabled")
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = ciVersionCode ?: 2
+        versionName = providers.gradleProperty("fluiaVersionName").getOrElse("1.1")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    if (ciKeystorePath != null) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(ciKeystorePath)
+            storePassword = providers.environmentVariable("FLUIA_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("FLUIA_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("FLUIA_KEY_PASSWORD").get()
+        }
     }
 
     buildTypes {
