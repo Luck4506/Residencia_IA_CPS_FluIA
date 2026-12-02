@@ -199,3 +199,35 @@ não substitui homologação permanente. Hospedagem grátis não garante SLA.
 - Depois da primeira execução bem-sucedida, configurar o check `contracts` como
   obrigatório no PR, se o plano do GitHub permitir. Builds Android e avaliação real
   de modelos continuam como próximos incrementos separados.
+
+### Fork de deployment e Gemini — configuração pendente
+
+Destino informado: `nkborba/Residencia_IA_CPS_FluIA`; upstream preservado:
+`Luck4506/Residencia_IA_CPS_FluIA`. A chave Gemini foi cadastrada pelo usuário
+no Railway. Não foi lida nem copiada. O backend ainda usa Ollama: implementar o
+adaptador Gemini e o deployment antes de considerar a aplicação hospedada pronta.
+
+Preparado `.github/workflows/sync-fork.yml`, **inativo por padrão**. Faz fetch da
+`androidAPI` upstream, exige fast-forward, testa o candidato e só então atualiza o
+fork sem force. Interrompe em divergência ou teste falho. Não mescla branches de
+experimentos e não publica alterações locais automaticamente.
+
+Ativação, após confirmar a branch conectada no Railway:
+1. Publicar a CI mínima pendente na `androidAPI` upstream via fluxo de revisão do time.
+2. Instalar somente o workflow de sincronização na `main` do fork (branch padrão),
+   sem mesclar todo o aplicativo na main apenas para instalar a automação.
+3. Habilitar Actions no fork. Em Settings → Secrets and variables → Actions →
+   Variables, definir `FLUIA_SYNC_BRANCH=androidAPI`. Não é um secret.
+4. Executar manualmente primeiro com `apply=false`; conferir candidato e testes.
+5. Executar com `apply=true` e validar resultado. Para agendar, definir
+   `FLUIA_AUTO_SYNC=true`; frequência horária aproximada, sujeita à fila do GitHub.
+6. Validar CI/deploy antes de ativar autodeploy no Railway. Atualizações feitas com
+   GITHUB_TOKEN não disparam outro workflow de push. A sincronização já executa
+   os testes antes de atualizar, mas isso NÃO comprova a associação de um check ao
+   SHA de destino nem o comportamento de Wait for CI do Railway. Se necessário,
+   adicionar dispatch explícito da CI e verificar o SHA antes de liberar deployment.
+
+Esta preparação ainda não foi instalada no fork nem executada no GitHub. A branch
+Railway não foi confirmada. Não adicionar token pessoal amplo para contornar isso.
+Fontes: https://docs.github.com/en/actions/concepts/security/github_token e
+https://docs.railway.com/deployments/github-autodeploys.

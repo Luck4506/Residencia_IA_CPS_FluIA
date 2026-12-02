@@ -1,0 +1,87 @@
+name: Sync deployment fork
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Atualizar a branch após verificar ancestralidade e testes'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-deployment-fork
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # Ativação explícita nas Repository variables do fork. Não executa no upstream.
+    if: >-
+      github.repository == 'nkborba/Residencia_IA_CPS_FluIA' &&
+      vars.FLUIA_SYNC_BRANCH == 'androidAPI' &&
+      (github.event_name == 'workflow_dispatch' || vars.FLUIA_AUTO_SYNC == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Fetch and require fast-forward
+        id: refs
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/androidAPI:refs/remotes/origin/androidAPI
+          git fetch https://github.com/Luck4506/Residencia_IA_CPS_FluIA.git refs/heads/androidAPI
+          target=$(git rev-parse FETCH_HEAD)
+          current=$(git rev-parse refs/remotes/origin/androidAPI)
+          git merge-base --is-ancestor "$current" "$target" || {
+            echo 'Branch divergente: sincronização interrompida, sem sobrescrita.'
+            exit 1
+          }
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          git checkout --detach "$target"
+      - name: Verify candidate contracts
+        if: steps.refs.outputs.target != steps.refs.outputs.current
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Ausência da CI mínima no upstream bloqueia a promoção.
+          test -f chat_service/requirements-ci.txt
+          python -m pip install -r chat_service/requirements-ci.txt
+          python -c 'import ollama'
+          python -B -m unittest discover -s chat_service -v
+      - name: Update fork without force
+        if: >-
+          steps.refs.outputs.target != steps.refs.outputs.current &&
+          (inputs.apply == true || github.event_name == 'schedule')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ steps.refs.outputs.target }}
+          PREVIOUS_SHA: ${{ steps.refs.outputs.current }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/androidAPI" --jq '.object.sha')
+          test "$current" = "$PREVIOUS_SHA" || {
+            echo 'A branch mudou durante os testes. Execute novamente.'
+            exit 1
+          }
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/androidAPI" \
+            -f sha="$TARGET_SHA" -F force=false
+      - name: Record candidate
+        if: always()
+        env:
+          TARGET_SHA: ${{ steps.refs.outputs.target }}
+          PREVIOUS_SHA: ${{ steps.refs.outputs.current }}
+        run: |
+          printf 'Branch: androidAPI\n\nAnterior: %s\n\nCandidato: %s\n' "$PREVIOUS_SHA" "$TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
