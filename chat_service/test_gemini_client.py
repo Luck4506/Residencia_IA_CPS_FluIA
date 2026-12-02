@@ -47,6 +47,23 @@ class GeminiTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as error:
             client.generate('gemini-2.5-flash-lite', [])
         self.assertNotIn('confidencial', str(error.exception))
+        self.assertEqual('upstream_error', error.exception.reason_code)
+
+    def test_classifies_http_errors_with_closed_allowlist_and_strips_key_whitespace(self):
+        from urllib.error import HTTPError
+        transport = Mock(return_value=response())
+        GeminiClient('  segredo-com-espaco\n', transport).generate('gemini-2.5-flash-lite',
+            [{'role': 'user', 'content': 'Oi'}])
+        self.assertEqual('segredo-com-espaco', transport.call_args.args[0].get_header('X-goog-api-key'))
+
+        body = io.BytesIO(json.dumps({'error': {'code': 429, 'status': 'RESOURCE_EXHAUSTED',
+            'message': 'Quota exceeded for segredo-confidencial',
+            'details': [{'reason': 'VALOR_ARBITRARIO_NAO_LISTADO'}]}}).encode())
+        err_429 = HTTPError('https://example.invalid?key=segredo', 429, 'Too Many Requests', {}, body)
+        with self.assertRaises(RuntimeError) as ctx:
+            GeminiClient('test', Mock(side_effect=err_429)).generate('gemini-2.5-flash-lite', [])
+        self.assertEqual('http_429:RESOURCE_EXHAUSTED', ctx.exception.reason_code)
+        self.assertNotIn('segredo', str(ctx.exception) + ctx.exception.reason_code)
 
     def test_requires_key_and_valid_model_and_disables_redirect(self):
         with self.assertRaises(ValueError):

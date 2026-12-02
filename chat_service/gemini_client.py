@@ -2,7 +2,71 @@
 import json
 import os
 import re
+import ssl
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+
+SAFE_RPC_CODES = frozenset({
+    "API_KEY_INVALID",
+    "API_KEY_SERVICE_BLOCKED",
+    "API_KEY_HTTP_REFERRER_BLOCKED",
+    "API_KEY_IP_ADDRESS_BLOCKED",
+    "SERVICE_DISABLED",
+    "BILLING_DISABLED",
+    "USER_LOCATION_INVALID",
+    "INVALID_ARGUMENT",
+    "PERMISSION_DENIED",
+    "UNAUTHENTICATED",
+    "NOT_FOUND",
+    "RESOURCE_EXHAUSTED",
+    "FAILED_PRECONDITION",
+    "UNAVAILABLE",
+    "DEADLINE_EXCEEDED",
+    "INTERNAL",
+})
+
+SAFE_FINISH_REASONS = frozenset({
+    "MAX_TOKENS",
+    "SAFETY",
+    "RECITATION",
+    "BLOCKLIST",
+    "PROHIBITED_CONTENT",
+    "SPII",
+    "MALFORMED_FUNCTION_CALL",
+    "OTHER",
+})
+
+
+class GeminiError(RuntimeError):
+    """Erro sanitizado com código fechado para diagnóstico operacional sem segredos."""
+    def __init__(self, reason_code):
+        super().__init__("Gemini indisponível ou resposta inválida; confira configuração e quota.")
+        self.reason_code = reason_code
+
+
+def _classify_http_error(err):
+    status = err.code if isinstance(err.code, int) and 100 <= err.code <= 599 else 0
+    rpc = None
+    try:
+        raw = err.read(16384)
+        error_obj = json.loads(raw).get("error", {}) if raw else {}
+        if isinstance(error_obj, dict):
+            for detail in error_obj.get("details") or ():
+                if isinstance(detail, dict) and detail.get("reason") in SAFE_RPC_CODES:
+                    rpc = detail["reason"]
+                    break
+            if rpc is None and error_obj.get("status") in SAFE_RPC_CODES:
+                rpc = error_obj["status"]
+    except Exception:
+        pass
+    finally:
+        try:
+            err.close()
+        except Exception:
+            pass
+    base = f"http_{status}" if status else "http_error"
+    return f"{base}:{rpc}" if rpc else base
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -34,17 +98,19 @@ def check_schema(value, schema):
 
 class GeminiClient:
     def __init__(self, api_key=None, transport=None):
-        self._key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
-        if not self._key.strip():
+        raw_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
+        self._key = raw_key.strip()
+        if not self._key:
             raise ValueError("Configure GEMINI_API_KEY no serviço Python.")
         self._open = transport or build_opener(NoRedirect()).open
 
     def chat(self, *, model, messages, format=None, options=None, **_):
+        model = (model or "").strip()
         if not re.fullmatch(r"gemini-[a-z0-9.-]+", model):
             raise ValueError("Identificador Gemini inválido")
         options = options or {}
         config = {"temperature": options.get("temperature", 0.2),
-                  "maxOutputTokens": min(options.get("num_predict", 700), 1500)}
+                  "maxOutputTokens": min(options.get("num_predict", 1024), 1500)}
         if model == "gemini-2.5-flash-lite":
             config["thinkingConfig"] = {"thinkingBudget": 0}
         if format is not None:
@@ -53,8 +119,9 @@ class GeminiClient:
         contents = [{"role": "model" if m["role"] == "assistant" else "user",
                      "parts": [{"text": m["content"]}]}
                     for m in messages if m["role"] != "system"]
-        payload = {"contents": contents, "generationConfig": config,
-                   "systemInstruction": {"parts": [{"text": "\n".join(systems)}]}}
+        payload = {"contents": contents, "generationConfig": config}
+        if systems:
+            payload["systemInstruction"] = {"parts": [{"text": "\n".join(systems)}]}
         request = Request(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             data=json.dumps(payload).encode(),
@@ -63,20 +130,45 @@ class GeminiClient:
             with self._open(request, timeout=90) as response:
                 raw = response.read(1048577)
                 if len(raw) > 1048576:
-                    raise ValueError("Resposta excedeu o limite")
+                    raise GeminiError("response_too_large")
                 data = json.loads(raw)
-            candidate = data["candidates"][0]
-            if candidate.get("finishReason") != "STOP":
-                raise ValueError("Resposta bloqueada ou incompleta")
-            text = "".join(p.get("text", "") for p in candidate["content"]["parts"]
-                           if not p.get("thought")).strip()
+            candidates = data.get("candidates") if isinstance(data, dict) else None
+            if not candidates:
+                raise GeminiError("no_candidates")
+            candidate = candidates[0]
+            finish_reason = candidate.get("finishReason")
+            if finish_reason != "STOP":
+                code = f"finish_{finish_reason}" if finish_reason in SAFE_FINISH_REASONS else "finish_blocked"
+                raise GeminiError(code)
+            parts = (candidate.get("content") or {}).get("parts") or ()
+            text = "".join(p.get("text", "") for p in parts
+                           if isinstance(p, dict) and not p.get("thought")).strip()
             if not text:
-                raise ValueError("Resposta vazia")
+                raise GeminiError("empty_response")
             if format is not None:
-                check_schema(json.loads(text), format)
+                try:
+                    check_schema(json.loads(text), format)
+                except (ValueError, TypeError):
+                    raise GeminiError("schema_invalid")
+        except GeminiError:
+            raise
+        except HTTPError as http_err:
+            raise GeminiError(_classify_http_error(http_err)) from None
+        except ssl.SSLError:
+            raise GeminiError("tls_error") from None
+        except TimeoutError:
+            raise GeminiError("timeout") from None
+        except URLError as url_err:
+            if isinstance(url_err.reason, ssl.SSLError):
+                raise GeminiError("tls_error") from None
+            if isinstance(url_err.reason, TimeoutError):
+                raise GeminiError("timeout") from None
+            raise GeminiError("network_error") from None
+        except json.JSONDecodeError:
+            raise GeminiError("invalid_json") from None
         except Exception:
             # Nunca propagar resposta HTTP, URL ou erro que possa conter segredo/conteúdo.
-            raise RuntimeError("Gemini indisponível ou resposta inválida; confira configuração e quota.") from None
+            raise GeminiError("upstream_error") from None
         return {"message": {"content": text}}
 
     def generate(self, model, messages):

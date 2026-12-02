@@ -7,6 +7,7 @@ import argparse
 import json
 import hmac
 import os
+import sys
 import threading
 import time
 from collections import deque
@@ -158,11 +159,17 @@ def handler_for(agent, access_token=None, budget=None):
             if not slots.acquire(blocking=False):
                 self.respond(429, {"error": "Serviço ocupado; tente novamente mais tarde."})
                 return
+            start = time.monotonic()
             try:
                 result = agent.reply(payload)
-            except Exception:
+            except Exception as err:
+                reason = getattr(err, "reason_code", "service_error")
+                elapsed_ms = int((time.monotonic() - start) * 1000)
+                print(f"fluia_chat status=503 reason={reason} ms={elapsed_ms}",
+                      file=sys.stderr, flush=True)
                 # Falha explícita: não simula resposta nem troca RAG por outro modo.
-                self.respond(503, {"error": "Serviço de IA indisponível; confira configuração, quota e base RAG."})
+                self.respond(503, {"error": "Serviço de IA indisponível; confira configuração, quota e base RAG.",
+                                   "reason_code": reason})
                 return
             finally:
                 slots.release()

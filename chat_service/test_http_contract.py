@@ -65,3 +65,14 @@ class HostedContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate({'messages': [{'role': 'assistant', 'content': 'x' * 16000},
                 {'role': 'assistant', 'content': 'x' * 16000}, {'role': 'user', 'content': 'oi'}]})
+
+    def test_authenticated_503_includes_sanitized_reason_code(self):
+        from gemini_client import GeminiError
+        from unittest.mock import Mock
+        agent = Mock()
+        agent.reply.side_effect = GeminiError('http_429:RESOURCE_EXHAUSTED')
+        raw = self.request(agent, token='segredo-de-teste',
+                           body={'messages': [{'role': 'user', 'content': 'Preciso focar'}]})
+        self.assertIn(b'503', raw)
+        body = json.loads(raw.split(b'\r\n\r\n', 1)[1])
+        self.assertEqual('http_429:RESOURCE_EXHAUSTED', body['reason_code'])
