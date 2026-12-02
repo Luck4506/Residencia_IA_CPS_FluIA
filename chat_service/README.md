@@ -182,9 +182,11 @@ autenticação individual, armazenamento, RAG completo e MLOps permanecem penden
 ### Auth individual (passo 6) — Firebase, sem persistência de chat
 
 O Railway **não** guarda conversas nem senhas. Contas ficam no **Firebase Authentication**.
-O backend valida o ID token (endpoint `tokeninfo` do Google) quando
-`FLUIA_FIREBASE_PROJECT_ID` está definido. Opcional: `FLUIA_FIREBASE_ALLOWED_EMAILS`
-com a allowlist do time. O `FLUIA_CHAT_TOKEN` continua como fallback de diagnóstico.
+O backend valida o ID token com Identity Toolkit `accounts:lookup` quando
+`FLUIA_FIREBASE_PROJECT_ID` **e** `FLUIA_FIREBASE_WEB_API_KEY` estão definidos.
+Só o project id (via `tokeninfo` GET) é frágil com JWT longos e pode gerar 401
+mesmo com login correto no app. Opcional: `FLUIA_FIREBASE_ALLOWED_EMAILS`.
+O `FLUIA_CHAT_TOKEN` continua como fallback de diagnóstico.
 
 No Android, Firebase Auth só compila se existir `android/app/google-services.json`
 (gitignored; use `google-services.json.example` como referência). Sem esse arquivo,
@@ -192,8 +194,11 @@ o APK mantém só o token em memória. Com o JSON:
 
 1. Firebase Console → Authentication → e-mail/senha → criar os 6 usuários.
 2. Baixar `google-services.json` do app `com.fluia.fluiagent`.
-3. Railway Variables: `FLUIA_FIREBASE_PROJECT_ID=<project_id>` e, se quiser,
-   `FLUIA_FIREBASE_ALLOWED_EMAILS=a@…,b@…`.
+3. Railway Variables:
+   - `FLUIA_FIREBASE_PROJECT_ID=fluia-aaac3` (ou o ID do projeto)
+   - `FLUIA_FIREBASE_WEB_API_KEY=` chave em Configurações do projeto → Geral
+     (“Chave de API da Web” / `current_key` do JSON — não commitá-la)
+   - opcional: `FLUIA_FIREBASE_ALLOWED_EMAILS=a@…,b@…`
 4. Rebuild/install do APK com a URL HTTPS; login no Assistente com e-mail/senha.
 5. App Distribution: distribuir esse APK; cada tester usa a própria conta.
 

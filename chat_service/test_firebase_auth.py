@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import unittest
@@ -8,47 +9,90 @@ from server import Agent, authorize_request, handler_for
 from test_http_contract import MemorySocket
 
 
+def b64(data):
+    return base64.urlsafe_b64encode(json.dumps(data, separators=(",", ":")).encode()).decode().rstrip("=")
+
+
+def fake_jwt(payload, header=None):
+    return ".".join([b64(header or {"alg": "RS256", "typ": "JWT"}), b64(payload), "sig"])
+
+
 def tokeninfo(payload):
     return io.BytesIO(json.dumps(payload).encode())
 
 
 class FirebaseAuthTest(unittest.TestCase):
-    def test_accepts_valid_firebase_claims_and_allowlist(self):
+    def test_lookup_accepts_valid_token_and_allowlist(self):
+        transport = Mock(return_value=io.BytesIO(json.dumps({"users": [{"localId": "uid-1"}]}).encode()))
+        token = fake_jwt({
+            "aud": "fluia-demo",
+            "iss": "https://securetoken.google.com/fluia-demo",
+            "sub": "uid-1",
+            "email": "membro@exemplo.com",
+        })
+        claims = FirebaseTokenVerifier(
+            "fluia-demo",
+            allowed_emails=["membro@exemplo.com"],
+            api_key="AIzaSyA-test-key-0123456789abcd",
+            transport=transport,
+        ).verify(token)
+        self.assertEqual({"uid": "uid-1", "email": "membro@exemplo.com"}, claims)
+        request = transport.call_args.args[0]
+        self.assertIn("accounts:lookup", request.full_url)
+        self.assertEqual({"idToken": token}, json.loads(request.data.decode()))
+
+    def test_rejects_other_project_invalid_http_and_allowlist_miss(self):
+        token = fake_jwt({
+            "aud": "outro",
+            "iss": "https://securetoken.google.com/outro",
+            "sub": "x",
+        })
+        with self.assertRaises(FirebaseAuthError):
+            FirebaseTokenVerifier(
+                "fluia-demo", api_key="AIzaSyA-test-key-0123456789abcd", transport=Mock()
+            ).verify(token)
+
+        err = HTTPError("https://identitytoolkit.googleapis.com", 400, "bad", {}, io.BytesIO(b"{}"))
+        good = fake_jwt({
+            "aud": "fluia-demo",
+            "iss": "https://securetoken.google.com/fluia-demo",
+            "sub": "uid-1",
+            "email": "fora@exemplo.com",
+        })
+        with self.assertRaises(FirebaseAuthError):
+            FirebaseTokenVerifier(
+                "fluia-demo",
+                api_key="AIzaSyA-test-key-0123456789abcd",
+                transport=Mock(side_effect=err),
+            ).verify(good)
+
+        transport = Mock(return_value=io.BytesIO(json.dumps({"users": [{"localId": "uid-1"}]}).encode()))
+        with self.assertRaises(FirebaseAuthError):
+            FirebaseTokenVerifier(
+                "fluia-demo",
+                allowed_emails=["membro@exemplo.com"],
+                api_key="AIzaSyA-test-key-0123456789abcd",
+                transport=transport,
+            ).verify(good)
+
+    def test_tokeninfo_fallback_keeps_jwt_dots(self):
         transport = Mock(return_value=tokeninfo({
             "aud": "fluia-demo",
             "iss": "https://securetoken.google.com/fluia-demo",
             "user_id": "uid-1",
             "email": "membro@exemplo.com",
         }))
-        claims = FirebaseTokenVerifier(
-            "fluia-demo", allowed_emails=["membro@exemplo.com"], transport=transport
-        ).verify("header.payload.sig")
-        self.assertEqual({"uid": "uid-1", "email": "membro@exemplo.com"}, claims)
-        requested = transport.call_args.args[0]
-        self.assertIn("id_token=header.payload.sig", requested)
-        self.assertNotIn("%2E", requested)
-
-    def test_rejects_other_project_invalid_http_and_allowlist_miss(self):
-        bad_aud = Mock(return_value=tokeninfo({
-            "aud": "outro", "iss": "https://securetoken.google.com/outro", "user_id": "x",
-        }))
-        with self.assertRaises(FirebaseAuthError):
-            FirebaseTokenVerifier("fluia-demo", transport=bad_aud).verify("abc")
-
-        err = HTTPError("https://oauth2.googleapis.com/tokeninfo", 400, "bad", {}, io.BytesIO(b"{}"))
-        with self.assertRaises(FirebaseAuthError):
-            FirebaseTokenVerifier("fluia-demo", transport=Mock(side_effect=err)).verify("abc")
-
-        transport = Mock(return_value=tokeninfo({
+        token = fake_jwt({
             "aud": "fluia-demo",
             "iss": "https://securetoken.google.com/fluia-demo",
             "user_id": "uid-1",
-            "email": "fora@exemplo.com",
-        }))
-        with self.assertRaises(FirebaseAuthError):
-            FirebaseTokenVerifier(
-                "fluia-demo", allowed_emails=["membro@exemplo.com"], transport=transport
-            ).verify("abc")
+            "email": "membro@exemplo.com",
+        })
+        claims = FirebaseTokenVerifier("fluia-demo", transport=transport).verify(token)
+        self.assertEqual("uid-1", claims["uid"])
+        requested = transport.call_args.args[0]
+        self.assertIn("id_token=", requested)
+        self.assertNotIn("%2E", requested)
 
     def test_authorize_request_accepts_shared_or_firebase(self):
         verifier = Mock()
@@ -77,6 +121,8 @@ class FirebaseAuthTest(unittest.TestCase):
         verifier = verifier_from_env({
             "FLUIA_FIREBASE_PROJECT_ID": "fluia-demo",
             "FLUIA_FIREBASE_ALLOWED_EMAILS": "a@exemplo.com, b@exemplo.com",
+            "FLUIA_FIREBASE_WEB_API_KEY": "AIzaSyA-test-key-0123456789abcd",
         })
         self.assertEqual("fluia-demo", verifier.project_id)
         self.assertEqual(frozenset({"a@exemplo.com", "b@exemplo.com"}), verifier.allowed)
+        self.assertTrue(verifier.api_key.startswith("AIza"))
