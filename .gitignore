@@ -30,5 +30,8 @@ __pycache__/
 # Índice RAG reconstruído localmente; não versionar cache/telemetria.
 /rag_agente_acao/data/base_conhecimento/
 
+# Pack hospedado (textos + embeddings) é versionado; saídas de avaliação local não.
+/chat_service/mlops/runs/
+
 # Handover local para outra IA. Não versionar.
 /HANDOVER_FLUIA_SESSAO.md

@@ -4,7 +4,7 @@ import os
 import re
 import ssl
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler
 
 
 SAFE_RPC_CODES = frozenset({
@@ -96,13 +96,23 @@ def check_schema(value, schema):
             check_schema(value[key], props[key])
 
 
+def _default_opener():
+    context = ssl.create_default_context()
+    try:
+        import certifi
+        context = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    return build_opener(NoRedirect(), HTTPSHandler(context=context))
+
+
 class GeminiClient:
     def __init__(self, api_key=None, transport=None):
         raw_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
         self._key = raw_key.strip()
         if not self._key:
             raise ValueError("Configure GEMINI_API_KEY no serviço Python.")
-        self._open = transport or build_opener(NoRedirect()).open
+        self._open = transport or _default_opener().open
 
     def chat(self, *, model, messages, format=None, options=None, **_):
         model = (model or "").strip()
@@ -174,3 +184,55 @@ class GeminiClient:
 
     def generate(self, model, messages):
         return self.chat(model=model, messages=messages)["message"]["content"]
+
+    def embed(self, text, *, model="gemini-embedding-001", task_type="RETRIEVAL_QUERY",
+              output_dimensionality=768):
+        """Gera embedding via Gemini REST. Sem logar o texto."""
+        text = (text or "").strip()
+        model = (model or "").strip()
+        if not text or len(text) > 16000:
+            raise ValueError("Texto de embedding inválido.")
+        if not re.fullmatch(r"[a-z0-9.-]+", model):
+            raise ValueError("Identificador de embedding inválido")
+        if task_type not in ("RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT", "SEMANTIC_SIMILARITY"):
+            raise ValueError("task_type de embedding inválido")
+        if not isinstance(output_dimensionality, int) or not 1 <= output_dimensionality <= 3072:
+            raise ValueError("output_dimensionality inválida")
+        payload = {
+            "content": {"parts": [{"text": text}]},
+            "taskType": task_type,
+            "outputDimensionality": output_dimensionality,
+        }
+        request = Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json", "x-goog-api-key": self._key},
+        )
+        try:
+            with self._open(request, timeout=60) as response:
+                raw = response.read(1048577)
+                if len(raw) > 1048576:
+                    raise GeminiError("response_too_large")
+                data = json.loads(raw)
+            values = ((data.get("embedding") or {}) if isinstance(data, dict) else {}).get("values")
+            if not isinstance(values, list) or not values or not all(isinstance(v, (int, float)) for v in values):
+                raise GeminiError("empty_response")
+            return [float(v) for v in values]
+        except GeminiError:
+            raise
+        except HTTPError as http_err:
+            raise GeminiError(_classify_http_error(http_err)) from None
+        except ssl.SSLError:
+            raise GeminiError("tls_error") from None
+        except TimeoutError:
+            raise GeminiError("timeout") from None
+        except URLError as url_err:
+            if isinstance(url_err.reason, ssl.SSLError):
+                raise GeminiError("tls_error") from None
+            if isinstance(url_err.reason, TimeoutError):
+                raise GeminiError("timeout") from None
+            raise GeminiError("network_error") from None
+        except json.JSONDecodeError:
+            raise GeminiError("invalid_json") from None
+        except Exception:
+            raise GeminiError("upstream_error") from None

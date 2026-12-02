@@ -1,0 +1,4 @@
+# Runtime Railway com RAG hospedado (sem Torch/Chroma/sentence-transformers).
+rank-bm25==0.2.2
+numpy==2.5.5
+certifi==2026.11.20

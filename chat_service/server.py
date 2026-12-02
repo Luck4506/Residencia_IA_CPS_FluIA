@@ -279,6 +279,7 @@ def main():
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")))
     parser.add_argument("--without-rag", action="store_true",
+                        default=os.environ.get("FLUIA_WITHOUT_RAG", "").lower() in ("1", "true", "yes"),
                         help="Modo de diagnóstico explicitamente sem recuperação documental")
     args = parser.parse_args()
     model = args.model or ("gemini-3.1-flash-lite" if args.provider == "gemini" else "qwen2.5:3b")

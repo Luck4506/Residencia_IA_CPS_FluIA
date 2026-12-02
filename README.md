@@ -316,11 +316,11 @@ separada `codex/flutter-web-poc` (commit histórico `102de8b`), não foi integra
    via Firebase Auth (ID token), sem persistir conversas no Railway. Ativar com
    `google-services.json` local + `FLUIA_FIREBASE_PROJECT_ID` (e allowlist opcional).
    CORS web opcional via `FLUIA_CORS_ORIGINS`. Detalhes em `chat_service/README.md`.
-7. Prioridade seguinte: RAG hospedado e MLOps incremental. Medir dependências e RAM
-   antes de escolher imagem completa ou adaptação do retrieval. Preservar embeddings,
-   avaliar recuperação e geração separadamente, registrar versões de dados/modelo,
-   prompts, parâmetros e resultados. Não declarar MLflow, rede neural ou pipeline
-   de treinamento/deployment implementados. Evitar infraestrutura desproporcional.
+7. ~~RAG hospedado e MLOps incremental.~~ **Implementado em 02/12/2026** com
+   adaptação leve (sem Torch no Railway): pack Gemini + BM25/RRF, Dockerfile com
+   RAG, `Dockerfile.without-rag` para rollback, `/health` com versões do pack e
+   `chat_service/mlops/eval_retrieval.py`. Não declara MLflow, rede neural ou
+   pipeline de treino. Validar no Railway: `/health` com `"rag": true` após redeploy.
 8. Só depois avançar nas features Flutter e no revamp de acessibilidade WCAG,
    contraste e redução de texto. O plano maior já está neste README.
 

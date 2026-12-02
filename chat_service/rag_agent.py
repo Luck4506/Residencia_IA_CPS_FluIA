@@ -46,25 +46,68 @@ brevemente a limitação ou faça uma pergunta pertinente em justificativa.
 """
 
 
+def _backend():
+    """local = Chroma+MiniLM; hosted = pack Gemini (Railway). auto escolhe pack se existir."""
+    choice = os.environ.get("FLUIA_RETRIEVAL_BACKEND", "auto").strip().lower()
+    pack = ROOT / "data/hosted_pack/manifest.json"
+    chroma = ROOT / "data/base_conhecimento/chroma.sqlite3"
+    if choice in ("local", "hosted"):
+        return choice
+    if pack.exists():
+        return "hosted"
+    if chroma.exists():
+        return "local"
+    return "hosted"
+
+
 def load_agent(model, client=None, tools_enabled=None):
-    # O preparo baixa embeddings explicitamente; atender uma mensagem não baixa pesos.
+    from agente.decisor import MotorDecisao
+    backend = _backend()
+    source = ROOT / "data/raw/Base de Conhecimento - Estratégias Bem-Estar Digital.md"
+    if backend == "hosted":
+        from hosted_retrieval import HostedHybridRetriever, HostedRecuperadorAgente
+        if client is None:
+            raise RuntimeError("RAG hospedado exige cliente Gemini para embeddings de consulta.")
+        hybrid = HostedHybridRetriever(embedder=client, top_k=3)
+        if hybrid.manifest.get("source_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
+            raise RuntimeError("A base mudou. Reexecute prepare_hosted_pack.py.")
+        retriever = HostedRecuperadorAgente(hybrid)
+        agent = RagAgent(
+            retriever,
+            MotorDecisao(modelo_llm=model, cliente=client, instrucoes_adicionais=RULES),
+            tools_enabled=tools_enabled,
+        )
+        agent.health.update(
+            model=model,
+            chunks=len(hybrid.ids),
+            retrieval_backend="hosted",
+            retrieval=hybrid.manifest.get("retrieval", "gemini-embeddings + BM25 + RRF"),
+            embedding_model=hybrid.manifest.get("embedding_model"),
+            source_sha256=hybrid.manifest.get("source_sha256"),
+        )
+        return agent
+
+    # O preparo local baixa embeddings explicitamente; atender uma mensagem não baixa pesos.
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     os.environ["ANONYMIZED_TELEMETRY"] = "False"
     if not (ROOT / "data/base_conhecimento/chroma.sqlite3").exists():
         raise RuntimeError("Base ausente. Execute python chat_service/prepare_rag.py no ambiente do serviço.")
     manifest = json.loads((ROOT / "data/base_conhecimento/manifest.json").read_text())
-    source = ROOT / "data/raw/Base de Conhecimento - Estratégias Bem-Estar Digital.md"
     if manifest.get("source_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
         raise RuntimeError("A base mudou. Reexecute prepare_rag.py antes de iniciar o serviço.")
     from agente.recuperador import RecuperadorAgente
-    from agente.decisor import MotorDecisao
     retriever = RecuperadorAgente(top_k=3)
     if not retriever.busca_hibrida.consultor.colecao.count():
         raise RuntimeError("Base RAG vazia. Execute prepare_rag.py.")
     agent = RagAgent(retriever, MotorDecisao(modelo_llm=model, cliente=client, instrucoes_adicionais=RULES),
                      tools_enabled=tools_enabled)
-    agent.health.update(model=model, chunks=retriever.busca_hibrida.consultor.colecao.count())
+    agent.health.update(
+        model=model,
+        chunks=retriever.busca_hibrida.consultor.colecao.count(),
+        retrieval_backend="local",
+        source_sha256=manifest.get("source_sha256"),
+    )
     return agent
 
 

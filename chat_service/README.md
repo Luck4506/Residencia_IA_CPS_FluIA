@@ -203,4 +203,21 @@ o APK mantém só o token em memória. Com o JSON:
 5. App Distribution: distribuir esse APK; cada tester usa a própria conta.
 
 `/health` anuncia `auth_modes` (`shared_bearer`, `firebase`) sem expor segredos.
-CORS web permanece desligado até `FLUIA_CORS_ORIGINS`. RAG hospedado = passo 7.
+CORS web permanece desligado até `FLUIA_CORS_ORIGINS`.
+
+### RAG hospedado + MLOps incremental (passo 7)
+
+Torch+Chroma+MiniLM (~1,6 GB no venv local) é desproporcional ao Railway Hobby.
+A adaptação: **pack versionado** com embeddings Gemini (`gemini-embedding-001`,
+768 dims) + BM25 + RRF em runtime leve (`requirements-hosted.txt`).
+
+- Pack: `rag_agente_acao/data/hosted_pack/` (gerado por `prepare_hosted_pack.py`)
+- Dockerfile padrão sobe **com RAG** (`FLUIA_RETRIEVAL_BACKEND=hosted`)
+- Rollback de transporte puro: `Dockerfile.without-rag`
+- `/health` expõe `rag`, `retrieval_backend`, `embedding_model`, `chunks`, `source_sha256`
+- MLOps mínimo: `chat_service/mlops/` (manifesto + `eval_retrieval.py`); sem MLflow
+  nem treino automatizado nesta etapa
+
+Após o deploy do novo Dockerfile, `GET /health` deve mostrar `"rag": true`.
+Perguntas abertas no Assistente passam a recuperar chunks; “Como estou?” continua
+determinístico. Avaliação de geração/fidelidade permanece pendente.

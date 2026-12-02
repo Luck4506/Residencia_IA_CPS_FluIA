@@ -19,7 +19,10 @@ def main():
             if attempt == 29:
                 raise
             time.sleep(1)
-    assert health['provider'] == 'gemini' and health['rag'] is False
+    assert health['provider'] == 'gemini'
+    # Passo 7: imagem padrão sobe com pack hospedado. Rollback: Dockerfile.without-rag.
+    assert health['rag'] is True
+    assert health.get('retrieval_backend') == 'hosted'
     data = json.dumps({'messages': [{'role': 'user', 'content': 'Como estou?'}]}).encode()
     try:
         urlopen(Request(BASE + '/chat', data=data), timeout=3)
