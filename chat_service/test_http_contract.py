@@ -29,3 +29,39 @@ class HttpContractTest(unittest.TestCase):
         body = json.loads(bytes(sock.output).split(b'\r\n\r\n', 1)[1])
         self.assertEqual(3, body['protocol_version'])
         self.assertIn('Ainda não recebi', body['answer'])
+
+
+class HostedContractTest(unittest.TestCase):
+    def request(self, agent, token=None, body=None, budget=None, path='/chat'):
+        headers = f'Authorization: Bearer {token}\r\n' if token else ''
+        data = json.dumps(body or {'messages': [{'role': 'user', 'content': 'Como estou?'}]}).encode()
+        request = f'POST {path} HTTP/1.1\r\n{headers}Content-Length: {len(data)}\r\n\r\n'.encode() + data
+        sock = MemorySocket(request)
+        handler_for(agent, access_token='segredo-de-teste', budget=budget)(sock, ('127.0.0.1', 0), object())
+        return bytes(sock.output)
+
+    def test_unauthorized_request_never_calls_agent(self):
+        from unittest.mock import Mock
+        agent = Mock()
+        self.assertIn(b'401', self.request(agent))
+        self.assertIn(b'401', self.request(agent, token='incorreto'))
+        agent.reply.assert_not_called()
+
+    def test_authorized_request_and_global_budget(self):
+        from server import RequestBudget
+        agent = Agent(generate=lambda _: self.fail('Status não chama LLM'))
+        budget = RequestBudget(per_minute=1)
+        self.assertIn(b'200', self.request(agent, token='segredo-de-teste', budget=budget))
+        self.assertIn(b'429', self.request(agent, token='segredo-de-teste', budget=budget))
+
+    def test_health_is_public_but_does_not_expose_keys(self):
+        sock = MemorySocket(b'GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n')
+        handler_for(Agent(), access_token='segredo-de-teste')(sock, ('127.0.0.1', 0), object())
+        self.assertIn(b'200', bytes(sock.output))
+        self.assertNotIn(b'segredo-de-teste', bytes(sock.output))
+
+    def test_oversized_combined_history_rejected(self):
+        from server import validate
+        with self.assertRaises(ValueError):
+            validate({'messages': [{'role': 'assistant', 'content': 'x' * 16000},
+                {'role': 'assistant', 'content': 'x' * 16000}, {'role': 'user', 'content': 'oi'}]})

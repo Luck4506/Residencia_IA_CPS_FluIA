@@ -6,7 +6,6 @@ para a LLM (Qwen 2.5 via Ollama) e converter a resposta em uma DecisaoAgente est
 
 import json
 from typing import List, Dict, Any, Optional
-import ollama
 from .modelos import DiagnosticoEntrada, ChunkRecuperado, DefinicaoFerramenta, DecisaoAgente
 from .prompts import SYSTEM_PROMPT_DECISAO, montar_prompt_decisao
 from .ferramentas import obter_esquema_ferramentas_para_prompt
@@ -23,7 +22,10 @@ class MotorDecisao:
         self.modelo_llm = modelo_llm
         self.temperatura = temperatura
         # Transporte local explícito; testes podem injetar um cliente sem rede.
-        self.cliente = cliente or ollama.Client(host="http://127.0.0.1:11434", timeout=90)
+        if cliente is None:
+            import ollama
+            cliente = ollama.Client(host="http://127.0.0.1:11434", timeout=90)
+        self.cliente = cliente
         self.instrucoes_adicionais = instrucoes_adicionais
 
     def decidir(

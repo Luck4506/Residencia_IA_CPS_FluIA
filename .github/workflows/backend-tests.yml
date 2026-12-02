@@ -36,3 +36,23 @@ jobs:
         run: python -c "import ollama"
       - name: Run synthetic contract tests
         run: python -B -m unittest discover -s chat_service -v
+
+  cloud-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build lightweight diagnostic image
+        run: docker build -t fluia-cloud .
+      - name: Start with synthetic credentials
+        run: >-
+          docker run -d --name fluia-smoke -p 127.0.0.1:8765:8765
+          -e PORT=8765 -e GEMINI_API_KEY=synthetic-unused
+          -e FLUIA_CHAT_TOKEN=synthetic-smoke-token-at-least-32-characters fluia-cloud
+      - name: Verify health and authenticated status without calling Google
+        run: python3 chat_service/smoke_hosted.py
+      - name: Remove test container
+        if: always()
+        run: docker rm -f fluia-smoke

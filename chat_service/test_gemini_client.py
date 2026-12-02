@@ -1,0 +1,68 @@
+import io
+import json
+import unittest
+from unittest.mock import Mock, patch
+from gemini_client import GeminiClient, NoRedirect
+from server import build_agent
+
+
+def response(text='Resposta sintética', reason='STOP'):
+    return io.BytesIO(json.dumps({'candidates': [{'finishReason': reason,
+        'content': {'parts': [{'text': 'interno', 'thought': True}, {'text': text}]}}]}).encode())
+
+
+class GeminiTest(unittest.TestCase):
+    def test_maps_history_and_keeps_key_out_of_url_and_payload(self):
+        transport = Mock(return_value=response())
+        client = GeminiClient('segredo-sintetico', transport)
+        result = client.chat(model='gemini-2.5-flash-lite', messages=[
+            {'role': 'system', 'content': 'Regra'},
+            {'role': 'user', 'content': 'Oi'}, {'role': 'assistant', 'content': 'Olá'},
+            {'role': 'user', 'content': 'Continuar'}])
+        request = transport.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertNotIn('segredo-sintetico', request.full_url + request.data.decode())
+        self.assertEqual('segredo-sintetico', request.get_header('X-goog-api-key'))
+        self.assertEqual(['user', 'model', 'user'], [m['role'] for m in payload['contents']])
+        self.assertEqual('Regra', payload['systemInstruction']['parts'][0]['text'])
+        self.assertEqual('Resposta sintética', result['message']['content'])
+
+    def test_rejects_truncation_blocking_empty_and_malformed_response(self):
+        for raw in (response(reason='MAX_TOKENS'), response(''), io.BytesIO(b'{}'), io.BytesIO(b'not json')):
+            with self.subTest(raw=raw), self.assertRaises(RuntimeError):
+                GeminiClient('test', Mock(return_value=raw)).generate('gemini-2.5-flash-lite', [])
+
+    def test_rejects_invalid_structured_output(self):
+        schema = {'type': 'object', 'properties': {'id': {'enum': ['CHUNK 01', None]}},
+                  'required': ['id'], 'additionalProperties': False}
+        for text in ('{"id":"CHUNK 99"}', '{}', '{"id":null,"extra":1}'):
+            with self.assertRaises(RuntimeError):
+                GeminiClient('test', Mock(return_value=response(text))).chat(
+                    model='gemini-2.5-flash-lite', messages=[], format=schema)
+        self.assertIn('message', GeminiClient('test', Mock(return_value=response('{"id":null}'))).chat(
+            model='gemini-2.5-flash-lite', messages=[], format=schema))
+
+    def test_error_never_exposes_upstream_body_or_key(self):
+        client = GeminiClient('test', Mock(side_effect=RuntimeError('segredo confidencial')))
+        with self.assertRaises(RuntimeError) as error:
+            client.generate('gemini-2.5-flash-lite', [])
+        self.assertNotIn('confidencial', str(error.exception))
+
+    def test_requires_key_and_valid_model_and_disables_redirect(self):
+        with self.assertRaises(ValueError):
+            GeminiClient('')
+        transport = Mock()
+        with self.assertRaises(ValueError):
+            GeminiClient('test', transport).generate('../outro?key=x', [])
+        transport.assert_not_called()
+        self.assertIsNone(NoRedirect().redirect_request(None, None, 302, '', {}, 'https://outro'))
+
+    @patch.dict('os.environ', {'GEMINI_API_KEY': 'sintetica'})
+    def test_diagnostic_build_is_explicit_and_does_not_load_rag(self):
+        agent = build_agent('gemini', 'gemini-2.5-flash-lite', True)
+        self.assertFalse(agent.health['rag'])
+        self.assertFalse(agent.health['tools_configured'])
+        self.assertEqual('gemini', agent.health['provider'])
+        with patch.object(agent, 'generate', side_effect=AssertionError('Não deveria chamar API')):
+            self.assertIn('Ainda não recebi', agent.reply({'messages': [
+                {'role': 'user', 'content': 'Como estou?'}]})['answer'])

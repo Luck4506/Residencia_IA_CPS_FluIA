@@ -1,11 +1,16 @@
-"""Ponte Android → agente de ação com RAG híbrido e Ollama no computador.
+"""Ponte HTTP → agente de ação com Ollama ou Gemini; RAG opcional explícito.
 
 Usa os componentes de Agente_Acao@cb66212; sem fallback para mocks.
 O modo sem RAG precisa ser solicitado explicitamente com --without-rag.
 """
 import argparse
 import json
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import hmac
+import os
+import threading
+import time
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
 from focus_context import validate_context, focus_summary, is_status_question
 
@@ -40,6 +45,8 @@ def validate(payload):
         content = item.get("content")
         if not isinstance(content, str) or not content.strip() or len(content) > 16000:
             raise ValueError("Conteúdo inválido.")
+    if sum(len(m["content"]) for m in messages) > 24000:
+        raise ValueError("Histórico excede o limite total.")
     if messages[-1]["role"] != "user" or len(messages[-1]["content"]) > 4000:
         raise ValueError("A última mensagem deve ser do usuário, até 4000 caracteres.")
     return [{"role": m["role"], "content": m["content"]} for m in messages]
@@ -84,7 +91,26 @@ class Agent:
         return {"answer": answer, "sources": [c["id"] for c in chunks], "mode": mode}
 
 
-def handler_for(agent):
+class RequestBudget:
+    """Limite global por processo para homologação; não é autenticação por usuário."""
+    def __init__(self, per_minute=30):
+        self.limit = per_minute
+        self.events = deque()
+        self.lock = threading.Lock()
+
+    def allow(self):
+        with self.lock:
+            now = time.monotonic()
+            while self.events and self.events[0] <= now - 60:
+                self.events.popleft()
+            if len(self.events) >= self.limit:
+                return False
+            self.events.append(now)
+            return True
+
+
+def handler_for(agent, access_token=None, budget=None):
+    slots = threading.BoundedSemaphore(2)
     class Handler(BaseHTTPRequestHandler):
         # Não grava mensagens nem URLs em logs; histórico pertence ao cliente.
         def log_message(self, *_):
@@ -111,6 +137,14 @@ def handler_for(agent):
             if self.path != "/chat":
                 self.respond(404, {"error": "Rota inexistente."})
                 return
+            if access_token and not hmac.compare_digest(
+                    self.headers.get("Authorization", "").encode(),
+                    ("Bearer " + access_token).encode()):
+                self.respond(401, {"error": "Acesso não autorizado."})
+                return
+            if budget is not None and not budget.allow():
+                self.respond(429, {"error": "Limite temporário de requisições atingido."})
+                return
             try:
                 self.connection.settimeout(10)
                 size = int(self.headers.get("Content-Length", "0"))
@@ -121,31 +155,62 @@ def handler_for(agent):
             except (ValueError, UnicodeError, TimeoutError):
                 self.respond(400, {"error": "Requisição inválida."})
                 return
+            if not slots.acquire(blocking=False):
+                self.respond(429, {"error": "Serviço ocupado; tente novamente mais tarde."})
+                return
             try:
                 result = agent.reply(payload)
             except Exception:
                 # Falha explícita: não simula resposta nem troca RAG por outro modo.
-                self.respond(503, {"error": "Confira Ollama, modelo e base RAG locais."})
+                self.respond(503, {"error": "Serviço de IA indisponível; confira configuração, quota e base RAG."})
                 return
+            finally:
+                slots.release()
             self.respond(200, result)
     return Handler
 
 
+def build_agent(provider, model, without_rag):
+    client = None
+    if provider == "gemini":
+        from gemini_client import GeminiClient
+        client = GeminiClient()
+    if without_rag:
+        generate = (lambda messages: client.generate(model, messages)) if client else None
+        agent = Agent(model, generate=generate)
+        agent.health = {"rag": False, "tools_configured": False}
+    else:
+        from rag_agent import load_agent
+        agent = load_agent(model, client=client,
+                           tools_enabled=False if provider == "gemini" else None)
+    agent.health.update(provider=provider, model=model)
+    return agent
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="qwen2.5:3b")
-    parser.add_argument("--without-rag", action="store_true", help="Conversa geral explícita, apenas para diagnóstico")
+    parser.add_argument("--provider", choices=("ollama", "gemini"),
+                        default=os.environ.get("FLUIA_LLM_PROVIDER", "ollama"))
+    parser.add_argument("--model", default=os.environ.get("FLUIA_LLM_MODEL"))
+    parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")))
+    parser.add_argument("--without-rag", action="store_true",
+                        help="Modo de diagnóstico explicitamente sem recuperação documental")
     args = parser.parse_args()
+    model = args.model or ("gemini-2.5-flash-lite" if args.provider == "gemini" else "qwen2.5:3b")
+    token = os.environ.get("FLUIA_CHAT_TOKEN", "")
+    if args.host not in ("127.0.0.1", "localhost", "::1") and len(token) < 32:
+        parser.error("Para escutar fora do loopback, configure FLUIA_CHAT_TOKEN com ao menos 32 caracteres.")
+    if not 1 <= args.port <= 65535:
+        parser.error("Porta inválida")
     try:
-        if args.without_rag:
-            agent = Agent(args.model)
-        else:
-            from rag_agent import load_agent
-            agent = load_agent(args.model)
-    except Exception as error:
-        parser.exit(1, f"Não foi possível carregar o RAG: {error}\nAtive chat_service/.venv, instale requirements e execute chat_service/prepare_rag.py.\n")
-    server = HTTPServer(("127.0.0.1", 8765), handler_for(agent))
-    print("FluIA em 127.0.0.1:8765; " + ("sem RAG (modo explícito)" if args.without_rag else "RAG híbrido ativo · Agente_Acao@cb66212"), flush=True)
+        agent = build_agent(args.provider, model, args.without_rag)
+    except Exception:
+        parser.exit(1, "Falha de configuração. Confira provedor, chave, dependências e preparação RAG.\n")
+    server = ThreadingHTTPServer((args.host, args.port),
+                                handler_for(agent, token or None, RequestBudget()))
+    print(f"FluIA em {args.host}:{args.port}; provedor={args.provider}; "
+          + ("SEM RAG (diagnóstico explícito)" if args.without_rag else "RAG híbrido ativo"), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

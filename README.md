@@ -204,8 +204,8 @@ não substitui homologação permanente. Hospedagem grátis não garante SLA.
 
 Destino informado: `nkborba/Residencia_IA_CPS_FluIA`; upstream preservado:
 `Luck4506/Residencia_IA_CPS_FluIA`. A chave Gemini foi cadastrada pelo usuário
-no Railway. Não foi lida nem copiada. O backend ainda usa Ollama: implementar o
-adaptador Gemini e o deployment antes de considerar a aplicação hospedada pronta.
+no Railway. Não foi lida nem copiada. O adaptador Gemini e a imagem leve de homologação foram preparados; deployment e
+inferência real ainda precisam de validação. Consulte `chat_service/README.md`.
 
 Preparado `.github/workflows/sync-fork.yml`, **inativo por padrão**. Faz fetch da
 `androidAPI` upstream, exige fast-forward, testa o candidato e só então atualiza o
@@ -228,6 +228,104 @@ Ativação, após confirmar a branch conectada no Railway:
    adicionar dispatch explícito da CI e verificar o SHA antes de liberar deployment.
 
 Esta preparação ainda não foi instalada no fork nem executada no GitHub. A branch
-Railway não foi confirmada. Não adicionar token pessoal amplo para contornar isso.
+Railway informada pelo usuário é `androidAPI`. Não adicionar token pessoal amplo para contornar isso.
 Fontes: https://docs.github.com/en/actions/concepts/security/github_token e
 https://docs.railway.com/deployments/github-autodeploys.
+
+
+### Continuidade — backend Gemini, 01/12/2026
+
+- Preparados adaptador REST Gemini, configuração por ambiente, autenticação Bearer,
+  limites básicos e imagem Docker **explicitamente sem RAG**. Ollama/RAG local preservado.
+- 36 testes de contrato passaram localmente, sem consumir API ou coletar dados reais.
+- O usuário confirmou `GEMINI_API_KEY` e `FLUIA_CHAT_TOKEN` cadastrados no Railway.
+  Valores não foram lidos nem verificados; não pedir que sejam enviados no chat.
+  Instruções e limitações em `chat_service/README.md`.
+- Próximos passos técnicos: validar imagem/CI, disponibilizar versão no fork, validar
+  health e inferência sintética, implementar autenticação dos clientes, medir/adaptar
+  RAG e acrescentar rastreio de versões/avaliações MLOps. Nada disso deve ser marcado
+  concluído apenas porque `/health` respondeu.
+
+
+### Handoff para o Cursor — 01/12/2026
+
+**Comece aqui.** O diretório Git do produto é
+`semana-5_6/Residencia_IA_CPS_FluIA`, dentro do acervo de estudo. Não inicializar
+Git nem publicar a raiz do acervo. Branch atual: `androidAPI`; HEAD inspecionado:
+`fba248f` (`ci: prepare opt-in fast-forward fork synchronization`).
+
+**Preferências e decisões do usuário:** seis integrantes; GitHub + Railway + API
+Gemini; nada permanentemente rodando na máquina local (no máximo emulador).
+Deployment pelo fork `nkborba/Residencia_IA_CPS_FluIA`, branch `androidAPI`.
+Upstream/origin: `Luck4506/Residencia_IA_CPS_FluIA`. Preservar os remotos.
+
+**Estado entregue localmente, ainda sem commit/push nesta etapa:**
+
+- `chat_service/gemini_client.py`: adaptador REST com chave em header, timeout,
+  rejeição de redirecionamentos, erros sem conteúdo sensível e validação local
+  do subconjunto de schema usado pelo decisor.
+- `chat_service/server.py`: provider/model/host/port por ambiente, token Bearer
+  obrigatório fora do loopback, limite global de 30 pedidos/minuto e duas
+  inferências simultâneas. `/health` público; perguntas de status determinísticas.
+- `chat_service/rag_agent.py` e `rag_agente_acao/agente/decisor.py`: injeção do
+  cliente LLM e import Ollama tardio; Gemini não executa ferramentas Android.
+  Caminho completo RAG + Gemini ainda não foi validado com API real.
+- `Dockerfile` e `.dockerignore`: imagem stdlib Python 3.14, sem secrets no contexto,
+  usuário sem privilégios, início explícito `--without-rag`. RAG permanece no código,
+  mas não integra esta imagem. Não vender esse diagnóstico como MVP completo.
+- `.env.example`: nomes de variáveis, sem valores secretos. O servidor não carrega
+  `.env` automaticamente; Railway injeta as variáveis.
+- Testes novos em `test_gemini_client.py` e `test_http_contract.py`; 36 testes
+  passaram localmente. `smoke_hosted.py` e job `cloud-image` no workflow preparam
+  build/smoke Docker com credenciais falsas, sem chamada ao Google.
+- Build Docker, execução remota desse novo job, inferência real Gemini, consumo
+  de memória e deployment Railway **não foram verificados**. Nenhuma URL pública
+  foi confirmada. O health não valida credencial/quota nem qualidade de resposta.
+
+**Preservar alterações preexistentes:** `FocusMonitorService.kt` e `FocusPanel.kt`
+no Android já estavam modificados antes desta etapa. Não descartar nem incluí-los
+em commit do backend sem revisão. Também há ZIP de design e `flutter_poc/`
+não rastreados nesta branch; não usar `git add .`. O teste Flutter está na branch
+separada `codex/flutter-web-poc` (commit histórico `102de8b`), não foi integrado
+à branch Android. Verificar estado remoto antes de trocar branches.
+
+**Próximos passos, na ordem:**
+
+1. Revisar o diff local e executar na raiz do produto:
+   `chat_service/.venv/bin/python -B -m unittest discover -s chat_service -v`
+   e `git diff --check`. Se o ambiente não existir, criar um ambiente separado
+   com as dependências de `chat_service/requirements-ci.txt`.
+2. Revisar e commitar somente arquivos desta etapa. Publicar a branch e acompanhar
+   os jobs `contracts` e `cloud-image`. Registrar SHA e resultado efetivo; não
+   assumir que a CI antiga valida o Docker novo.
+3. Disponibilizar o commit validado na `androidAPI` do fork. A sincronização
+   automática foi apenas preparada: não está instalada/ativada no fork. Seguir
+   a seção anterior e resolver a interação entre GITHUB_TOKEN, checks e Wait for CI.
+   Conferir divergência antes de qualquer atualização; não usar force push.
+4. Railway: usuário confirmou configuração e os dois secrets. Conferir sem expor
+   valores: modelo `gemini-2.5-flash-lite` disponível, raiz vazia, Dockerfile,
+   comandos customizados vazios, health `/health`, uma réplica. Aplicar mudanças
+   pendentes se houver e conferir logs de build/deploy. Configuração detalhada em
+   `chat_service/README.md`. Não precisar manter servidor local.
+5. Gerar domínio e validar `/health`, 401 sem token e status sintético com Bearer.
+   Depois realizar uma chamada Gemini com contexto fictício para validar modelo,
+   quota e contrato. Nunca imprimir secrets nem enviar telemetria real nesse teste.
+6. Implementar autenticação de cliente antes de apontar Android/Flutter ao serviço.
+   Hoje os clientes ainda não enviam o Bearer; só mudar a URL causará 401. O token
+   compartilhado é temporário para homologação: não embutir em APK/bundle web.
+   Planejar login individual para o time; acesso web direto também precisa de CORS
+   restrito às origens aprovadas, ou proxy autenticado.
+7. Prioridade seguinte: RAG hospedado e MLOps incremental. Medir dependências e RAM
+   antes de escolher imagem completa ou adaptação do retrieval. Preservar embeddings,
+   avaliar recuperação e geração separadamente, registrar versões de dados/modelo,
+   prompts, parâmetros e resultados. Não declarar MLflow, rede neural ou pipeline
+   de treinamento/deployment implementados. Evitar infraestrutura desproporcional.
+8. Só depois avançar nas features Flutter e no revamp de acessibilidade WCAG,
+   contraste e redução de texto. O plano maior já está neste README.
+
+**Limitações operacionais:** servidor HTTP padrão e limites em memória são uma
+homologação, não autenticação multiusuário ou teto de custo. Configurar quotas e
+alertas do provedor; orçamento ainda não definido. Mensagens/contexto no modo Gemini
+vão ao Google via Railway; dados reais exigem consentimento e revisão dos termos,
+retenção e exclusão. Não alegar coleta Android, validação científica ou desempenho
+superior de modelo com base nos testes mockados.

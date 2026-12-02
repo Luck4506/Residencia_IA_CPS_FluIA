@@ -46,7 +46,7 @@ brevemente a limitação ou faça uma pergunta pertinente em justificativa.
 """
 
 
-def load_agent(model):
+def load_agent(model, client=None, tools_enabled=None):
     # O preparo baixa embeddings explicitamente; atender uma mensagem não baixa pesos.
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
@@ -62,7 +62,8 @@ def load_agent(model):
     retriever = RecuperadorAgente(top_k=3)
     if not retriever.busca_hibrida.consultor.colecao.count():
         raise RuntimeError("Base RAG vazia. Execute prepare_rag.py.")
-    agent = RagAgent(retriever, MotorDecisao(modelo_llm=model, instrucoes_adicionais=RULES))
+    agent = RagAgent(retriever, MotorDecisao(modelo_llm=model, cliente=client, instrucoes_adicionais=RULES),
+                     tools_enabled=tools_enabled)
     agent.health.update(model=model, chunks=retriever.busca_hibrida.consultor.colecao.count())
     return agent
 

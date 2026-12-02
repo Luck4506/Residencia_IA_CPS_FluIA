@@ -78,7 +78,7 @@ repetem notificações automaticamente. “Aceita pelo Android” não garante q
 foi visto. Histórico exige pacote exato e autorização de uso; não inventamos dados.
 Resultados consultados são mostrados na resposta sem uma segunda inferência.
 
-Mensagens e resumo de sessão são enviados apenas ao computador local. Não há upload
+No modo Ollama local, mensagens e resumo de sessão são enviados apenas ao computador local. Não há upload
 periódico; o índice contém documentos, não telemetria. O servidor não persiste conversa
 nem registra seu conteúdo. Limpar chat no app não apaga configuração ou sessão.
 
@@ -116,3 +116,56 @@ foram conectados apenas por estarem em outras branches.
 - Ferramentas reais foram verificadas por testes de contrato, sem disparar
   notificações ou consultar histórico do aparelho nesta etapa. Validar visualmente
   o APK atualizado e a ponte autorizada no emulador continua sendo uma etapa manual.
+
+
+## Railway + Gemini — primeira homologação (01/12/2026)
+
+O Dockerfile da raiz usa Python 3.14 e somente biblioteca padrão. Inicia
+explicitamente com `--without-rag`: não instala PyTorch, Chroma ou embeddings.
+Isso permite testar hospedagem e contrato antes de medir o RAG no limite de 1 GB;
+não representa o MVP completo nem cumprimento do requisito de RAG.
+
+Configuração manual no Railway, após disponibilizar este código na branch do fork:
+
+| Campo | Valor |
+| --- | --- |
+| Source | `nkborba/Residencia_IA_CPS_FluIA`, branch `androidAPI` |
+| Root Directory | vazio (raiz do repositório) |
+| Builder | Dockerfile da raiz, detectado automaticamente |
+| Custom Build / Start Command | vazios; usar Dockerfile |
+| Healthcheck Path | `/health` |
+| Réplicas | 1 |
+| `GEMINI_API_KEY` | chave já cadastrada, somente no servidor |
+| `FLUIA_LLM_PROVIDER` | `gemini` |
+| `FLUIA_LLM_MODEL` | `gemini-2.5-flash-lite` (confirmar disponibilidade na conta) |
+| `FLUIA_CHAT_TOKEN` | segredo aleatório com pelo menos 32 caracteres |
+
+O usuário confirmou em 01/12/2026 que cadastrou o token no Railway; seu valor não
+foi inspecionado. Para substituir, gere com `openssl rand -hex 32` ou em um
+gerenciador de senhas. Ele é diferente da chave Gemini.
+`HOST=0.0.0.0` vem da imagem e `PORT` é fornecida pelo Railway. O processo não
+carrega `.env` automaticamente. Não copie `.env` para a imagem nem para o Git.
+Após revisar as mudanças pendentes, aplicar deployment e usar Generate Domain.
+`GET /health` deve retornar provider `gemini` e rag `false`; isso comprova apenas
+inicialização, não uma chamada bem-sucedida ao Google. `/chat` exige o header
+`Authorization: Bearer <FLUIA_CHAT_TOKEN>`; sem ele retorna 401.
+
+O token compartilhado serve somente à homologação controlada. Não embutir em
+APK, bundle web ou URL. Android e Flutter ainda precisam de autenticação em tempo
+de execução ou login individual antes de usar esse backend. O endpoint não tem
+CORS para acesso web direto. Não basta trocar a URL do aplicativo neste estágio.
+
+No modo Gemini, mensagens e resumo enviados ao chat saem do Railway e chegam à
+API do Google. Usar contexto sintético nesta homologação; coleta real e envio de
+telemetria exigem consentimento e revisão de retenção/termos do provedor. O backend
+não persiste conversas nem registra conteúdo. Ferramentas Android ficam desativadas.
+
+Há limite global de 30 requisições/minuto e duas inferências simultâneas por processo,
+sem fila persistente. Isso não é teto financeiro: configurar quotas e alertas no
+provedor. O servidor HTTP padrão é uma etapa de homologação; endurecimento operacional,
+autenticação individual, armazenamento, RAG completo e MLOps permanecem pendentes.
+
+Validação atual: 36 testes locais de contrato passaram, com dados sintéticos e
+transporte Gemini falso. Nenhuma chamada real ao Gemini, build Docker ou deployment
+Railway foi validado nesta etapa. O workflow inclui smoke test da imagem sem chamar
+Google; seu resultado remoto deve ser conferido depois do push.

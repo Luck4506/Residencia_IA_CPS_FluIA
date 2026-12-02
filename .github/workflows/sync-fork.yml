@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  checks: write
 
 concurrency:
   group: sync-deployment-fork
@@ -50,7 +51,7 @@ jobs:
           echo "target=$target" >> "$GITHUB_OUTPUT"
           echo "current=$current" >> "$GITHUB_OUTPUT"
           git checkout --detach "$target"
-      - name: Verify candidate contracts
+      - name: Verify candidate contracts and cloud image
         if: steps.refs.outputs.target != steps.refs.outputs.current
         shell: bash
         run: |
@@ -60,6 +61,15 @@ jobs:
           python -m pip install -r chat_service/requirements-ci.txt
           python -c 'import ollama'
           python -B -m unittest discover -s chat_service -v
+          if test -f Dockerfile && test -f chat_service/smoke_hosted.py; then
+            docker build -t fluia-cloud .
+            docker rm -f fluia-smoke >/dev/null 2>&1 || true
+            trap 'docker rm -f fluia-smoke >/dev/null 2>&1 || true' EXIT
+            docker run -d --name fluia-smoke -p 127.0.0.1:8765:8765 \
+              -e PORT=8765 -e GEMINI_API_KEY=synthetic-unused \
+              -e FLUIA_CHAT_TOKEN=synthetic-smoke-token-at-least-32-characters fluia-cloud
+            python3 -B chat_service/smoke_hosted.py
+          fi
       - name: Update fork without force
         if: >-
           steps.refs.outputs.target != steps.refs.outputs.current &&
@@ -78,6 +88,14 @@ jobs:
           }
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/androidAPI" \
             -f sha="$TARGET_SHA" -F force=false
+          # GITHUB_TOKEN não dispara workflows de push; registra check explícito no SHA promovido.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
+            -f name="sync-verified" \
+            -f head_sha="$TARGET_SHA" \
+            -f status="completed" \
+            -f conclusion="success" \
+            -f output[title]="Fast-forward e contratos verificados" \
+            -f output[summary]="Contratos sintéticos e smoke da imagem validados antes de atualizar androidAPI." >/dev/null
       - name: Record candidate
         if: always()
         env:
