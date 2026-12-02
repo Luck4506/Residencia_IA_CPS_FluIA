@@ -72,9 +72,13 @@ fun FluiaApp(
     welcomeCompleted: Boolean = false,
     onWelcomeCompleted: () -> Unit = {},
     resumeTick: Int = 0,
+    sessionEntered: Boolean = true,
+    isGuestSession: Boolean = false,
+    onEnterAsGuest: () -> Unit = {},
+    onEnterWithAccount: () -> Unit = {},
 ) {
     // Estado do protótipo restaurável em rotação, sem armazenar perfil pessoal em disco.
-    var page by rememberSaveable { mutableStateOf(initialPage) }
+    var page by rememberSaveable { mutableStateOf(if (sessionEntered) initialPage else "login") }
     var appliedMode by rememberSaveable { mutableStateOf(realMode) }
     var confirmClearUsage by rememberSaveable { mutableStateOf(false) }
     var confirmClearGoal by rememberSaveable { mutableStateOf(false) }
@@ -179,9 +183,26 @@ fun FluiaApp(
             } else null
         }
     }
-    fun back() { page = when (page) { "objectives" -> "welcome"; "transparency" -> "welcome"; "permission" -> permissionReturn; else -> "main" } }
-    BackHandler(page != "welcome" && (page != "main" || tab != 0)) {
+    fun afterLogin() {
+        page = if (welcomeCompleted) "main" else "welcome"
+    }
+    fun back() {
+        page = when (page) {
+            "objectives" -> "welcome"
+            "transparency" -> "welcome"
+            "permission" -> permissionReturn
+            "login" -> "login"
+            else -> "main"
+        }
+    }
+    BackHandler(page != "welcome" && page != "login" && (page != "main" || tab != 0)) {
         if (page == "main") tab = 0 else back()
+    }
+    LaunchedEffect(sessionEntered, model.firebaseSignedIn) {
+        if (!sessionEntered && model.firebaseSignedIn) {
+            onEnterWithAccount()
+            afterLogin()
+        }
     }
     // Sem a barra do app, o conteúdo reserva o inset inferior. Com ela, a
     // própria NavigationBar inclui esse inset e encosta nos botões do Android.
@@ -194,10 +215,10 @@ fun FluiaApp(
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            if (page !in listOf("main", "welcome")) TextButton(onClick = { back() }) { Text("‹ Voltar") }
+            if (page !in listOf("main", "welcome", "login")) TextButton(onClick = { back() }) { Text("‹ Voltar") }
             else FluiaWordmark(showDemoMark = !realMode, onOpenDeveloper = onOpenUsage)
             if (page == "main") TextButton(onClick = { page = "privacy" }) { Text("Privacidade") }
-            else BadgeLabel(if (page == "live") "Conectado" else "Protótipo")
+            else if (page != "login") BadgeLabel(if (page == "live") "Conectado" else "Protótipo")
         }
         if (chatVisible && (page == "live" || (page == "main" && tab == 3))) {
             val consulted = (usageState.result as? UsageResult.Success)
@@ -223,10 +244,22 @@ fun FluiaApp(
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(contentScroll).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 when (page) {
+                    "login" -> LoginScreen(
+                        model = model,
+                        isGuestSession = isGuestSession,
+                        onGuest = {
+                            onEnterAsGuest()
+                            afterLogin()
+                        },
+                        onSignedIn = {
+                            onEnterWithAccount()
+                            afterLogin()
+                        },
+                    )
                     "welcome" -> {
                         Text("Mais clareza sobre seus hábitos digitais.", style = MaterialTheme.typography.displayMedium)
                         Text("O FluIA ajuda a ver como você usa o celular, comparar com metas que você escolhe e refletir sobre mudanças pequenas.")
-                        Notice("Vamos pedir algumas autorizações, nesta ordem. Você pode recusar qualquer uma e continuar. Nenhuma leitura começa só por abrir o app.")
+                        Notice("Vamos pedir algumas autorizações, nesta ordem. Você pode recusar qualquer uma e continuar. O monitor sobe em espera; a validação de foco só começa depois que você define a sessão em Metas. Consultas de uso continuam manuais.")
                         Text(buildString {
                             append("1. Uso dos aplicativos — o tempo em primeiro plano, sem mensagens, fotos ou senhas.\n")
                             append("2. Notificações — para avisos que você escolher receber.")
@@ -318,7 +351,17 @@ fun FluiaApp(
                                 TextButton(onClick = { tab = 1 }) { Text("Ver detalhes dos hábitos →") }
                             }
                             1 -> HabitsScreen()
-                            2 -> GoalsScreen(goal, objective, active, onSave = { minutes, text -> goal = minutes; objective = text; active = true }, onPause = { active = !active })
+                            2 -> GoalsScreen(
+                                goal,
+                                objective,
+                                active,
+                                onSave = { minutes, text ->
+                                    goal = minutes
+                                    objective = text
+                                    active = true
+                                },
+                                onPause = { active = !active },
+                            )
                         }
                     }
                     "sources" -> {
@@ -338,7 +381,10 @@ fun FluiaApp(
                     }
                     "privacy" -> {
                         Heading("Privacidade e configurações", "Você decide como explorar o FluIA.")
-                        AuthAccessPanel(model)
+                        if (isGuestSession && !model.firebaseSignedIn) {
+                            Notice("Você está usando o FluIA sem login. Conta e token avançado ficam em Privacidade ou na área técnica.")
+                        }
+                        AuthAccessPanel(model, showSharedToken = true)
                         model.error?.let { Text(it) }
                         Notice(if (realMode) "Modo Dados do aparelho. As leituras são locais e manuais. Não são anexadas automaticamente ao chat."
                             else "Modo Demonstração. Os exemplos fictícios não alteram seus dados nem sua meta pessoal.")
@@ -350,7 +396,7 @@ fun FluiaApp(
                         Panel {
                             Text("Processamento dos dados", style = MaterialTheme.typography.titleLarge)
                             Text("As metas de demonstração duram nesta sessão do aplicativo. Sua meta pessoal fica no armazenamento privado do aparelho, fora do backup. As consultas de uso ficam apenas em memória. O chat conectado envia mensagens e contexto da sessão de foco ao endpoint configurado no build (emulador local ou HTTPS de homologação). Em HTTPS, o token Bearer fica só em memória e nunca no APK. Seu histórico de chat fica em memória no aplicativo.")
-                            Text("A sessão de foco existente tem configuração e relatório privados no aparelho. A demonstração não inicia nem encerra esse monitor.")
+                            Text("O monitor sobe ao abrir o app em espera. A validação de distração só começa depois que você define objetivo, tempo e apps em Metas.")
                         }
                         Panel {
                             Text("Seus dados", style = MaterialTheme.typography.titleLarge)
@@ -358,6 +404,7 @@ fun FluiaApp(
                             TextButton(onClick = { confirmClearUsage = true }) { Text("Limpar dados de uso consultados") }
                             TextButton(onClick = { confirmClearGoal = true }, enabled = !goalBusy && dailyGoal != null) { Text("Excluir meta pessoal") }
                             TextButton(onClick = { onOpenUsage() }) { Text("Gerenciar consulta do aparelho") }
+                            Text("Status do monitor (detalhes técnicos). Ajuste a validação em Metas.", style = MaterialTheme.typography.bodySmall)
                             FocusPanel()
                             Text("Os dados fictícios do resumo não são um histórico coletado. O relatório real de foco pode ser apagado no painel da sessão após encerrar o monitor.", style = MaterialTheme.typography.bodySmall)
                         }
@@ -432,6 +479,77 @@ private fun HabitsScreen() {
 }
 
 @Composable
+private fun LoginScreen(
+    model: ChatViewModel,
+    isGuestSession: Boolean,
+    onGuest: () -> Unit,
+    onSignedIn: () -> Unit,
+) {
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(model.firebaseSignedIn) {
+        if (model.firebaseSignedIn) onSignedIn()
+    }
+    Heading("Entrar no FluIA", "Use a conta do time ou continue sem login por enquanto.")
+    Panel {
+        Text("Conta do time", style = MaterialTheme.typography.titleLarge)
+        if (!model.firebaseAvailable) {
+            Text(
+                "Firebase Auth não está disponível neste build. Você pode continuar sem login.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            OutlinedTextField(
+                email,
+                { email = it.take(200) },
+                enabled = !model.authBusy,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("E-mail") },
+            )
+            OutlinedTextField(
+                password,
+                { password = it.take(200) },
+                enabled = !model.authBusy,
+                singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Senha") },
+            )
+            Button(
+                onClick = {
+                    model.signIn(email, password)
+                    password = ""
+                },
+                enabled = !model.authBusy && email.isNotBlank() && password.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(if (model.authBusy) "Entrando…" else "Entrar", style = MaterialTheme.typography.labelLarge) }
+        }
+        model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+    Panel(tonal = true) {
+        Text("Usar sem login", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Opção temporária para explorar o app. Recursos autenticados do assistente pedem conta depois.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedButton(
+            onClick = onGuest,
+            enabled = !model.authBusy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text("Continuar sem login", style = MaterialTheme.typography.labelLarge) }
+        if (isGuestSession) {
+            Text("Você já estava em modo sem login neste aparelho.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    Text(
+        "Token compartilhado de homologação continua só na área técnica (sete toques em FluIA).",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
 private fun GoalsScreen(goal: Int, objective: String, active: Boolean, onSave: (Int, String) -> Unit, onPause: () -> Unit) {
     var edit by rememberSaveable { mutableStateOf(false) }
     var minutes by rememberSaveable(goal) { mutableStateOf(goal.toFloat()) }
@@ -453,7 +571,8 @@ private fun GoalsScreen(goal: Int, objective: String, active: Boolean, onSave: (
         Button(onClick = { onSave(minutes.toInt(), text.trim()); edit = false }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Salvar meta") }
         TextButton(onClick = { minutes = goal.toFloat(); text = objective; edit = false }) { Text("Cancelar") }
     }
-    Notice("Meta diária da demonstração. A configuração de uma sessão de foco é independente e continua disponível no assistente conectado.")
+    FocusGoalsSection()
+    Notice("Meta diária da demonstração e sessão de foco ficam neste aparelho. O monitor valida só depois de ativar a sessão de foco.")
 }
 
 @Composable

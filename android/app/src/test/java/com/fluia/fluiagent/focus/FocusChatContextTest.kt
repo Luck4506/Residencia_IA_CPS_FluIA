@@ -8,6 +8,7 @@ class FocusChatContextTest {
     @Test fun `configuracao inicial e incluida antes de persistir sem iniciar sessao`() {
         val json = JSONObject(focusChatContext(FocusState(), 1000, true))
         assertFalse(json.getBoolean("configuration_saved"))
+        assertFalse(json.getBoolean("validation_armed"))
         assertEquals("Estudar Python", json.getJSONObject("configuration").getString("objetivo"))
         assertEquals(50, json.getJSONObject("configuration").getInt("duracao_minutos"))
         assertTrue(json.isNull("session"))

@@ -18,8 +18,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 
 /**
- * Monitor determinístico, sem HTTP ou LLM. A notificação torna a coleta visível
- * enquanto outro app está aberto. Não reinicia sozinho após encerramento/reboot.
+ * Monitor determinístico, sem HTTP ou LLM.
+ * Na abertura do app fica em espera; só valida distração com [FocusState.validationArmed].
  */
 class FocusMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -34,31 +34,36 @@ class FocusMonitorService : Service() {
         store = FocusStore.get(this)
         notifications = getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(NotificationChannel("focus_monitor", "Sessão de foco", NotificationManager.IMPORTANCE_LOW))
-        notifications.createNotificationChannel(NotificationChannel("focus_alert", "Avisos de foco", NotificationManager.IMPORTANCE_DEFAULT))
+        // Canal novo: o Android não eleva a importância de "focus_alert", criado antes como padrão.
+        notifications.deleteNotificationChannel("focus_alert")
+        notifications.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Avisos de foco", NotificationManager.IMPORTANCE_HIGH))
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) {
-            stopAt = System.currentTimeMillis()
+        when (intent?.action) {
+            STOP -> {
+                stopAt = System.currentTimeMillis()
+                wake.trySend(Unit)
+                if (job == null) stopSelf()
+                return START_NOT_STICKY
+            }
+            ENSURE, null -> Unit
+            else -> Unit
+        }
+        if (job != null) {
             wake.trySend(Unit)
-            if (job == null) stopSelf()
             return START_NOT_STICKY
         }
-        if (job != null) return START_NOT_STICKY
         try {
-            // A promoção acontece imediatamente, antes da primeira consulta em IO.
-            val notification = ongoing("Preparando sessão…")
-            if (Build.VERSION.SDK_INT >= 34) startForeground(100, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-            else startForeground(100, notification)
-            check(UsageAccessChecker(this).checkAccess() == UsageAccessStatus.GRANTED)
-            val now = System.currentTimeMillis()
-            val config = store.state.value.config
-            val session = FocusSession(UUID.randomUUID().toString(), config, now, now + config.durationMinutes * 60_000L)
-            store.update(session)
-            notifications.cancel(101)
-            job = scope.launch { monitor(session) }
+            val notification = ongoing(standby = true, "Monitor em espera…")
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(100, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(100, notification)
+            }
+            job = scope.launch { runMonitor() }
         } catch (_: Exception) {
             store.interrupted("Não foi possível iniciar. Confira acesso ao uso e notificações.")
             stopSelf()
@@ -66,47 +71,39 @@ class FocusMonitorService : Service() {
         return START_NOT_STICKY
     }
 
-    @Suppress("DEPRECATION") // Resolve o launcher padrão, sem consultar todos os pacotes.
-    private suspend fun monitor(initial: FocusSession) {
-        var session = initial
-        val reader = FocusEventReader(applicationContext)
-        val home = runCatching {
-            packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
-        }.getOrNull()
-        val neutral = listOfNotNull(packageName, "com.android.systemui", home).toSet()
+    private suspend fun runMonitor() {
         try {
             while (currentCoroutineContext().isActive) {
-                val now = System.currentTimeMillis()
-                check(now >= session.updatedMs) { "Relógio retrocedeu." }
-                val end = minOf(now, session.endMs, stopAt ?: Long.MAX_VALUE).coerceAtLeast(session.startMs)
-                val events = if (end > session.startMs) reader.read(session.startMs, end) else emptyList()
-                val usage = sessionUsage(events, session.startMs, end)
-                val outside = outsideFocusMs(usage, session.config.allowedPackages, neutral)
-                val exceeded = exceededLimit(outside, session.config)
-                val finished = stopAt != null || now >= session.endMs
-                val newAlert = exceeded && !session.alerted
-                session = session.copy(updatedMs = end, usageMs = usage, outsideMs = outside,
-                    eventCount = events.size, alerted = session.alerted || exceeded,
-                    status = if (finished) "encerrado" else "ativo",
-                    message = when {
-                        finished -> "Sessão encerrada. Última leitura preservada."
-                        events.isEmpty() -> "Sem eventos observados; cobertura desconhecida."
-                        exceeded -> "Tempo fora dos apps permitidos ultrapassou o limite escolhido."
-                        else -> "Acompanhando a sessão; tempos estimados por eventos."
-                    })
-                currentCoroutineContext().ensureActive()
-                if (!store.record(session)) break
-                if (newAlert) {
-                    // No máximo um aviso por sessão, sem julgamento clínico ou bloqueio.
-                    notifications.notify(101, NotificationCompat.Builder(this@FocusMonitorService, "focus_alert")
-                        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Vamos retomar o foco?")
-                        .setContentText("O tempo fora dos apps permitidos ultrapassou seu limite.")
-                        .setContentIntent(openApp()).setAutoCancel(true).build())
+                stopAt = null
+                val armed = store.state.value.validationArmed
+                if (!armed) {
+                    notifications.notify(100, ongoing(standby = true, "Defina objetivo, tempo e apps em Metas"))
+                    withTimeoutOrNull(5_000) { wake.receive() }
+                    continue
                 }
-                if (finished) break
-                notifications.notify(100, ongoing("Fora do foco: ${outside / 60_000} min · limite ${session.config.distractionLimitMinutes} min"))
-                // Não usa wake lock: o sistema pode atrasar consultas durante suspensão.
-                withTimeoutOrNull(15_000) { wake.receive() }
+                if (UsageAccessChecker(this).checkAccess() != UsageAccessStatus.GRANTED) {
+                    store.error("Autorize o acesso ao uso para validar a sessão de foco.")
+                    notifications.notify(100, ongoing(standby = true, "Aguardando acesso ao uso"))
+                    withTimeoutOrNull(5_000) { wake.receive() }
+                    continue
+                }
+                val now = System.currentTimeMillis()
+                val config = store.state.value.config
+                val existing = store.state.value.session
+                if (existing?.status == "ativo") {
+                    monitor(existing)
+                    continue
+                }
+                val session = FocusSession(
+                    UUID.randomUUID().toString(),
+                    config,
+                    now,
+                    now + config.durationMinutes * 60_000L,
+                )
+                store.update(session)
+                notifications.cancel(101)
+                notifications.notify(100, ongoing(standby = false, "Preparando sessão…"))
+                monitor(session)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -117,24 +114,113 @@ class FocusMonitorService : Service() {
         }
     }
 
-    private fun openApp(): PendingIntent = PendingIntent.getActivity(this, 0,
-        Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    @Suppress("DEPRECATION") // Resolve o launcher padrão, sem consultar todos os pacotes.
+    private suspend fun monitor(initial: FocusSession) {
+        var session = initial
+        val reader = FocusEventReader(applicationContext)
+        val home = runCatching {
+            packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        }.getOrNull()
+        val neutral = listOfNotNull(packageName, "com.android.systemui", home).toSet()
+        while (currentCoroutineContext().isActive) {
+            if (!store.state.value.validationArmed) {
+                store.interrupted("Validação pausada. Ajuste a meta de foco em Metas para retomar.")
+                return
+            }
+            val now = System.currentTimeMillis()
+            check(now >= session.updatedMs) { "Relógio retrocedeu." }
+            val end = minOf(now, session.endMs, stopAt ?: Long.MAX_VALUE).coerceAtLeast(session.startMs)
+            val events = if (end > session.startMs) reader.read(session.startMs, end) else emptyList()
+            val usage = sessionUsage(events, session.startMs, end)
+            val outside = outsideFocusMs(usage, session.config.allowedPackages, neutral)
+            val exceeded = exceededLimit(outside, session.config)
+            val finished = stopAt != null || now >= session.endMs
+            val newAlert = exceeded && !session.alerted
+            session = session.copy(
+                updatedMs = end,
+                usageMs = usage,
+                outsideMs = outside,
+                eventCount = events.size,
+                alerted = session.alerted || exceeded,
+                status = if (finished) "encerrado" else "ativo",
+                message = when {
+                    finished -> "Sessão encerrada. Última leitura preservada."
+                    events.isEmpty() -> "Sem eventos observados; cobertura desconhecida."
+                    exceeded -> "Tempo fora dos apps permitidos ultrapassou o limite escolhido."
+                    else -> "Acompanhando a sessão; tempos estimados por eventos."
+                },
+            )
+            currentCoroutineContext().ensureActive()
+            if (!store.record(session)) break
+            if (newAlert) {
+                // No máximo um aviso por sessão, sem julgamento clínico ou bloqueio.
+                notifications.notify(
+                    101,
+                    NotificationCompat.Builder(this@FocusMonitorService, ALERT_CHANNEL)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Vamos retomar o foco?")
+                        .setContentText("O tempo fora dos apps permitidos ultrapassou seu limite.")
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                        .setContentIntent(openApp())
+                        .setAutoCancel(true)
+                        .build(),
+                )
+            }
+            if (finished) {
+                notifications.notify(100, ongoing(standby = true, "Sessão encerrada · ajuste Metas para nova validação"))
+                return
+            }
+            notifications.notify(
+                100,
+                ongoing(
+                    standby = false,
+                    "Fora do foco: ${outside / 60_000} min · limite ${session.config.distractionLimitMinutes} min",
+                ),
+            )
+            // Não usa wake lock: o sistema pode atrasar consultas durante suspensão.
+            withTimeoutOrNull(15_000) { wake.receive() }
+        }
+    }
 
-    private fun ongoing(text: String): Notification {
-        val stop = PendingIntent.getService(this, 1, Intent(this, FocusMonitorService::class.java).setAction(STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun ongoing(standby: Boolean, text: String): Notification {
+        val stop = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, FocusMonitorService::class.java).setAction(STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val title = if (standby) "FluIA · monitor em espera" else "FluIA · monitor de foco ativo"
         return NotificationCompat.Builder(this, "focus_monitor")
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("FluIA · monitor de foco ativo")
-            .setContentText(text).setContentIntent(openApp()).setOngoing(true).setOnlyAlertOnce(true)
-            .addAction(0, "Encerrar", stop).build()
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openApp())
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, "Encerrar", stop)
+            .build()
     }
 
     override fun onDestroy() {
         scope.cancel()
-        if (store.state.value.session?.status == "ativo") store.interrupted("Monitor encerrado pelo sistema. Inicie uma nova sessão para retomar.")
+        if (store.state.value.session?.status == "ativo") {
+            store.interrupted("Monitor encerrado pelo sistema. Inicie uma nova sessão para retomar.")
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
-    companion object { const val STOP = "com.fluia.fluiagent.STOP_FOCUS" }
+    companion object {
+        const val STOP = "com.fluia.fluiagent.STOP_FOCUS"
+        const val ENSURE = "com.fluia.fluiagent.ENSURE_FOCUS"
+        const val ALERT_CHANNEL = "focus_alert_high"
+    }
 }

@@ -20,17 +20,23 @@ class FocusStore private constructor(context: Context) {
     val state = mutable.asStateFlow()
 
     private fun load(): FocusState = try {
-        val config = if (configFile.baseFile.exists()) configFromJson(read(configFile)) else FocusConfig()
-        // O padrão é a configuração inicial efetiva. Preserva configurações existentes
-        // e não inicia sessão nem consulta uso ao criar o arquivo.
-        if (!configFile.baseFile.exists()) write(configFile, config.toJson())
+        val raw = if (configFile.baseFile.exists()) read(configFile) else null
+        val config = raw?.let { configFromJson(it) } ?: FocusConfig()
+        val validationArmed = raw?.let { validationArmedFromJson(it) } ?: false
+        // Padrão inicial no disco, sem armar validação nem iniciar sessão.
+        if (!configFile.baseFile.exists()) write(configFile, config.toJson(validationArmed = false))
         val session = if (usageFile.baseFile.exists()) sessionFromJson(read(usageFile)) else null
         // Processo novo não significa monitor ativo: não retomamos coleta após morte/reboot.
         val restored = session?.let {
             if (it.status == "ativo") it.copy(status = "interrompido", message = "Processo encerrado. Inicie uma nova sessão para monitorar.") else it
         }
         if (restored != session && restored != null) write(usageFile, restored.toJson())
-        FocusState(config, restored, configSaved = configFile.baseFile.exists())
+        FocusState(
+            config = config,
+            session = restored,
+            configSaved = configFile.baseFile.exists(),
+            validationArmed = validationArmed,
+        )
     } catch (_: Exception) {
         FocusState(error = "Não foi possível ler os JSONs locais. Revise e salve a configuração antes de iniciar.")
     }
@@ -50,10 +56,27 @@ class FocusStore private constructor(context: Context) {
         }
     }
 
-    @Synchronized fun saveConfig(config: FocusConfig) {
+    @Synchronized fun saveConfig(config: FocusConfig, armValidation: Boolean = true) {
         check(mutable.value.session?.status != "ativo") { "Encerre a sessão antes de editar." }
-        write(configFile, config.toJson())
-        mutable.value = mutable.value.copy(config = config, error = null, configSaved = true)
+        write(configFile, config.toJson(validationArmed = armValidation))
+        mutable.value = mutable.value.copy(
+            config = config,
+            error = null,
+            configSaved = true,
+            validationArmed = armValidation,
+        )
+    }
+
+    @Synchronized fun setValidationArmed(armed: Boolean) {
+        check(mutable.value.session?.status != "ativo") { "Encerre a sessão antes de alterar a validação." }
+        val config = mutable.value.config
+        write(configFile, config.toJson(validationArmed = armed))
+        mutable.value = mutable.value.copy(
+            config = config,
+            error = null,
+            configSaved = true,
+            validationArmed = armed,
+        )
     }
 
     @Synchronized fun update(session: FocusSession) {

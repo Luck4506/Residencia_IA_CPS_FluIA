@@ -3,6 +3,7 @@ package com.fluia.fluiagent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import com.fluia.fluiagent.ui.SessionEntryStore
 import com.fluia.fluiagent.ui.WelcomeStore
 import org.junit.Rule
 import org.junit.Test
@@ -16,7 +17,9 @@ class FluiaDesignTest {
     @get:Rule val rules: TestRule = RuleChain.outerRule(TestRule { base, _ ->
         object : Statement() {
             override fun evaluate() {
-                WelcomeStore.complete(InstrumentationRegistry.getInstrumentation().targetContext)
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                WelcomeStore.complete(context)
+                SessionEntryStore.enterAsGuest(context)
                 base.evaluate()
             }
         }

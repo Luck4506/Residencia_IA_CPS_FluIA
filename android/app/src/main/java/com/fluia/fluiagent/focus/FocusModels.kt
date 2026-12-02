@@ -36,8 +36,14 @@ data class FocusSession(
     val message: String = "Aguardando eventos do Android.",
 )
 
-data class FocusState(val config: FocusConfig = FocusConfig(), val session: FocusSession? = null, val error: String? = null,
-    val configSaved: Boolean = false)
+data class FocusState(
+    val config: FocusConfig = FocusConfig(),
+    val session: FocusSession? = null,
+    val error: String? = null,
+    val configSaved: Boolean = false,
+    /** Só true após a pessoa salvar/ativar objetivo, tempo e apps em Metas. */
+    val validationArmed: Boolean = false,
+)
 
 /** Recorte mínimo de um evento. Classes de activity não são persistidas. */
 data class FocusEvent(val atMs: Long, val packageName: String?, val kind: Kind) {

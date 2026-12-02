@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.fluia.fluiagent.chat.ChatViewModel
+import com.fluia.fluiagent.focus.FocusMonitorBootstrap
 import com.fluia.fluiagent.focus.FocusStore
 import com.fluia.fluiagent.focus.focusChatContext
 import com.fluia.fluiagent.ui.FluiaApp
@@ -52,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.fluia.fluiagent.ui.SessionEntryStore
 import com.fluia.fluiagent.ui.WelcomeStore
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -115,12 +117,28 @@ class MainActivity : ComponentActivity() {
             MyApplicationTheme {
                 // A demonstração não consulta estatísticas. A área técnica existente
                 // continua separada e exige uma consulta explícita.
-                LaunchedEffect(resumeTick) { chatViewModel.refreshDeveloperRole() }
+                LaunchedEffect(resumeTick) {
+                    chatViewModel.refreshDeveloperRole()
+                    FocusMonitorBootstrap.startOnAppOpen(this@MainActivity)
+                }
                 val screenState = rememberSaveableStateHolder()
                 var showUsage by rememberSaveable { mutableStateOf(false) }
                 var showTools by rememberSaveable { mutableStateOf(false) }
                 var realMode by rememberSaveable { mutableStateOf(false) }
                 var welcomeCompleted by remember { mutableStateOf(WelcomeStore.isCompleted(this@MainActivity)) }
+                var sessionEntered by remember {
+                    mutableStateOf(
+                        SessionEntryStore.hasEntered(this@MainActivity) || chatViewModel.firebaseSignedIn,
+                    )
+                }
+                var guestSession by remember { mutableStateOf(SessionEntryStore.isGuest(this@MainActivity)) }
+                LaunchedEffect(chatViewModel.firebaseSignedIn) {
+                    if (chatViewModel.firebaseSignedIn && !sessionEntered) {
+                        SessionEntryStore.enterWithAccount(this@MainActivity)
+                        sessionEntered = true
+                        guestSession = false
+                    }
+                }
                 fun setRealMode(real: Boolean) {
                     if (realMode == real) return
                     realMode = real
@@ -165,6 +183,18 @@ class MainActivity : ComponentActivity() {
                                     welcomeCompleted = true
                                 },
                                 resumeTick = resumeTick,
+                                sessionEntered = sessionEntered,
+                                isGuestSession = guestSession,
+                                onEnterAsGuest = {
+                                    SessionEntryStore.enterAsGuest(this@MainActivity)
+                                    sessionEntered = true
+                                    guestSession = true
+                                },
+                                onEnterWithAccount = {
+                                    SessionEntryStore.enterWithAccount(this@MainActivity)
+                                    sessionEntered = true
+                                    guestSession = false
+                                },
                             )
                         }
                     } else Column(

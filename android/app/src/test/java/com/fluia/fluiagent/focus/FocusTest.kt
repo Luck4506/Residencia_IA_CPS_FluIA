@@ -47,6 +47,8 @@ class FocusTest {
     @Test fun `json preserva unidades pacotes e configuracao da sessao`() {
         val config = FocusConfig(objective = "Estudar Python: listas e funções")
         assertEquals(config, configFromJson(config.toJson()))
+        assertFalse(validationArmedFromJson(config.toJson()))
+        assertTrue(validationArmedFromJson(config.toJson(validationArmed = true)))
         val session = FocusSession("teste", config, 1000, 61000, updatedMs = 31000,
             usageMs = mapOf("com.example.study" to 15000), outsideMs = 15000, alerted = true, eventCount = 2)
         assertEquals(session, sessionFromJson(session.toJson()))

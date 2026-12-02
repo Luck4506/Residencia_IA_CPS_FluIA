@@ -1,6 +1,5 @@
 package com.fluia.fluiagent.ui
 
-import android.os.SystemClock
 import android.os.Build
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,10 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,6 +22,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,12 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.fluia.fluiagent.chat.ChatMessage
 import com.fluia.fluiagent.chat.ChatViewModel
-import com.fluia.fluiagent.chat.DeveloperTapGate
 import com.fluia.fluiagent.ui.theme.minTouchHeight
 import com.fluia.fluiagent.ui.theme.minTouchTarget
 
@@ -55,6 +52,11 @@ fun ChatScreen(
     onWhySuggestion: () -> Unit = {},
     offlineReply: (String) -> ChatMessage = { ChatMessage("assistant", "") },
 ) {
+    // Mantidos na assinatura por compatibilidade com FluiaApp; o cabeçalho/área técnica saíram desta tela.
+    @Suppress("UNUSED_PARAMETER")
+    val unusedOpenUsage = onOpenUsage
+    @Suppress("UNUSED_PARAMETER")
+    val unusedDemoMark = showDemoMark
     val context = LocalContext.current
     var networkDenied by remember { mutableStateOf(false) }
     // Solicita apenas após Enviar. Conceder acesso continua o envio solicitado;
@@ -73,23 +75,35 @@ fun ChatScreen(
             model.send()
         }
     }
-    val gate = remember { DeveloperTapGate() }
     val list = rememberLazyListState()
     LaunchedEffect(model.messages.size) {
         if (model.messages.isNotEmpty()) list.animateScrollToItem(model.messages.lastIndex)
     }
-    Column(modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("FluIA", style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.clickable { if (gate.tap(SystemClock.elapsedRealtime())) onOpenUsage() })
-                if (showDemoMark) Box(
-                    Modifier.padding(start = 6.dp).size(8.dp)
-                        .background(MaterialTheme.colorScheme.secondary, CircleShape)
-                        .testTag("demo-indicator"),
-                )
-            }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+        cursorColor = MaterialTheme.colorScheme.primary,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Column(
+        modifier
+            .fillMaxSize()
+            .imePadding()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Assistente", style = MaterialTheme.typography.titleMedium)
             TextButton(
                 onClick = model::clear,
                 enabled = !model.loading,
@@ -97,41 +111,37 @@ fun ChatScreen(
             ) { Text("Limpar") }
         }
 
-        FocusPanel(onUseGoal = { if (!model.loading) model.draft = it })
-        Spacer(Modifier.height(8.dp))
-        AuthAccessPanel(model)
-        Spacer(Modifier.height(8.dp))
-
-        // Área principal: mensagens/sugestões com scroll; auth não compete por altura.
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = list,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (model.messages.isEmpty()) item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Sugestões", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Toque para conversar. Sem serviço, a resposta fica no aparelho.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    suggestedPrompts.forEach { prompt ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minTouchHeight()
-                                .clickable(enabled = !model.loading) {
-                                    model.sendSuggested(prompt, offlineReply(prompt))
-                                },
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) {
-                            Text(
-                                prompt,
-                                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+            if (model.messages.isEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Toque numa sugestão ou digite abaixo. Sem serviço, a resposta fica no aparelho.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        suggestedPrompts.forEach { prompt ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minTouchHeight()
+                                    .clickable(enabled = !model.loading) {
+                                        model.sendSuggested(prompt, offlineReply(prompt))
+                                    },
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Text(
+                                    prompt,
+                                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
                         }
                     }
                 }
@@ -141,7 +151,6 @@ fun ChatScreen(
                 Card(
                     Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        // Sem contentColor, o Compose usava onSurface escuro no primaryContainer (~2,7:1).
                         containerColor = if (userBubble) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = if (userBubble) MaterialTheme.colorScheme.onPrimaryContainer
@@ -174,46 +183,60 @@ fun ChatScreen(
             }
         }
 
-        if (model.loading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-            Text("Consultando o agente…", style = MaterialTheme.typography.bodySmall)
-        }
-        model.error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-        if (networkDenied) {
-            Text(
-                "Permita o acesso à rede local para conversar com o Ollama no computador. Sua mensagem não foi enviada.",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(onClick = {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:${context.packageName}"),
-                    ),
+        Surface(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+            color = Color.Transparent,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (model.loading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Consultando o agente…", style = MaterialTheme.typography.bodySmall)
+                }
+                model.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (networkDenied) {
+                    Text(
+                        "Permita o acesso à rede local para conversar com o Ollama no computador. Sua mensagem não foi enviada.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${context.packageName}"),
+                                ),
+                            )
+                        },
+                    ) { Text("Abrir permissões do app") }
+                }
+                OutlinedTextField(
+                    value = model.draft,
+                    onValueChange = { if (it.length <= 4000) model.draft = it },
+                    enabled = !model.loading && !model.authBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 4,
+                    label = { Text("Sua mensagem") },
+                    colors = fieldColors,
                 )
-            }) { Text("Abrir permissões do app") }
+                Button(
+                    onClick = sendWithPermission,
+                    enabled = !model.loading && !model.authBusy && model.draft.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().minTouchHeight(),
+                ) { Text("Enviar") }
+            }
         }
-        OutlinedTextField(
-            value = model.draft,
-            onValueChange = { if (it.length <= 4000) model.draft = it },
-            enabled = !model.loading && !model.authBusy,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            maxLines = 4,
-            label = { Text("Sua mensagem") },
-        )
-        Button(
-            onClick = sendWithPermission,
-            enabled = !model.loading && !model.authBusy && model.draft.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).minTouchHeight(),
-        ) { Text("Enviar") }
     }
 }
 
+/**
+ * Login Firebase + token compartilhado (área técnica / privacidade).
+ * O chat não embute mais este painel para reduzir poluição visual.
+ */
 @Composable
-internal fun AuthAccessPanel(model: ChatViewModel) {
+internal fun AuthAccessPanel(model: ChatViewModel, showSharedToken: Boolean = true) {
     if (!(model.isRemoteEndpoint || model.authRequired || model.hasAuthToken || model.firebaseAvailable)) return
 
     var expanded by remember(model.firebaseSignedIn, model.hasAuthToken, model.authRequired) {
@@ -246,7 +269,7 @@ internal fun AuthAccessPanel(model: ChatViewModel) {
             ) {
                 Text(status, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                 Text(
-                    if (expanded) "Ocultar" else "Entrar / token",
+                    if (expanded) "Ocultar" else "Conta / token",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -288,20 +311,20 @@ internal fun AuthAccessPanel(model: ChatViewModel) {
                         label = { Text("Senha") },
                     )
                     Spacer(Modifier.height(8.dp))
-                            Button(
-                                enabled = !model.loading && !model.authBusy &&
-                                    emailDraft.isNotBlank() && passwordDraft.isNotBlank(),
-                                onClick = {
-                                    model.signIn(emailDraft, passwordDraft)
-                                    passwordDraft = ""
-                                    expanded = false
-                                },
-                                modifier = Modifier.fillMaxWidth().minTouchHeight(),
-                            ) { Text(if (model.authBusy) "Entrando…" else "Entrar com Firebase") }
+                    Button(
+                        enabled = !model.loading && !model.authBusy &&
+                            emailDraft.isNotBlank() && passwordDraft.isNotBlank(),
+                        onClick = {
+                            model.signIn(emailDraft, passwordDraft)
+                            passwordDraft = ""
+                            expanded = false
+                        },
+                        modifier = Modifier.fillMaxWidth().minTouchHeight(),
+                    ) { Text(if (model.authBusy) "Entrando…" else "Entrar com Firebase") }
                 }
             }
 
-            if (!model.firebaseSignedIn) {
+            if (showSharedToken && !model.firebaseSignedIn) {
                 Spacer(Modifier.height(4.dp))
                 TextButton(onClick = { showAdvancedToken = !showAdvancedToken }) {
                     Text(if (showAdvancedToken) "Ocultar token compartilhado" else "Usar token compartilhado")

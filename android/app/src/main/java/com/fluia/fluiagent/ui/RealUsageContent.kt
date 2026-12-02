@@ -152,4 +152,5 @@ internal fun RealGoalsContent(goal: DailyGoal?, busy: Boolean, error: String?, o
         Button(onClick = { onSave(DailyGoal(minutes.toInt(), text.trim())); edit = false }, enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Salvar minha meta") }
         if (goal != null) TextButton(onClick = { text = goal.objective; minutes = goal.minutes.toFloat(); edit = false }) { Text("Cancelar edição") }
     }
+    FocusGoalsSection()
 }

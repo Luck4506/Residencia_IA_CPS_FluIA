@@ -48,6 +48,15 @@ Também cadastra as variáveis `FLUIA_FIREBASE_APP_ID`, `FLUIA_CHAT_URL`,
 `FLUIA_ANDROID_CI_ENABLED=true` e `FLUIA_AUTO_DISTRIBUTE=false`. Reexecutar esse
 script desliga envio automático para permitir nova homologação consciente.
 
+## Estado validado (02/12/2026)
+
+- Build push `46957527472` (SHA `b8e42d2`): verde.
+- Primeira distribuição manual `46958921874` (`distribute=true`): verde.
+  Release `1.1-ci.5` (versionCode 10005) enviada ao grupo `equipe`.
+  Console: https://console.firebase.google.com/project/fluia-aaac3/appdistribution/app/android:com.fluia.fluiagent/releases/1n746bcjamvfg
+- `FLUIA_AUTO_DISTRIBUTE=true` no fork após essa validação.
+- Convite não instala sozinho; Authentication e App Distribution continuam cadastros separados.
+
 ### 2. Google (uma vez no Cloud Shell)
 
 Usar conta administradora do projeto, sem baixar chave de service account:
@@ -91,9 +100,8 @@ não presumir que o agendamento antigo já cobre distribuição.
 
 ## Limitações e manutenção
 
-- Workflow não foi validado no Linux/GitHub até existir execução remota aprovada.
-- Configuração Google depende de permissões administrativas no Cloud Shell.
-- O build não significa instalação ou teste funcional no aparelho.
+- Workflow e OIDC/Firebase já tiveram uma execução remota aprovada (ver acima).
+- O build/distribuição não significam teste funcional completo no aparelho.
 - Para atualizar pelo Android Studio depois de instalar um build CI, usar a mesma
   assinatura e `-PfluiaVersionCode=<código igual ou maior ao instalado>`; o padrão
   local 2 é inferior ao da CI. Não pedir desinstalação que apague dados sem necessidade.
