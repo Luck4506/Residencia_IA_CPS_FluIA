@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      FLUIA_CI_KEYSTORE_PATH: ${{ runner.temp }}/fluia-debug.keystore
+      FLUIA_CI_KEYSTORE_PATH: /tmp/fluia-debug.keystore
       FLUIA_KEYSTORE_PASSWORD: android
       FLUIA_KEY_ALIAS: androiddebugkey
       FLUIA_KEY_PASSWORD: android
