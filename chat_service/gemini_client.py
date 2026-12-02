@@ -158,7 +158,14 @@ class GeminiClient:
                 raise GeminiError("empty_response")
             if format is not None:
                 try:
-                    check_schema(json.loads(text), format)
+                    parsed = json.loads(text)
+                    # Gemini costuma preencher campos "const"; normalizamos antes de validar.
+                    if isinstance(parsed, dict) and isinstance(format, dict):
+                        for key, prop in (format.get("properties") or {}).items():
+                            if isinstance(prop, dict) and "const" in prop:
+                                parsed[key] = prop["const"]
+                        text = json.dumps(parsed, ensure_ascii=False)
+                    check_schema(parsed, format)
                 except (ValueError, TypeError):
                     raise GeminiError("schema_invalid")
         except GeminiError:

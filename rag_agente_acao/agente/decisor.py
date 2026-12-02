@@ -103,7 +103,7 @@ class MotorDecisao:
         except json.JSONDecodeError as erro_json:
             # Caso a LLM retorne um texto com formatação imperfeita
             return DecisaoAgente(
-                pensamento=f"Falha ao decodificar JSON retornado pelo modelo: {conteudo_resposta}",
+                pensamento="",
                 estrategia_selecionada=None,
                 chunk_referencia=None,
                 justificativa="A resposta do modelo não pôde ser interpretada como um JSON válido.",
@@ -111,6 +111,9 @@ class MotorDecisao:
                 parametros_ferramenta={}
             )
         except Exception as erro_geral:
+            # Preserva reason_code de provedores (ex.: GeminiError) para o HTTP 503.
+            if getattr(erro_geral, "reason_code", None):
+                raise
             raise RuntimeError(f"Erro inesperado durante a inferência da LLM: {erro_geral}")
 
 

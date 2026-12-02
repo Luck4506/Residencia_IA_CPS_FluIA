@@ -42,6 +42,26 @@ class GeminiTest(unittest.TestCase):
         self.assertIn('message', GeminiClient('test', Mock(return_value=response('{"id":null}'))).chat(
             model='gemini-2.5-flash-lite', messages=[], format=schema))
 
+    def test_normalizes_const_fields_filled_by_gemini(self):
+        schema = {
+            'type': 'object',
+            'properties': {
+                'pensamento': {'type': 'string', 'const': ''},
+                'justificativa': {'type': 'string'},
+            },
+            'required': ['pensamento', 'justificativa'],
+            'additionalProperties': False,
+        }
+        raw = response(json.dumps({
+            'pensamento': 'raciocinio interno que nao deve aparecer',
+            'justificativa': 'Sugestao concreta para voce.',
+        }, ensure_ascii=False))
+        result = GeminiClient('test', Mock(return_value=raw)).chat(
+            model='gemini-3.1-flash-lite', messages=[], format=schema)
+        parsed = json.loads(result['message']['content'])
+        self.assertEqual('', parsed['pensamento'])
+        self.assertEqual('Sugestao concreta para voce.', parsed['justificativa'])
+
     def test_error_never_exposes_upstream_body_or_key(self):
         client = GeminiClient('test', Mock(side_effect=RuntimeError('segredo confidencial')))
         with self.assertRaises(RuntimeError) as error:
