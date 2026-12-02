@@ -32,7 +32,8 @@ class FirebaseTokenVerifier:
         token = (token or "").strip()
         if not token or any(ch.isspace() for ch in token) or len(token) > 4096:
             raise FirebaseAuthError("Token Firebase ausente ou inválido.")
-        url = "https://oauth2.googleapis.com/tokeninfo?id_token=" + quote(token, safe="")
+        # JWT usa base64url + '.' — não percent-encode esses caracteres, senão o Google rejeita.
+        url = "https://oauth2.googleapis.com/tokeninfo?id_token=" + quote(token, safe=".-_")
         try:
             with self._open(url, timeout=10) as response:
                 raw = response.read(65537)

@@ -23,9 +23,9 @@ class ChatServiceVersionException : Exception(
     "Ponte Python desatualizada. Reinicie o servidor com chat_service/.venv/bin/python chat_service/server.py."
 )
 
-class ChatUnauthorizedException : Exception(
-    "Acesso não autorizado (401). Informe ou confira o token de homologação em memória."
-)
+class ChatUnauthorizedException(
+    detail: String = "Acesso não autorizado (401). Entre com a conta Firebase ou confira o token de homologação.",
+) : Exception(detail)
 
 class ChatRateLimitException : Exception(
     "Limite temporário de requisições atingido (429). Aguarde alguns instantes e tente novamente."
@@ -125,7 +125,13 @@ class LocalChatRepository(
                 }
                 when (val status = connection.responseCode) {
                     200 -> Unit
-                    401 -> throw ChatUnauthorizedException()
+                    401 -> throw ChatUnauthorizedException(
+                        if (rawToken.isEmpty()) {
+                            "Acesso não autorizado (401). Nenhuma credencial foi enviada. Entre com Firebase ou aplique o token."
+                        } else {
+                            "Acesso não autorizado (401). Credencial rejeitada pelo serviço. Saia e entre de novo, ou confira FLUIA_FIREBASE_PROJECT_ID no Railway."
+                        }
+                    )
                     429 -> throw ChatRateLimitException()
                     else -> {
                         val errBody = runCatching {

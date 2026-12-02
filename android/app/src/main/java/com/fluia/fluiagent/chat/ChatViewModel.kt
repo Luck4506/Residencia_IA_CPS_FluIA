@@ -130,6 +130,13 @@ class ChatViewModel(
         error = null
         viewModelScope.launch {
             try {
+                if (firebaseSignedIn && usesDefaultHttpRepository) {
+                    val token = withContext(ioDispatcher) { identity.bearerToken() }
+                    if (token.isNullOrBlank()) {
+                        error = "Conta conectada, mas o ID token Firebase não foi obtido. Saia, entre de novo e confira a rede."
+                        return@launch
+                    }
+                }
                 val answer = withContext(ioDispatcher) {
                     // Cada mensagem acompanha um snapshot atualizado do foco.
                     activeRepository.reply(input, focusContextProvider())

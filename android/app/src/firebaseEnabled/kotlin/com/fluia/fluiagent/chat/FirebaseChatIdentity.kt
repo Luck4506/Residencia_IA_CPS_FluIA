@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 
 /** Contas no Firebase Authentication; nenhum histórico de chat é gravado aqui. */
 class FirebaseChatIdentity : ChatIdentity {
@@ -47,7 +48,9 @@ class FirebaseChatIdentity : ChatIdentity {
         val user = runCatching { auth().currentUser }.getOrNull() ?: return null
         return try {
             // Bloqueante: o ViewModel já chama o repositório em Dispatchers.IO.
-            Tasks.await(user.getIdToken(false)).token
+            val fresh = Tasks.await(user.getIdToken(false), 20, TimeUnit.SECONDS).token
+            if (!fresh.isNullOrBlank()) return fresh
+            Tasks.await(user.getIdToken(true), 20, TimeUnit.SECONDS).token
         } catch (_: Exception) {
             null
         }

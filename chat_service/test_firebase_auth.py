@@ -24,7 +24,9 @@ class FirebaseAuthTest(unittest.TestCase):
             "fluia-demo", allowed_emails=["membro@exemplo.com"], transport=transport
         ).verify("header.payload.sig")
         self.assertEqual({"uid": "uid-1", "email": "membro@exemplo.com"}, claims)
-        self.assertIn("id_token=header.payload.sig", transport.call_args.args[0])
+        requested = transport.call_args.args[0]
+        self.assertIn("id_token=header.payload.sig", requested)
+        self.assertNotIn("%2E", requested)
 
     def test_rejects_other_project_invalid_http_and_allowlist_miss(self):
         bad_aud = Mock(return_value=tokeninfo({
