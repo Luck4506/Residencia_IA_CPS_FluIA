@@ -16,6 +16,12 @@ require(chatUri.host != null && chatUri.userInfo == null &&
     "fluiaChatUrl deve ser HTTPS sem credenciais/query/fragmento, ou o endpoint padrão do emulador."
 }
 
+// Firebase Auth é opcional: só ativa com google-services.json local (gitignored).
+val firebaseAuthEnabled = file("google-services.json").exists()
+if (firebaseAuthEnabled) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.fluia.fluiagent"
     compileSdk {
@@ -25,6 +31,7 @@ android {
     defaultConfig {
         applicationId = "com.fluia.fluiagent"
         buildConfigField("String", "CHAT_URL", "\"$chatEndpoint\"")
+        buildConfigField("boolean", "FIREBASE_AUTH_ENABLED", "$firebaseAuthEnabled")
         minSdk = 26
         targetSdk = 37
         versionCode = 2
@@ -49,6 +56,9 @@ android {
         compose = true
         buildConfig = true
     }
+    if (firebaseAuthEnabled) {
+        sourceSets.getByName("main").java.directories.add("src/firebaseEnabled/java")
+    }
 }
 
 dependencies {
@@ -62,6 +72,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // ViewModel mantém a consulta durante rotação; sua coroutine executa a leitura em IO.
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    if (firebaseAuthEnabled) {
+        implementation(platform(libs.firebase.bom))
+        implementation(libs.firebase.auth)
+        implementation(libs.kotlinx.coroutines.play.services)
+    }
     testImplementation(libs.junit)
     // Permite controlar o tempo e os dispatchers nos testes locais, sem emulador.
     testImplementation(libs.kotlinx.coroutines.test)

@@ -79,22 +79,66 @@ fun ChatScreen(
         Text("Toque numa sugestão para conversar. Sem o serviço no computador, a resposta fica neste aparelho. O resumo de uso não é enviado automaticamente.",
             style = MaterialTheme.typography.bodySmall)
         FocusPanel(onUseGoal = { if (!model.loading) model.draft = it })
-        if (model.isRemoteEndpoint || model.authRequired || model.hasAuthToken) {
-            // Rascunho de credencial usa remember simples (nunca rememberSaveable) para não gravar em Bundle.
+        if (model.isRemoteEndpoint || model.authRequired || model.hasAuthToken || model.firebaseAvailable) {
+            // Rascunhos de credencial usam remember simples (nunca rememberSaveable).
             var tokenDraft by remember { mutableStateOf("") }
+            var emailDraft by remember { mutableStateOf("") }
+            var passwordDraft by remember { mutableStateOf("") }
             val remoteHost = remember(model.endpointUrl) { Uri.parse(model.endpointUrl).host ?: "remoto" }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (model.isRemoteEndpoint) {
-                        Text("Homologação HTTPS ($remoteHost): mensagens e resumo da sessão saem deste aparelho para o serviço configurado.",
+                        Text("Homologação HTTPS ($remoteHost): mensagens e resumo da sessão saem deste aparelho. Conversas não são gravadas no servidor.",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    if (model.hasAuthToken) {
+                    if (model.firebaseAvailable) {
+                        if (model.firebaseSignedIn) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("Conta: ${model.firebaseEmail ?: "conectada"}",
+                                    style = MaterialTheme.typography.labelMedium)
+                                TextButton(enabled = !model.loading && !model.authBusy, onClick = model::signOut) {
+                                    Text("Sair")
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = emailDraft,
+                                onValueChange = { if (it.length <= 200) emailDraft = it },
+                                enabled = !model.loading && !model.authBusy,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("E-mail do time") },
+                            )
+                            OutlinedTextField(
+                                value = passwordDraft,
+                                onValueChange = { if (it.length <= 200) passwordDraft = it },
+                                enabled = !model.loading && !model.authBusy,
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Senha") },
+                            )
+                            Button(
+                                enabled = !model.loading && !model.authBusy &&
+                                    emailDraft.isNotBlank() && passwordDraft.isNotBlank(),
+                                onClick = {
+                                    model.signIn(emailDraft, passwordDraft)
+                                    passwordDraft = ""
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(if (model.authBusy) "Entrando…" else "Entrar com Firebase") }
+                        }
+                    }
+                    if (model.firebaseSignedIn) {
+                        Text("Autenticado via Firebase. O token compartilhado não é necessário.",
+                            style = MaterialTheme.typography.bodySmall)
+                    } else if (model.hasAuthToken) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("Token Bearer ativo apenas em memória.", style = MaterialTheme.typography.labelMedium)
-                            TextButton(enabled = !model.loading, onClick = {
+                            TextButton(enabled = !model.loading && !model.authBusy, onClick = {
                                 tokenDraft = ""
                                 model.clearAuthToken()
                             }) { Text("Remover token") }
@@ -103,14 +147,14 @@ fun ChatScreen(
                         OutlinedTextField(
                             value = tokenDraft,
                             onValueChange = { if (it.length <= 512) tokenDraft = it },
-                            enabled = !model.loading,
+                            enabled = !model.loading && !model.authBusy,
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Token de homologação (somente em memória)") },
+                            label = { Text("Token de homologação (opcional, só em memória)") },
                         )
                         Button(
-                            enabled = !model.loading && tokenDraft.isNotBlank(),
+                            enabled = !model.loading && !model.authBusy && tokenDraft.isNotBlank(),
                             onClick = {
                                 model.setAuthToken(tokenDraft)
                                 tokenDraft = ""

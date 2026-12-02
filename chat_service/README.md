@@ -178,6 +178,24 @@ autenticação individual, armazenamento, RAG completo e MLOps permanecem penden
   adaptador anterior (incl. `thinkingConfig.thinkingBudget=0`). Não afirmar que o
   ID “não existe”; o padrão validado e o default do código passaram a
   `gemini-3.1-flash-lite`. Troca de modelo: variável `FLUIA_LLM_MODEL` no Railway.
-- Android: token Bearer só em memória na UI do chat HTTPS; não embutir no APK.
-  CORS web permanece desligado até configurar `FLUIA_CORS_ORIGINS` com origens
-  explícitas. Login individual e RAG hospedado continuam pendentes.
+
+### Auth individual (passo 6) — Firebase, sem persistência de chat
+
+O Railway **não** guarda conversas nem senhas. Contas ficam no **Firebase Authentication**.
+O backend valida o ID token (endpoint `tokeninfo` do Google) quando
+`FLUIA_FIREBASE_PROJECT_ID` está definido. Opcional: `FLUIA_FIREBASE_ALLOWED_EMAILS`
+com a allowlist do time. O `FLUIA_CHAT_TOKEN` continua como fallback de diagnóstico.
+
+No Android, Firebase Auth só compila se existir `android/app/google-services.json`
+(gitignored; use `google-services.json.example` como referência). Sem esse arquivo,
+o APK mantém só o token em memória. Com o JSON:
+
+1. Firebase Console → Authentication → e-mail/senha → criar os 6 usuários.
+2. Baixar `google-services.json` do app `com.fluia.fluiagent`.
+3. Railway Variables: `FLUIA_FIREBASE_PROJECT_ID=<project_id>` e, se quiser,
+   `FLUIA_FIREBASE_ALLOWED_EMAILS=a@…,b@…`.
+4. Rebuild/install do APK com a URL HTTPS; login no Assistente com e-mail/senha.
+5. App Distribution: distribuir esse APK; cada tester usa a própria conta.
+
+`/health` anuncia `auth_modes` (`shared_bearer`, `firebase`) sem expor segredos.
+CORS web permanece desligado até `FLUIA_CORS_ORIGINS`. RAG hospedado = passo 7.

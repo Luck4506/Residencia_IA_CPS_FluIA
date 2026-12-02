@@ -151,4 +151,59 @@ class ChatViewModelTest {
             server.stop(0)
         }
     }
+
+    @Test fun `login firebase preenche bearer sem token compartilhado`() = runTest {
+        val identity = object : ChatIdentity {
+            override val available = true
+            override var signedIn = false
+            override var email: String? = null
+            private var token: String? = null
+            override suspend fun signIn(email: String, password: String) {
+                signedIn = true
+                this.email = email
+                token = "firebase-id-token"
+            }
+            override suspend fun signOut() {
+                signedIn = false
+                email = null
+                token = null
+            }
+            override fun bearerToken() = token
+        }
+        var lastAuth: String? = null
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/chat") { exchange ->
+            lastAuth = exchange.requestHeaders.getFirst("Authorization")
+            val body = """{"answer":"ok","sources":[],"mode":"conversa geral sem RAG","protocol_version":3}"""
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val repo = LocalChatRepository("http://127.0.0.1:$port/chat") {
+                identity.bearerToken()
+            }
+            val vm = ChatViewModel(
+                repository = repo,
+                ioDispatcher = dispatcher,
+                endpointUrl = "https://residenciaiacpsfluia-production.up.railway.app/chat",
+                identity = identity,
+            )
+            assertTrue(vm.firebaseAvailable)
+            assertTrue(vm.authRequired)
+            vm.signIn("membro@exemplo.com", "senha")
+            advanceUntilIdle()
+            assertTrue(vm.firebaseSignedIn)
+            assertFalse(vm.authRequired)
+            vm.draft = "Como estou?"
+            vm.send()
+            advanceUntilIdle()
+            assertEquals("Bearer firebase-id-token", lastAuth)
+            assertEquals("ok", vm.messages.last().content)
+        } finally {
+            server.stop(0)
+        }
+    }
 }

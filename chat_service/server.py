@@ -128,7 +128,39 @@ def parse_cors_origins(raw):
     return frozenset(origins)
 
 
-def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset()):
+def extract_bearer(authorization_header):
+    if not isinstance(authorization_header, str):
+        return ""
+    prefix = "Bearer "
+    if not authorization_header.startswith(prefix):
+        return ""
+    return authorization_header[len(prefix):].strip()
+
+
+def authorize_request(authorization_header, access_token=None, firebase_verifier=None):
+    """Aceita token compartilhado de homologação ou Firebase ID token. Sem logs de PII."""
+    if not access_token and firebase_verifier is None:
+        return True
+    bearer = extract_bearer(authorization_header)
+    if not bearer:
+        return False
+    if access_token:
+        expected = access_token.encode()
+        got = bearer.encode()
+        # compare_digest exige o mesmo comprimento; token errado não deve lançar.
+        if len(got) == len(expected) and hmac.compare_digest(got, expected):
+            return True
+    if firebase_verifier is not None:
+        try:
+            firebase_verifier.verify(bearer)
+            return True
+        except Exception:
+            return False
+    return False
+
+
+def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
+                firebase_verifier=None):
     slots = threading.BoundedSemaphore(2)
     class Handler(BaseHTTPRequestHandler):
         # Não grava mensagens nem URLs em logs; histórico pertence ao cliente.
@@ -170,7 +202,13 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset())
 
         def do_GET(self):
             if self.path == "/health":
+                modes = []
+                if access_token:
+                    modes.append("shared_bearer")
+                if firebase_verifier is not None:
+                    modes.append("firebase")
                 self.respond(200, {"status": "ok", "service": "fluia_chat",
+                                  "auth_modes": modes,
                                   **getattr(agent, "health", {"rag": False})})
             else:
                 self.respond(404, {"error": "Rota inexistente."})
@@ -179,9 +217,7 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset())
             if self.path != "/chat":
                 self.respond(404, {"error": "Rota inexistente."})
                 return
-            if access_token and not hmac.compare_digest(
-                    self.headers.get("Authorization", "").encode(),
-                    ("Bearer " + access_token).encode()):
+            if not authorize_request(self.headers.get("Authorization"), access_token, firebase_verifier):
                 self.respond(401, {"error": "Acesso não autorizado."})
                 return
             if budget is not None and not budget.allow():
@@ -247,18 +283,29 @@ def main():
     args = parser.parse_args()
     model = args.model or ("gemini-3.1-flash-lite" if args.provider == "gemini" else "qwen2.5:3b")
     token = os.environ.get("FLUIA_CHAT_TOKEN", "")
-    if args.host not in ("127.0.0.1", "localhost", "::1") and len(token) < 32:
-        parser.error("Para escutar fora do loopback, configure FLUIA_CHAT_TOKEN com ao menos 32 caracteres.")
     if not 1 <= args.port <= 65535:
         parser.error("Porta inválida")
     try:
+        from firebase_auth import verifier_from_env
+        firebase_verifier = verifier_from_env()
         cors_origins = parse_cors_origins(os.environ.get("FLUIA_CORS_ORIGINS", ""))
         agent = build_agent(args.provider, model, args.without_rag)
     except Exception:
-        parser.exit(1, "Falha de configuração. Confira provedor, chave, CORS, dependências e preparação RAG.\n")
+        parser.exit(1, "Falha de configuração. Confira provedor, chave, Firebase, CORS, dependências e preparação RAG.\n")
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        if len(token) < 32 and firebase_verifier is None:
+            parser.error(
+                "Fora do loopback, configure FLUIA_CHAT_TOKEN (>=32) e/ou FLUIA_FIREBASE_PROJECT_ID."
+            )
     server = ThreadingHTTPServer((args.host, args.port),
-                                handler_for(agent, token or None, RequestBudget(), cors_origins))
-    print(f"FluIA em {args.host}:{args.port}; provedor={args.provider}; "
+                                handler_for(agent, token or None, RequestBudget(), cors_origins,
+                                            firebase_verifier))
+    auth_modes = []
+    if token:
+        auth_modes.append("shared_bearer")
+    if firebase_verifier is not None:
+        auth_modes.append("firebase")
+    print(f"FluIA em {args.host}:{args.port}; provedor={args.provider}; auth={','.join(auth_modes) or 'open-loopback'}; "
           + ("SEM RAG (diagnóstico explícito)" if args.without_rag else "RAG híbrido ativo"), flush=True)
     try:
         server.serve_forever()

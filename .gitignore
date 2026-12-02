@@ -15,6 +15,10 @@
 *.keystore
 keystore.properties
 
+# Firebase: o JSON real do app não vai ao Git. Use o exemplo versionado.
+android/app/google-services.json
+google-services.json
+
 # Local reservado para dados reais de uso, nunca fixtures ou código.
 /dados-locais/
 

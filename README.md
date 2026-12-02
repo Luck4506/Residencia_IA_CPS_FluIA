@@ -312,9 +312,10 @@ separada `codex/flutter-web-poc` (commit histórico `102de8b`), não foi integra
    `gemini-3.1-flash-lite`. `ListModels` listou também `gemini-2.5-flash-lite`,
    mas `generateContent` desse ID retornou `http_404:NOT_FOUND` no adaptador
    anterior; o default validado ficou `gemini-3.1-flash-lite`.
-6. Autenticação de cliente: Android passa a aceitar Bearer só em memória na UI
-   do chat HTTPS (não embutir no APK). CORS web opcional via `FLUIA_CORS_ORIGINS`
-   (origens HTTPS explícitas; nunca `*`). Login individual do time ainda pendente.
+6. Autenticação de cliente: Bearer em memória (fallback) **e** login individual
+   via Firebase Auth (ID token), sem persistir conversas no Railway. Ativar com
+   `google-services.json` local + `FLUIA_FIREBASE_PROJECT_ID` (e allowlist opcional).
+   CORS web opcional via `FLUIA_CORS_ORIGINS`. Detalhes em `chat_service/README.md`.
 7. Prioridade seguinte: RAG hospedado e MLOps incremental. Medir dependências e RAM
    antes de escolher imagem completa ou adaptação do retrieval. Preservar embeddings,
    avaliar recuperação e geração separadamente, registrar versões de dados/modelo,

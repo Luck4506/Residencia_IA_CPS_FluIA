@@ -13,31 +13,52 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Histórico e credencial de homologação apenas em memória. Falhas preservam o rascunho. */
+/** Histórico e credenciais de homologação apenas em memória (salvo sessão Firebase no SDK). */
 class ChatViewModel(
     repository: ChatRepository? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val focusContextProvider: () -> String? = { null },
     val endpointUrl: String = BuildConfig.CHAT_URL,
+    private val identity: ChatIdentity = defaultChatIdentity(),
 ) : ViewModel() {
     private val authStore = InMemoryChatAuthStore()
     private val usesDefaultHttpRepository = repository == null
     private val activeRepository: ChatRepository =
-        repository ?: LocalChatRepository(endpointUrl = endpointUrl, tokenProvider = { authStore.token })
+        repository ?: LocalChatRepository(
+            endpointUrl = endpointUrl,
+            tokenProvider = {
+                identity.bearerToken()?.takeIf { it.isNotBlank() }
+                    ?: authStore.token.takeIf { it.isNotBlank() }
+            },
+        )
 
     val isRemoteEndpoint: Boolean = endpointUrl.startsWith("https://")
+    val firebaseAvailable: Boolean = identity.available
+    var firebaseSignedIn by mutableStateOf(identity.signedIn)
+        private set
+    var firebaseEmail by mutableStateOf(identity.email)
+        private set
     var hasAuthToken by mutableStateOf(false)
         private set
-    var authRequired by mutableStateOf(isRemoteEndpoint)
+    var authRequired by mutableStateOf(isRemoteEndpoint && !identity.signedIn)
         private set
     var messages by mutableStateOf<List<ChatMessage>>(emptyList())
         private set
     var draft by mutableStateOf("")
     var loading by mutableStateOf(false)
         private set
+    var authBusy by mutableStateOf(false)
+        private set
     var error by mutableStateOf<String?>(null)
         private set
     private var suggestionUpgrade: Job? = null
+
+    private fun refreshAuthState() {
+        firebaseSignedIn = identity.signedIn
+        firebaseEmail = identity.email
+        hasAuthToken = authStore.token.isNotEmpty() || firebaseSignedIn
+        authRequired = isRemoteEndpoint && !hasAuthToken
+    }
 
     fun setAuthToken(raw: String) {
         val clean = raw.trim()
@@ -46,23 +67,62 @@ class ChatViewModel(
             return
         }
         authStore.update(clean)
-        hasAuthToken = clean.isNotEmpty()
-        authRequired = isRemoteEndpoint && !hasAuthToken
+        refreshAuthState()
         if (hasAuthToken) error = null
     }
 
     fun clearAuthToken() {
         authStore.clear()
-        hasAuthToken = false
-        authRequired = isRemoteEndpoint
+        refreshAuthState()
     }
+
+    fun signIn(email: String, password: String) {
+        if (authBusy || loading || !identity.available) return
+        authBusy = true
+        error = null
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { identity.signIn(email, password) }
+                refreshAuthState()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                error = err.message ?: "Falha no login."
+                refreshAuthState()
+            } finally {
+                authBusy = false
+            }
+        }
+    }
+
+    fun signOut() {
+        if (authBusy || loading) return
+        authBusy = true
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { identity.signOut() }
+            } catch (_: Exception) {
+            } finally {
+                refreshAuthState()
+                authBusy = false
+            }
+        }
+    }
+
+    private fun missingRemoteAuth(): Boolean =
+        isRemoteEndpoint && usesDefaultHttpRepository && !hasAuthToken && !firebaseSignedIn
 
     fun send() {
         val text = draft.trim()
-        if (loading || text.isEmpty() || text.length > 4000) return
-        if (isRemoteEndpoint && usesDefaultHttpRepository && !hasAuthToken) {
+        if (loading || authBusy || text.isEmpty() || text.length > 4000) return
+        refreshAuthState()
+        if (missingRemoteAuth()) {
             authRequired = true
-            error = "Informe o token de homologação em memória antes de enviar ao serviço HTTPS."
+            error = if (firebaseAvailable) {
+                "Entre com sua conta do time ou informe o token de homologação antes de enviar."
+            } else {
+                "Informe o token de homologação em memória antes de enviar ao serviço HTTPS."
+            }
             return
         }
         val input = (messages + ChatMessage("user", text)).takeLast(20)
@@ -91,7 +151,7 @@ class ChatViewModel(
                 error = network.message
             } catch (_: Exception) {
                 error = if (isRemoteEndpoint) {
-                    "Não foi possível responder. Confira a conexão HTTPS, o token e a disponibilidade do serviço."
+                    "Não foi possível responder. Confira a conexão HTTPS, a autenticação e a disponibilidade do serviço."
                 } else {
                     "Não foi possível responder. Confira o serviço local e o Ollama no computador e tente novamente."
                 }
@@ -107,12 +167,13 @@ class ChatViewModel(
      */
     fun sendSuggested(text: String, offlineReply: ChatMessage) {
         val clean = text.trim()
-        if (loading || suggestionUpgrade?.isActive == true || clean.isEmpty() || clean.length > 4000) return
+        if (loading || authBusy || suggestionUpgrade?.isActive == true || clean.isEmpty() || clean.length > 4000) return
         val input = (messages + ChatMessage("user", clean)).takeLast(20)
         val shown = input + offlineReply
         messages = shown
         error = null
-        if (isRemoteEndpoint && usesDefaultHttpRepository && !hasAuthToken) return
+        refreshAuthState()
+        if (missingRemoteAuth()) return
         // A resposta local já vale. A tentativa no serviço não trava o restante da tela.
         suggestionUpgrade = viewModelScope.launch {
             try {
@@ -136,7 +197,7 @@ class ChatViewModel(
     }
 
     fun clear() {
-        if (loading) return
+        if (loading || authBusy) return
         messages = emptyList()
         draft = ""
         error = null

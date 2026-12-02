@@ -4,3 +4,4 @@
 !chat_service/server.py
 !chat_service/focus_context.py
 !chat_service/gemini_client.py
+!chat_service/firebase_auth.py
