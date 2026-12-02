@@ -30,7 +30,7 @@ import java.time.format.DateTimeFormatter
 
 /** Configuração explícita antes da coleta; IA não participa de salvar/iniciar/parar. */
 @Composable
-fun FocusPanel(onUseGoal: (String) -> Unit) {
+fun FocusPanel(onUseGoal: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val store = remember { FocusStore.get(context) }
     val state by store.state.collectAsState()
@@ -45,14 +45,14 @@ fun FocusPanel(onUseGoal: (String) -> Unit) {
                 style = MaterialTheme.typography.bodySmall)
         }
     }
-    if (opened) FocusDialog(state, store, onDismiss = { opened = false }, onUseGoal = {
-        onUseGoal(it)
+    if (opened) FocusDialog(state, store, onDismiss = { opened = false }, onUseGoal = onUseGoal?.let { prepare -> { text ->
+        prepare(text)
         opened = false
-    })
+    } })
 }
 
 @Composable
-private fun FocusDialog(state: FocusState, store: FocusStore, onDismiss: () -> Unit, onUseGoal: (String) -> Unit) {
+private fun FocusDialog(state: FocusState, store: FocusStore, onDismiss: () -> Unit, onUseGoal: ((String) -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val active = state.session?.status == "ativo"
@@ -162,8 +162,8 @@ private fun FocusDialog(state: FocusState, store: FocusStore, onDismiss: () -> U
                         }
                     }) { Text("Apagar último uso") }
                 }
-                // Não anexa telemetria. O usuário revisa e envia o objetivo no chat.
-                TextButton(onClick = {
+                // Não anexa telemetria. Só mostrar a ação quando o chat está disponível.
+                if (onUseGoal != null) TextButton(onClick = {
                     val config = state.config
                     onUseGoal("Meu objetivo salvo é ${config.objective}. Planejei ${config.durationMinutes} minutos, " +
                         "com limite de ${config.distractionLimitMinutes} minutos fora dos apps permitidos: " +

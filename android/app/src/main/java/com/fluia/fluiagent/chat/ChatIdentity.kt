@@ -14,6 +14,8 @@ interface ChatIdentity {
     suspend fun signOut()
     /** Bearer atual (ID token Firebase ou null). Chamado em thread de IO. */
     fun bearerToken(): String?
+    /** Flag visual do ID token; autorização da API permanece no servidor. */
+    fun developerRole(): Boolean = false
 }
 
 object DisabledChatIdentity : ChatIdentity {

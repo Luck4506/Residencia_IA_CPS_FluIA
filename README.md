@@ -12,9 +12,9 @@ Esta seção prevalece sobre os registros históricos abaixo.
 - Backend Railway com Gemini, Firebase Auth e RAG hospedado leve já implementado.
   Health e CI (contracts/cloud-image) conferidos em 02/12; login no aparelho e
   pergunta aberta foram confirmados pelo usuário na sessão anterior.
-- Conversas não precisam persistir. Remover o chat livre na beta 1 está em discussão,
-  não foi implementado nem decidido como remoção do agente de ação. Recomendações
-  estruturadas podem continuar usando LLM/RAG sem interface conversacional.
+- Conversas não precisam persistir. Chat livre na beta 1 fica atrás de flag de
+  desenvolvedor; código e agente de ação preservados. Configuração de contas ainda
+  pendente. Recomendações estruturadas podem continuar usando LLM/RAG sem chat.
 - Avaliação corrigida: embeddings reais por consulta, métricas e rastreio; consultar
   `chat_service/mlops/README.md`. Resultados antigos com vetor médio não medem
   qualidade semântica. Rótulos de desenvolvimento ainda aguardam revisão humana.
@@ -267,3 +267,136 @@ O checklist completo do que foi cumprido em 02/12/2026 (passos 5–8, Firebase,
 RAG hospedado, WCAG parcial, pendências) fica em `HANDOVER_FLUIA_SESSAO.md` na
 raiz do produto — **gitignored**, não commitado. Copie/compartilhe esse arquivo
 fora do Git se precisar passar contexto a outro agente.
+
+## Beta 1 — decisões e comportamento observado (02/12/2026)
+
+### Chat: preservar como experimento de desenvolvedores
+
+Decisão do usuário: remover o chat da experiência comum por uma flag, preservando
+código e progresso. Contas de desenvolvedores podem vê-lo e desligá-lo na área
+interna de ferramentas. Não remover LLM/RAG nem confundir essa flag visual com
+controle de acesso da API. Login precisa continuar acessível sem depender do chat;
+a sessão de foco também deve ter entrada independente. Flutter fora do projeto.
+Persistência de conversas não é necessária.
+
+### Monitor e notificações: o que existe hoje
+
+O monitor nativo (`FocusMonitorService`) acompanha uma sessão configurada em
+`FocusConfig`: objetivo, duração de 1–240 minutos, limite de distração e pacotes
+permitidos. **Não acompanha automaticamente a meta diária** (`DailyGoal`), que
+contém tempo total diário, texto e estado ativo/pausado. Não converter uma meta
+diária de 3 horas numa sessão de 3 horas nem deduzir apps permitidos pelo texto.
+
+- Início atual: ação explícita “Salvar e iniciar monitor”, com acesso ao uso e
+  notificações autorizados. Abrir o app/conceder acesso não inicia sessão.
+- Leitura aproximada a cada 15 segundos; suspensão do Android pode atrasar.
+- Tempo fora do foco é acumulado na sessão, excluindo apps permitidos, FluIA,
+  interface do sistema e launcher. Uso observado não comprova desatenção.
+- Um único aviso quando esse acumulado fica **estritamente maior** que o limite
+  escolhido. Igual ao limite não dispara. `alerted` impede novos avisos na sessão.
+- Voltar a um app permitido não zera o acumulado nem rearma o aviso. Descartar a
+  notificação também não o rearma. Nova sessão começa com novo acumulado/aviso.
+- Exceder o limite não bloqueia aplicativos e não encerra a sessão.
+- A sessão termina no tempo configurado ou ao tocar Encerrar. Não há aviso de
+  conclusão separado. O primeiro alerta ainda pode ocorrer na leitura final.
+- Notificação permanente informa que o monitor está ativo e permite encerrar.
+  A notificação de alerta usa canal de alta importância na alteração local já
+  existente; o Android/usuário ainda podem impedir som/banner. Não prometer entrega.
+- Monitor não reinicia sozinho após encerramento do processo/reboot.
+
+Direção solicitada: iniciar após definir objetivo/regras, sem botão técnico
+separado. Falta alinhar se isso significa sessão de foco ou monitor diário. A UI
+precisa explicar a coleta ao salvar, tratar permissão recusada/retorno e respeitar
+pausa/encerramento; abrir o app nunca deve reativar sessão que o usuário encerrou.
+Não iniciar a configuração demonstrativa padrão sem escolha do usuário.
+
+Para beta, sugestão técnica: manter um aviso por sessão até avaliar tolerância.
+Repetição, cooldown, novo desvio após retomada e aviso ao terminar são decisões
+pendentes, não parâmetros já implementados ou intervalos cientificamente validados.
+
+### Gráficos: períodos reais versus ilustração
+
+As barras Manhã/Tarde/Noite/Madrugada em `HabitsScreen` são **ilustrativas**, com
+valores fixos 35/65/80/20 minutos. Não há função classificando eventos nessas faixas,
+nem limites horários, fuso ou embasamento científico definidos para esses rótulos.
+Não apresentar esses números como distribuição observada no aparelho.
+
+Os períodos realmente implementados em `UsagePeriodPreset` são:
+
+| Seleção | Intervalo solicitado |
+| --- | --- |
+| Hoje | Meia-noite da data local do aparelho até agora |
+| Últimas 24 horas | Agora menos 24 horas até agora |
+| Últimas 72 horas | Agora menos 72 horas até agora |
+| Últimos 7 dias | Agora menos 168 horas até agora |
+
+Janelas móveis não equivalem a dias de calendário. Fusos/horário de verão afetam
+“Hoje”; os agregados Android podem não respeitar exatamente o recorte solicitado.
+Essas escolhas são convenções de interface, não categorias científicas de sono,
+cronotipo ou prejuízo. Antes de gráficos reais por faixa: definir intervalos sem
+sobreposição, repartir sessões que cruzam fronteiras, testar fuso e horário de
+verão e verificar evidência se houver alegação científica. Nenhum estudo foi
+verificado nesta tarefa para justificar cortes de manhã/tarde/noite/madrugada.
+
+### Depois da primeira distribuição Firebase
+
+- Dias da semana de aplicação da meta e janelas de notificação/horário silencioso;
+  excluir fins de semana conforme escolha do usuário. Definir fuso, janela que
+  cruza meia-noite, pausa e política para avisos suprimidos (não disparar em lote).
+- Decidir repetição/rearme dos avisos com limite máximo, opção de silenciar e
+  testes de transição; não acrescentar notificações só porque houve nova leitura.
+- Validar gráficos reais por faixa e acessibilidade antes de alegar essa cobertura.
+
+Primeira distribuição ainda precisa de evidência: APK com endpoint HTTPS e
+Firebase Auth, contas dos seis integrantes, build/testes/lint e instalação por
+outro integrante pelo Firebase App Distribution. Login Firebase já funcionando
+não significa que App Distribution foi configurado. Não há workflow Android ou
+App Distribution neste checkout; CI existente cobre backend e Docker.
+
+### Flag visual do chat implementada — configuração de contas pendente
+
+O Android consulta a custom claim booleana `developer=true` do ID token Firebase.
+Sem login, sem claim, com token compartilhado ou em falha de atualização, a aba
+Assistente e “Conversar sobre isso” ficam ocultos. Login fica em Privacidade e na
+área interna. Sete toques no nome FluIA da tela principal abrem a área interna,
+independentemente do chat; o gesto não é autenticação. A sessão de foco pode ser
+acessada em Privacidade ou nessa área, sem passar pelo chat.
+
+Contas desenvolvedoras têm um switch “Chat experimental de desenvolvedores”. A
+escolha fica no ViewModel (resiste à rotação, não ao encerramento do processo),
+não apaga código ou histórico em memória e não altera a claim no Firebase. Ao
+reiniciar o processo, a flag local volta a habilitada, mas só aparece após validar
+a claim. Atualização da claim ocorre no login e ao retomar a Activity. Logout ou
+revogação observada escondem o chat. Não há promessa de revogação instantânea em
+uma tela que permanece aberta indefinidamente.
+
+**Flag de interface, não nova autorização da API:** `/chat` continua aceitando as
+credenciais atualmente configuradas. Restringir também chamadas diretas por papel
+requer política no backend e deve ser feito antes de abrir contas públicas. Isso
+preserva clientes e testes existentes durante a homologação dos seis integrantes.
+
+Atribuir `developer` é tarefa administrativa, nunca botão no APK. No ambiente
+administrativo confiável (por exemplo Cloud Shell), usar Firebase Admin SDK com
+credenciais do projeto e preservar claims existentes:
+
+```python
+# Com firebase-admin instalado apenas no ambiente administrativo.
+import firebase_admin
+from firebase_admin import auth
+firebase_admin.initialize_app(options={"projectId": "fluia-aaac3"})
+uid = "UID_DA_CONTA_ESCOLHIDA_NO_FIREBASE"
+user = auth.get_user(uid)
+claims = dict(user.custom_claims or {})
+claims["developer"] = True  # para revogar: claims.pop("developer", None)
+auth.set_custom_user_claims(uid, claims)
+```
+
+Não executado nesta tarefa: os UIDs/contas autorizados ainda precisam ser escolhidos.
+Credenciais administrativas não devem ir ao APK, Git ou chat. A documentação oficial
+explica a propagação no ID token e a necessidade de autorização no backend:
+https://firebase.google.com/docs/auth/admin/custom-claims.
+
+Validação desta flag: 64 testes JVM passaram; APK debug com endpoint Railway e
+Firebase compilou; lint sem erros, com 29 avisos. Testes instrumentados compilaram,
+mas não foram executados nesta etapa. Falta testar visualmente login com/sem claim,
+switch e retorno da área interna no APK antes de distribuir aos testers.

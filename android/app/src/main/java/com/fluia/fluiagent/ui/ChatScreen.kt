@@ -213,7 +213,7 @@ fun ChatScreen(
 }
 
 @Composable
-private fun AuthAccessPanel(model: ChatViewModel) {
+internal fun AuthAccessPanel(model: ChatViewModel) {
     if (!(model.isRemoteEndpoint || model.authRequired || model.hasAuthToken || model.firebaseAvailable)) return
 
     var expanded by remember(model.firebaseSignedIn, model.hasAuthToken, model.authRequired) {

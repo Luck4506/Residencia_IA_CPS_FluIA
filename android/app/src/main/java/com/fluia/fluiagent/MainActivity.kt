@@ -42,6 +42,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Switch
+import com.fluia.fluiagent.ui.AuthAccessPanel
+import com.fluia.fluiagent.ui.FocusPanel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -111,6 +115,7 @@ class MainActivity : ComponentActivity() {
             MyApplicationTheme {
                 // A demonstração não consulta estatísticas. A área técnica existente
                 // continua separada e exige uma consulta explícita.
+                LaunchedEffect(resumeTick) { chatViewModel.refreshDeveloperRole() }
                 val screenState = rememberSaveableStateHolder()
                 var showUsage by rememberSaveable { mutableStateOf(false) }
                 var showTools by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +177,15 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { setRealMode(false) }) { Text(if (!realMode) "✓ Demonstração" else "Demonstração") }
                             TextButton(onClick = { setRealMode(true) }) { Text(if (realMode) "✓ Dados do aparelho" else "Dados do aparelho") }
                         }
+                        AuthAccessPanel(chatViewModel)
+                        if (chatViewModel.developerRole && chatViewModel.firebaseSignedIn) {
+                            Row {
+                                Text("Chat experimental de desenvolvedores", Modifier.weight(1f))
+                                Switch(checked = chatViewModel.developerChatEnabled,
+                                    onCheckedChange = chatViewModel::updateDeveloperChatEnabled)
+                            }
+                        }
+                        FocusPanel()
                         TextButton(onClick = { showTools = !showTools }) {
                             Text(if (showTools) "Ver estatísticas de uso" else "Abrir ferramentas do agente")
                         }

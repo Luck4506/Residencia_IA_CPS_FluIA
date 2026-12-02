@@ -1,6 +1,9 @@
 package com.fluia.fluiagent.ui
 
 import android.Manifest
+import android.os.SystemClock
+import androidx.compose.foundation.clickable
+import com.fluia.fluiagent.chat.DeveloperTapGate
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -97,7 +100,15 @@ fun FluiaApp(
             tab = 0
         }
     }
-    val titles = listOf("Início", "Hábitos", "Metas", "Assistente")
+    val chatVisible = model.showDeveloperChat
+    LaunchedEffect(chatVisible) {
+        if (!chatVisible) {
+            if (tab == 3) tab = 0
+            if (page == "live") page = "main"
+        }
+    }
+    val titles = if (chatVisible) listOf("Início", "Hábitos", "Metas", "Assistente")
+        else listOf("Início", "Hábitos", "Metas")
     val needsLocalNetwork = Build.VERSION.SDK_INT >= 37
     fun permissionGranted(name: String) = ContextCompat.checkSelfPermission(context, name) == PackageManager.PERMISSION_GRANTED
     fun finishWelcome() {
@@ -184,11 +195,11 @@ fun FluiaApp(
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             if (page !in listOf("main", "welcome")) TextButton(onClick = { back() }) { Text("‹ Voltar") }
-            else FluiaWordmark(showDemoMark = !realMode)
+            else FluiaWordmark(showDemoMark = !realMode, onOpenDeveloper = onOpenUsage)
             if (page == "main") TextButton(onClick = { page = "privacy" }) { Text("Privacidade") }
             else BadgeLabel(if (page == "live") "Conectado" else "Protótipo")
         }
-        if (page == "live" || (page == "main" && tab == 3)) {
+        if (chatVisible && (page == "live" || (page == "main" && tab == 3))) {
             val consulted = (usageState.result as? UsageResult.Success)
                 ?.takeIf { it.report.source == UsageSource.ANDROID_USAGE_STATS && it.report.apps.isNotEmpty() }
             val consultedMinutes = consulted?.report?.apps?.sumOf { it.foregroundTimeMs }?.div(60_000L)?.toInt()
@@ -214,7 +225,7 @@ fun FluiaApp(
                 when (page) {
                     "welcome" -> {
                         Text("Mais clareza sobre seus hábitos digitais.", style = MaterialTheme.typography.displayMedium)
-                        Text("O FluIA ajuda a ver como você usa o celular, comparar com metas que você escolhe e conversar sobre mudanças pequenas.")
+                        Text("O FluIA ajuda a ver como você usa o celular, comparar com metas que você escolhe e refletir sobre mudanças pequenas.")
                         Notice("Vamos pedir algumas autorizações, nesta ordem. Você pode recusar qualquer uma e continuar. Nenhuma leitura começa só por abrir o app.")
                         Text(buildString {
                             append("1. Uso dos aplicativos — o tempo em primeiro plano, sem mensagens, fotos ou senhas.\n")
@@ -286,7 +297,7 @@ fun FluiaApp(
                                         onManageAccess, onRefreshAccess, onQueryUsage, onSelectPeriod,
                                         onDefineGoal = { tab = 2 },
                                     )
-                                    if (tab == 0) suggestion?.let { if (!dismissed) SuggestionCard(it, onWhy = { page = "sources" }, onTalk = { tab = 3 }, onDismiss = { dismissed = true }) }
+                                    if (tab == 0) suggestion?.let { if (!dismissed) SuggestionCard(it, onWhy = { page = "sources" }, onTalk = if (chatVisible) ({ tab = 3 }) else null, onDismiss = { dismissed = true }) }
                                 }
                                 2 -> RealGoalsContent(dailyGoal, goalBusy, goalError, onSaveDailyGoal,
                                     onDelete = { confirmClearGoal = true })
@@ -301,7 +312,7 @@ fun FluiaApp(
                                     LinearProgressIndicator(progress = { (200f / goal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp))
                                     Text(goalComparison(200, goal, active), style = MaterialTheme.typography.bodyMedium)
                                 }
-                                suggestion?.let { if (!dismissed) SuggestionCard(it, onWhy = { page = "sources" }, onTalk = { tab = 3 }, onDismiss = { dismissed = true }) }
+                                suggestion?.let { if (!dismissed) SuggestionCard(it, onWhy = { page = "sources" }, onTalk = if (chatVisible) ({ tab = 3 }) else null, onDismiss = { dismissed = true }) }
                                 Heading("Mais utilizados hoje", "Os 3 aplicativos principais de um total de 3 h 20 min.")
                                 AppRows(demoApps.take(3))
                                 TextButton(onClick = { tab = 1 }) { Text("Ver detalhes dos hábitos →") }
@@ -327,6 +338,8 @@ fun FluiaApp(
                     }
                     "privacy" -> {
                         Heading("Privacidade e configurações", "Você decide como explorar o FluIA.")
+                        AuthAccessPanel(model)
+                        model.error?.let { Text(it) }
                         Notice(if (realMode) "Modo Dados do aparelho. As leituras são locais e manuais. Não são anexadas automaticamente ao chat."
                             else "Modo Demonstração. Os exemplos fictícios não alteram seus dados nem sua meta pessoal.")
                         Panel {
@@ -345,7 +358,7 @@ fun FluiaApp(
                             TextButton(onClick = { confirmClearUsage = true }) { Text("Limpar dados de uso consultados") }
                             TextButton(onClick = { confirmClearGoal = true }, enabled = !goalBusy && dailyGoal != null) { Text("Excluir meta pessoal") }
                             TextButton(onClick = { onOpenUsage() }) { Text("Gerenciar consulta do aparelho") }
-                            TextButton(onClick = { page = "live" }) { Text("Gerenciar sessão de foco e seu relatório") }
+                            FocusPanel()
                             Text("Os dados fictícios do resumo não são um histórico coletado. O relatório real de foco pode ser apagado no painel da sessão após encerrar o monitor.", style = MaterialTheme.typography.bodySmall)
                         }
                         Text("Protótipo Alpha 1. Não realiza diagnósticos, mas sim, tenta classificar possibilidades de melhorias pessoais para bem estar digital.", style = MaterialTheme.typography.bodyMedium)
@@ -509,13 +522,17 @@ internal fun PrimaryAction(label: String, action: () -> Unit) {
 }
 
 @Composable
-private fun FluiaWordmark(showDemoMark: Boolean) {
+private fun FluiaWordmark(showDemoMark: Boolean, onOpenDeveloper: () -> Unit) {
+    val gate = remember { DeveloperTapGate() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primary) {
             Text("❋", Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("FluIA", style = MaterialTheme.typography.titleLarge)
+            Text("FluIA", style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.clickable {
+                    if (gate.tap(SystemClock.elapsedRealtime())) onOpenDeveloper()
+                })
             if (showDemoMark) Box(
                 Modifier.padding(start = 6.dp).size(8.dp)
                     .background(MaterialTheme.colorScheme.secondary, CircleShape)
@@ -526,12 +543,12 @@ private fun FluiaWordmark(showDemoMark: Boolean) {
 }
 
 @Composable
-private fun SuggestionCard(suggestion: FluiaSuggestion, onWhy: () -> Unit, onTalk: () -> Unit, onDismiss: () -> Unit) {
+private fun SuggestionCard(suggestion: FluiaSuggestion, onWhy: () -> Unit, onTalk: (() -> Unit)?, onDismiss: () -> Unit) {
     Panel(tonal = true) {
         Text("Sugestão", style = MaterialTheme.typography.titleLarge)
         Text(suggestion.text)
         TextButton(onClick = onWhy) { Text("Por que essa sugestão?") }
-        PrimaryAction("Conversar sobre isso", onTalk)
+        if (onTalk != null) PrimaryAction("Conversar sobre isso", onTalk)
         TextButton(onClick = onDismiss) { Text("Agora não") }
     }
 }

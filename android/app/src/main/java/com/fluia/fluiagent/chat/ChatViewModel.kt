@@ -38,6 +38,32 @@ class ChatViewModel(
         private set
     var firebaseEmail by mutableStateOf(identity.email)
         private set
+    var developerRole by mutableStateOf(false)
+        private set
+    var developerChatEnabled by mutableStateOf(true)
+        private set
+    val showDeveloperChat: Boolean
+        get() = firebaseSignedIn && developerRole && developerChatEnabled
+    private var roleRefresh: Job? = null
+
+    fun updateDeveloperChatEnabled(enabled: Boolean) {
+        if (developerRole && firebaseSignedIn) developerChatEnabled = enabled
+    }
+
+    fun refreshDeveloperRole() {
+        if (authBusy || roleRefresh?.isActive == true) return
+        refreshAuthState()
+        developerRole = false
+        if (!firebaseSignedIn) return
+        roleRefresh = viewModelScope.launch {
+            developerRole = try {
+                withContext(ioDispatcher) { identity.developerRole() } && identity.signedIn
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { false }
+        }
+    }
+
     var hasAuthToken by mutableStateOf(false)
         private set
     var authRequired by mutableStateOf(isRemoteEndpoint && !identity.signedIn)
@@ -55,6 +81,7 @@ class ChatViewModel(
 
     private fun refreshAuthState() {
         firebaseSignedIn = identity.signedIn
+        if (!firebaseSignedIn) developerRole = false
         firebaseEmail = identity.email
         hasAuthToken = authStore.token.isNotEmpty() || firebaseSignedIn
         authRequired = isRemoteEndpoint && !hasAuthToken
@@ -82,8 +109,11 @@ class ChatViewModel(
         error = null
         viewModelScope.launch {
             try {
+                roleRefresh?.cancel()
+                developerRole = false
                 withContext(ioDispatcher) { identity.signIn(email, password) }
                 refreshAuthState()
+                developerRole = withContext(ioDispatcher) { identity.developerRole() } && identity.signedIn
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Exception) {
@@ -98,6 +128,8 @@ class ChatViewModel(
     fun signOut() {
         if (authBusy || loading) return
         authBusy = true
+        roleRefresh?.cancel()
+        developerRole = false
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) { identity.signOut() }

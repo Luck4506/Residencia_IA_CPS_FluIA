@@ -44,6 +44,11 @@ class FirebaseChatIdentity : ChatIdentity {
         runCatching { auth().signOut() }
     }
 
+    override fun developerRole(): Boolean {
+        val user = auth().currentUser ?: return false
+        return Tasks.await(user.getIdToken(true), 20, TimeUnit.SECONDS).claims["developer"] == true
+    }
+
     override fun bearerToken(): String? {
         val user = runCatching { auth().currentUser }.getOrNull() ?: return null
         return try {
