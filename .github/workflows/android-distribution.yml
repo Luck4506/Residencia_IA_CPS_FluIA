@@ -47,10 +47,11 @@ jobs:
           java-version: '25'
       - uses: android-actions/setup-android@v3
         with:
+          cmdline-tools-version: 17093898
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - name: Install Android SDK
-        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
       - name: Restore Firebase client configuration and stable test signing key
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.FLUIA_GOOGLE_SERVICES_JSON }}

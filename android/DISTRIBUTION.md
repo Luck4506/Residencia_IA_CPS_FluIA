@@ -12,7 +12,7 @@ padrão. Só roda no fork/branch definidos; não roda em PR de terceiros nem pub
 pelo upstream. Testes JVM + lint precisam passar antes do APK e da distribuição.
 Não há emulador, teste instrumentado ou avaliação real de LLM nesse workflow.
 
-- JDK 25, SDK 37, Build Tools 36.0.0, Gradle do repositório.
+- JDK 25, SDK `platforms;android-37.0`, Command-line Tools 24.0, Build Tools 36.0.0, Gradle do repositório.
 - Firebase CLI 15.37.0, Node 22. Atualizações de ferramentas são mudanças revisáveis.
 - Variante debug para homologação, endpoint HTTPS Railway e Firebase Auth.
 - Mesma chave debug do APK atualmente instalado, conferida pelo SHA-256 do
