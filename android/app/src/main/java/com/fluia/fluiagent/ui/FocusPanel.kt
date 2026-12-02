@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.focus.*
+import com.fluia.fluiagent.goals.DailyGoal
 import com.fluia.fluiagent.usage.UsageAccessChecker
 import com.fluia.fluiagent.usage.UsageAccessStatus
 import kotlinx.coroutines.Dispatchers
@@ -72,22 +73,40 @@ fun FocusPanel(onUseGoal: ((String) -> Unit)? = null) {
     }
 }
 
-/** Configuração de foco na aba Metas: arma a validação do monitor. */
+/**
+ * Um único formulário de Metas: objetivo + tempo + limite + apps.
+ * Antes havia meta diária e sessão de foco lado a lado (redundante).
+ * Agora grava DailyGoal e FocusConfig juntos.
+ */
 @Composable
-fun FocusGoalsSection() {
+fun UnifiedGoalsSection(
+    dailyGoal: DailyGoal?,
+    goalBusy: Boolean,
+    goalError: String?,
+    onSaveDailyGoal: (DailyGoal) -> Unit,
+    onDeleteDailyGoal: () -> Unit,
+) {
     val context = LocalContext.current
     val store = remember { FocusStore.get(context) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val active = state.session?.status == "ativo"
-    var objective by remember(state.config.objective) { mutableStateOf(state.config.objective) }
-    var minutes by remember(state.config.durationMinutes) { mutableStateOf(state.config.durationMinutes.toString()) }
-    var limit by remember(state.config.distractionLimitMinutes) { mutableStateOf(state.config.distractionLimitMinutes.toString()) }
+    val sessionActive = state.session?.status == "ativo"
+
+    var objective by remember(dailyGoal?.objective, state.config.objective) {
+        mutableStateOf(dailyGoal?.objective ?: state.config.objective)
+    }
+    var minutes by remember(dailyGoal?.minutes, state.config.durationMinutes) {
+        mutableStateOf((dailyGoal?.minutes ?: state.config.durationMinutes).toFloat().coerceIn(30f, 240f))
+    }
+    var limit by remember(state.config.distractionLimitMinutes) {
+        mutableStateOf(state.config.distractionLimitMinutes.toString())
+    }
     var packages by remember(state.config.allowedPackages) {
-        mutableStateOf(state.config.allowedPackages.joinToString("\n"))
+        mutableStateOf(state.config.allowedPackages)
     }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val locked = sessionActive || busy || goalBusy
 
     fun ensureMonitor() {
         FocusMonitorBootstrap.ensureChannels(context)
@@ -103,15 +122,18 @@ fun FocusGoalsSection() {
         }
     }
 
-    fun save(arm: Boolean) {
-        if (busy || active) return
+    fun save(arm: Boolean, dailyActive: Boolean = dailyGoal?.active ?: true) {
+        if (locked) return
+        val duration = minutes.toInt().coerceIn(30, 240)
+        val distraction = limit.toIntOrNull() ?: -1
         val config = try {
-            FocusConfig(
-                objective.trim(),
-                minutes.toIntOrNull() ?: 0,
-                limit.toIntOrNull() ?: -1,
-                packages.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            )
+            FocusConfig(objective.trim(), duration, distraction, packages)
+        } catch (error: IllegalArgumentException) {
+            message = error.message
+            return
+        }
+        val daily = try {
+            DailyGoal(duration, objective.trim(), dailyActive)
         } catch (error: IllegalArgumentException) {
             message = error.message
             return
@@ -120,10 +142,11 @@ fun FocusGoalsSection() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { store.saveConfig(config, armValidation = arm) }
+                onSaveDailyGoal(daily)
                 message = if (arm) {
-                    "Meta de foco ativa. O monitor passa a validar nesta sessão."
+                    "Meta salva e validação ativa."
                 } else {
-                    "Configuração salva. Validação ainda pausada."
+                    "Meta salva. Validação do monitor ainda pausada."
                 }
                 if (arm) {
                     if (Build.VERSION.SDK_INT >= 33 &&
@@ -143,60 +166,52 @@ fun FocusGoalsSection() {
         }
     }
 
+    Heading(
+        "Metas e foco",
+        "Um objetivo, um tempo e os apps da sessão. O monitor só valida depois de ativar.",
+    )
+    if (goalBusy || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    goalError?.let { Notice(it) }
     Panel {
-        Text("Sessão de foco", style = MaterialTheme.typography.titleLarge)
-        Text(
-            if (state.validationArmed) {
-                "Validação ativa: o monitor compara apps permitidos e o limite fora do foco."
-            } else {
-                "O monitor já sobe ao abrir o app, em espera. Defina objetivo, tempo e apps para validar de fato."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
         BadgeLabel(
             when {
-                active -> "Monitor validando agora"
-                state.validationArmed -> "Validação armada"
-                else -> "Monitor em espera"
+                sessionActive -> "Monitor validando agora"
+                state.validationArmed && (dailyGoal?.active != false) -> "Meta ativa"
+                dailyGoal != null && dailyGoal.active -> "Meta salva · validação pausada"
+                dailyGoal != null -> "Meta pausada"
+                else -> "Configure sua meta"
             },
         )
         OutlinedTextField(
             objective,
             { objective = it.take(200) },
-            enabled = !active && !busy,
+            enabled = !locked,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Objetivo da sessão") },
+            label = { Text("Objetivo") },
         )
-        OutlinedTextField(
-            minutes,
-            { minutes = it.take(3) },
-            enabled = !active && !busy,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Duração (minutos, 1–240)") },
+        Text("Tempo da meta / sessão: ${minutesLabel(minutes.toInt())}")
+        Slider(
+            value = minutes,
+            onValueChange = { minutes = it },
+            enabled = !locked,
+            valueRange = 30f..240f,
+            steps = 41,
         )
         OutlinedTextField(
             limit,
             { limit = it.take(3) },
-            enabled = !active && !busy,
+            enabled = !locked,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Limite fora do foco (minutos)") },
         )
-        Text(
-            "Sugestões: Google Docs, Drive e Pydroid 3. Edite os pacotes conforme o aparelho.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedTextField(
-            packages,
-            { if (it.length <= 20_000) packages = it },
-            enabled = !active && !busy,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Apps permitidos: um pacote por linha") },
-            minLines = 3,
-            maxLines = 6,
+        AllowedAppsPicker(
+            selected = packages,
+            onSelectedChange = { packages = it },
+            enabled = !locked,
         )
         message?.let { Text(it) }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (active) {
+        if (sessionActive) {
             Button(
                 onClick = {
                     context.startService(Intent(context, FocusMonitorService::class.java).setAction(FocusMonitorService.STOP))
@@ -213,33 +228,58 @@ fun FocusGoalsSection() {
             ) { Text("Autorizar acesso ao uso") }
             Button(
                 onClick = { save(arm = true) },
-                enabled = !busy,
+                enabled = !locked && objective.isNotBlank() && packages.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Salvar e ativar validação") }
-            TextButton(onClick = { save(arm = false) }, enabled = !busy) {
-                Text("Salvar sem ativar")
-            }
-            if (state.validationArmed) {
+            ) { Text("Salvar e ativar") }
+            TextButton(
+                onClick = { save(arm = false) },
+                enabled = !locked && objective.isNotBlank() && packages.isNotEmpty(),
+            ) { Text("Salvar sem ativar validação") }
+            if (dailyGoal != null) {
                 TextButton(
                     onClick = {
+                        if (dailyGoal.active) {
+                            onSaveDailyGoal(dailyGoal.copy(active = false))
+                            busy = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { store.setValidationArmed(false) }
+                                    message = "Meta pausada. Monitor em espera."
+                                    ensureMonitor()
+                                } catch (_: Exception) {
+                                    message = "Não foi possível pausar."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        } else {
+                            save(arm = true, dailyActive = true)
+                        }
+                    },
+                    enabled = !locked,
+                ) { Text(if (dailyGoal.active) "Pausar meta" else "Retomar meta") }
+                TextButton(
+                    onClick = {
+                        onDeleteDailyGoal()
                         busy = true
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) { store.setValidationArmed(false) }
-                                message = "Validação pausada. O monitor volta à espera."
+                                message = "Meta excluída. Validação desarmada."
                                 ensureMonitor()
                             } catch (_: Exception) {
-                                message = "Não foi possível pausar a validação."
+                                message = "Meta diária excluída; confira a validação do monitor."
                             } finally {
                                 busy = false
                             }
                         }
                     },
-                    enabled = !busy,
-                ) { Text("Pausar validação") }
+                    enabled = !locked,
+                ) { Text("Excluir meta") }
             }
         }
     }
+    Notice("O tempo vale como referência diária e duração da sessão de foco (até 4 h). Apps fora da lista contam no limite fora do foco.")
 }
 
 @Composable

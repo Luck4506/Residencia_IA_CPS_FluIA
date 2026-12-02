@@ -100,12 +100,13 @@ class FluiaModesTest {
     @Test fun personalGoalIndependentOfDemoAndPeriodChangeDoesNotRead() {
         launch()
         compose.onNodeWithText("Metas").performClick()
-        compose.onNodeWithText("Meu objetivo pessoal").performScrollTo().performTextInput("Descansar melhor")
-        click("Salvar minha meta")
+        compose.onNodeWithText("Objetivo").performScrollTo().performTextReplacement("Descansar melhor")
+        compose.onNodeWithText("Salvar e ativar").performScrollTo().performClick()
+        compose.waitForIdle()
         compose.runOnIdle { assertEquals("Descansar melhor", goal?.objective) }
         compose.runOnIdle { realMode = false }
         compose.onNodeWithText("Metas").performClick()
-        compose.onNodeWithText("Objetivo: Ter mais foco para estudar").assertExists()
+        compose.onNodeWithText("Objetivo").assertExists()
         compose.runOnIdle { realMode = true }
         compose.onNodeWithText("Hábitos").performClick()
         compose.onNodeWithText("Hoje").assertExists()

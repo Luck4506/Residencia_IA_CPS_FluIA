@@ -3,7 +3,6 @@ package com.fluia.fluiagent.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fluia.fluiagent.goals.DailyGoal
@@ -129,28 +128,12 @@ private fun periodChipLabel(preset: UsagePeriodPreset) = when (preset) {
 
 @Composable
 internal fun RealGoalsContent(goal: DailyGoal?, busy: Boolean, error: String?, onSave: (DailyGoal) -> Unit, onDelete: () -> Unit) {
-    var edit by rememberSaveable { mutableStateOf(false) }
-    var text by rememberSaveable(goal?.objective) { mutableStateOf(goal?.objective.orEmpty()) }
-    var minutes by rememberSaveable(goal?.minutes) { mutableStateOf((goal?.minutes ?: 180).toFloat()) }
-    Heading("Minha meta diária", "Você escolhe sua referência. A meta é salva somente neste aparelho e não altera a sessão de foco.")
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    error?.let { Notice(it) }
-    if (goal != null && !edit) Panel {
-        BadgeLabel(if (goal.active) "Meta ativa · todos os dias" else "Meta pausada")
-        Text("Até ${minutesLabel(goal.minutes)} por dia", style = MaterialTheme.typography.headlineMedium)
-        Text(goal.objective)
-        Button(onClick = { edit = true }, enabled = !busy) { Text("Editar minha meta") }
-        TextButton(onClick = { onSave(goal.copy(active = !goal.active)) }, enabled = !busy) { Text(if (goal.active) "Pausar minha meta" else "Retomar minha meta") }
-        TextButton(onClick = onDelete, enabled = !busy) { Text("Excluir minha meta") }
-    }
-    if (goal == null || edit) Panel {
-        Text(if (goal == null) "Defina sua primeira meta" else "Editar meta", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(text, { text = it.take(200) }, enabled = !busy, modifier = Modifier.fillMaxWidth(), label = { Text("Meu objetivo pessoal") })
-        Text("Tempo desejado: ${minutesLabel(minutes.toInt())}")
-        Slider(minutes, { minutes = it }, enabled = !busy, valueRange = 30f..480f, steps = 29)
-        Text("Todos os dias. Sem lembretes automáticos.", style = MaterialTheme.typography.bodySmall)
-        Button(onClick = { onSave(DailyGoal(minutes.toInt(), text.trim())); edit = false }, enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Salvar minha meta") }
-        if (goal != null) TextButton(onClick = { text = goal.objective; minutes = goal.minutes.toFloat(); edit = false }) { Text("Cancelar edição") }
-    }
-    FocusGoalsSection()
+    // Um formulário só: meta diária + sessão de foco (antes havia dois blocos redundantes).
+    UnifiedGoalsSection(
+        dailyGoal = goal,
+        goalBusy = busy,
+        goalError = error,
+        onSaveDailyGoal = onSave,
+        onDeleteDailyGoal = onDelete,
+    )
 }

@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
                 val screenState = rememberSaveableStateHolder()
                 var showUsage by rememberSaveable { mutableStateOf(false) }
                 var showTools by rememberSaveable { mutableStateOf(false) }
-                var realMode by rememberSaveable { mutableStateOf(false) }
+                var realMode by rememberSaveable { mutableStateOf(true) }
                 var welcomeCompleted by remember { mutableStateOf(WelcomeStore.isCompleted(this@MainActivity)) }
                 var sessionEntered by remember {
                     mutableStateOf(

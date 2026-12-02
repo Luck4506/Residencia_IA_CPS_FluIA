@@ -351,16 +351,22 @@ fun FluiaApp(
                                 TextButton(onClick = { tab = 1 }) { Text("Ver detalhes dos hábitos →") }
                             }
                             1 -> HabitsScreen()
-                            2 -> GoalsScreen(
-                                goal,
-                                objective,
-                                active,
-                                onSave = { minutes, text ->
-                                    goal = minutes
-                                    objective = text
+                            2 -> UnifiedGoalsSection(
+                                dailyGoal = runCatching {
+                                    DailyGoal(goal.coerceIn(30, 240), objective, active)
+                                }.getOrNull(),
+                                goalBusy = false,
+                                goalError = null,
+                                onSaveDailyGoal = { saved ->
+                                    goal = saved.minutes
+                                    objective = saved.objective
+                                    active = saved.active
+                                },
+                                onDeleteDailyGoal = {
+                                    goal = 180
+                                    objective = "Ter mais foco para estudar"
                                     active = true
                                 },
-                                onPause = { active = !active },
                             )
                         }
                     }
@@ -547,32 +553,6 @@ private fun LoginScreen(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-@Composable
-private fun GoalsScreen(goal: Int, objective: String, active: Boolean, onSave: (Int, String) -> Unit, onPause: () -> Unit) {
-    var edit by rememberSaveable { mutableStateOf(false) }
-    var minutes by rememberSaveable(goal) { mutableStateOf(goal.toFloat()) }
-    var text by rememberSaveable(objective) { mutableStateOf(objective) }
-    Heading("Metas", "Uma meta deve servir à sua rotina. Você pode ajustá-la quando precisar.")
-    Panel {
-        BadgeLabel(if (active) "Meta ativa · todos os dias" else "Meta pausada")
-        Text("Usar o celular por até ${minutesLabel(goal)} por dia.", style = MaterialTheme.typography.headlineMedium)
-        Text("Objetivo: $objective")
-        PrimaryAction("Ajustar meta") { edit = true }
-        TextButton(onClick = onPause) { Text(if (active) "Pausar meta" else "Retomar meta") }
-    }
-    if (edit) Panel {
-        Text("Editar meta diária", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(text, { text = it.take(200) }, label = { Text("Objetivo pessoal") }, modifier = Modifier.fillMaxWidth())
-        Text("Tempo desejado: ${minutesLabel(minutes.toInt())}")
-        Slider(minutes, { minutes = it }, valueRange = 30f..480f, steps = 29)
-        Text("Aplica-se a todos os dias nesta demonstração. Lembretes não são agendados.", style = MaterialTheme.typography.bodySmall)
-        Button(onClick = { onSave(minutes.toInt(), text.trim()); edit = false }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Salvar meta") }
-        TextButton(onClick = { minutes = goal.toFloat(); text = objective; edit = false }) { Text("Cancelar") }
-    }
-    FocusGoalsSection()
-    Notice("Meta diária da demonstração e sessão de foco ficam neste aparelho. O monitor valida só depois de ativar a sessão de foco.")
 }
 
 @Composable

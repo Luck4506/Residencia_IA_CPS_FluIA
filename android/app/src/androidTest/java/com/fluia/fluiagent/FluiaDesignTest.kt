@@ -11,7 +11,7 @@ import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
 
-/** Navega apenas pela demonstração: não consulta estatísticas nem envia mensagens. */
+/** Navega pela demonstração após trocar o modo padrão (dados reais). */
 class FluiaDesignTest {
     private val compose = createAndroidComposeRule<MainActivity>()
     @get:Rule val rules: TestRule = RuleChain.outerRule(TestRule { base, _ ->
@@ -32,7 +32,17 @@ class FluiaDesignTest {
         compose.waitForIdle()
     }
 
+    private fun openDeveloperAndUseDemo() {
+        repeat(7) {
+            compose.onAllNodesWithText("FluIA").onFirst().performClick()
+        }
+        compose.waitForIdle()
+        click("Demonstração", false)
+        click("Voltar ao FluIA", false)
+    }
+
     @Test fun demoNavigationGoalAndPrivacy() {
+        openDeveloperAndUseDemo()
         compose.onNodeWithTag("demo-indicator").assertIsDisplayed()
         compose.onNodeWithText("Dados de demonstração").assertDoesNotExist()
         compose.onNodeWithText("Você está na demonstração").assertDoesNotExist()
@@ -44,10 +54,9 @@ class FluiaDesignTest {
         click("Início", false)
         compose.onNodeWithText("Sua meta está pausada. Ajuste quando fizer sentido.").assertExists()
         click("Metas", false)
-        click("Ajustar meta")
-        compose.onNodeWithText("Objetivo pessoal").performScrollTo().performTextReplacement("Descansar")
-        click("Salvar meta")
-        compose.onNodeWithText("Objetivo: Descansar").assertExists()
+        compose.onNodeWithText("Objetivo").performScrollTo().performTextReplacement("Descansar")
+        click("Salvar e ativar")
+        compose.onNodeWithText("Descansar", substring = true).assertExists()
         compose.onNodeWithText("Assistente").assertDoesNotExist()
         click("Início", false)
         click("Por que essa sugestão?")
@@ -66,6 +75,6 @@ class FluiaDesignTest {
         compose.onNodeWithText("Privacidade e configurações").assertExists()
         click("‹ Voltar", false)
         click("Metas", false)
-        compose.onNodeWithText("Objetivo: Descansar").assertExists()
+        compose.onNodeWithText("Descansar", substring = true).assertExists()
     }
 }
