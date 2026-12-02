@@ -56,8 +56,11 @@ android {
         compose = true
         buildConfig = true
     }
+    // AGP 9 + Kotlin embutido: fontes .kt entram via source set kotlin, não java.
     if (firebaseAuthEnabled) {
-        sourceSets.getByName("main").java.directories.add("src/firebaseEnabled/java")
+        sourceSets.named("main") {
+            kotlin.srcDir("src/firebaseEnabled/kotlin")
+        }
     }
 }
 

@@ -29,9 +29,23 @@ object DisabledChatIdentity : ChatIdentity {
 
 fun defaultChatIdentity(): ChatIdentity {
     if (!BuildConfig.FIREBASE_AUTH_ENABLED) return DisabledChatIdentity
-    return runCatching {
+    return try {
         Class.forName("com.fluia.fluiagent.chat.FirebaseChatIdentity")
             .getDeclaredConstructor()
             .newInstance() as ChatIdentity
-    }.getOrDefault(DisabledChatIdentity)
+    } catch (error: Throwable) {
+        // Falha de empacotamento/init: a UI ainda precisa avisar, não sumir o login.
+        object : ChatIdentity {
+            override val available: Boolean = true
+            override val signedIn: Boolean = false
+            override val email: String? = null
+            override suspend fun signIn(email: String, password: String) {
+                throw IllegalStateException(
+                    "Firebase Auth não inicializou neste APK (${error.javaClass.simpleName}). Reinstale após o google-services.json."
+                )
+            }
+            override suspend fun signOut() = Unit
+            override fun bearerToken(): String? = null
+        }
+    }
 }

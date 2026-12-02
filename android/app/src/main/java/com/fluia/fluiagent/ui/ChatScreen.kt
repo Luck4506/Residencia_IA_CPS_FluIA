@@ -62,10 +62,11 @@ fun ChatScreen(
     LaunchedEffect(model.messages.size) {
         if (model.messages.isNotEmpty()) list.animateScrollToItem(model.messages.lastIndex)
     }
-    Column(modifier.fillMaxSize().imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("FluIA", style = MaterialTheme.typography.headlineLarge,
+                Text("FluIA", style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.clickable { if (gate.tap(SystemClock.elapsedRealtime())) onOpenUsage() })
                 if (showDemoMark) Box(
                     Modifier.padding(start = 6.dp).size(8.dp)
@@ -73,104 +74,27 @@ fun ChatScreen(
                         .testTag("demo-indicator"),
                 )
             }
-            TextButton(onClick = model::clear, enabled = !model.loading) { Text("Limpar chat") }
+            TextButton(onClick = model::clear, enabled = !model.loading) { Text("Limpar") }
         }
-        Text("Assistente FluIA", style = MaterialTheme.typography.headlineMedium)
-        Text("Toque numa sugestão para conversar. Sem o serviço no computador, a resposta fica neste aparelho. O resumo de uso não é enviado automaticamente.",
-            style = MaterialTheme.typography.bodySmall)
+
         FocusPanel(onUseGoal = { if (!model.loading) model.draft = it })
-        if (model.isRemoteEndpoint || model.authRequired || model.hasAuthToken || model.firebaseAvailable) {
-            // Rascunhos de credencial usam remember simples (nunca rememberSaveable).
-            var tokenDraft by remember { mutableStateOf("") }
-            var emailDraft by remember { mutableStateOf("") }
-            var passwordDraft by remember { mutableStateOf("") }
-            val remoteHost = remember(model.endpointUrl) { Uri.parse(model.endpointUrl).host ?: "remoto" }
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (model.isRemoteEndpoint) {
-                        Text("Homologação HTTPS ($remoteHost): mensagens e resumo da sessão saem deste aparelho. Conversas não são gravadas no servidor.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (model.firebaseAvailable) {
-                        if (model.firebaseSignedIn) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text("Conta: ${model.firebaseEmail ?: "conectada"}",
-                                    style = MaterialTheme.typography.labelMedium)
-                                TextButton(enabled = !model.loading && !model.authBusy, onClick = model::signOut) {
-                                    Text("Sair")
-                                }
-                            }
-                        } else {
-                            OutlinedTextField(
-                                value = emailDraft,
-                                onValueChange = { if (it.length <= 200) emailDraft = it },
-                                enabled = !model.loading && !model.authBusy,
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("E-mail do time") },
-                            )
-                            OutlinedTextField(
-                                value = passwordDraft,
-                                onValueChange = { if (it.length <= 200) passwordDraft = it },
-                                enabled = !model.loading && !model.authBusy,
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Senha") },
-                            )
-                            Button(
-                                enabled = !model.loading && !model.authBusy &&
-                                    emailDraft.isNotBlank() && passwordDraft.isNotBlank(),
-                                onClick = {
-                                    model.signIn(emailDraft, passwordDraft)
-                                    passwordDraft = ""
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text(if (model.authBusy) "Entrando…" else "Entrar com Firebase") }
-                        }
-                    }
-                    if (model.firebaseSignedIn) {
-                        Text("Autenticado via Firebase. O token compartilhado não é necessário.",
-                            style = MaterialTheme.typography.bodySmall)
-                    } else if (model.hasAuthToken) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("Token Bearer ativo apenas em memória.", style = MaterialTheme.typography.labelMedium)
-                            TextButton(enabled = !model.loading && !model.authBusy, onClick = {
-                                tokenDraft = ""
-                                model.clearAuthToken()
-                            }) { Text("Remover token") }
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = tokenDraft,
-                            onValueChange = { if (it.length <= 512) tokenDraft = it },
-                            enabled = !model.loading && !model.authBusy,
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Token de homologação (opcional, só em memória)") },
-                        )
-                        Button(
-                            enabled = !model.loading && !model.authBusy && tokenDraft.isNotBlank(),
-                            onClick = {
-                                model.setAuthToken(tokenDraft)
-                                tokenDraft = ""
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Aplicar token nesta sessão") }
-                    }
-                }
-            }
-        }
-        Text("Ao enviar, o assistente recebe seu objetivo e o resumo disponível da sessão de foco.",
-            style = MaterialTheme.typography.bodySmall)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(8.dp))
+        AuthAccessPanel(model)
+        Spacer(Modifier.height(8.dp))
+
+        // Área principal: mensagens/sugestões com scroll; auth não compete por altura.
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            state = list,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             if (model.messages.isEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Sugestões", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Toque para conversar. Sem serviço, a resposta fica no aparelho.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     suggestedPrompts.forEach { prompt ->
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable(enabled = !model.loading) {
@@ -185,33 +109,184 @@ fun ChatScreen(
                 }
             }
             items(model.messages) { message ->
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                    containerColor = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (message.role == "user") "Você" else "FluIA", style = MaterialTheme.typography.labelLarge)
                         SelectionContainer { Text(message.content) }
-                        if (message.evidence.isNotEmpty()) Text(message.evidence, style = MaterialTheme.typography.bodySmall)
-                        if (message.action == "sources") TextButton(onClick = onWhySuggestion) { Text("Por que essa sugestão?") }
+                        if (message.evidence.isNotEmpty()) {
+                            Text(message.evidence, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (message.action == "sources") {
+                            TextButton(onClick = onWhySuggestion) { Text("Por que essa sugestão?") }
+                        }
                     }
                 }
             }
         }
-        if (model.loading) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Consultando o agente…") }
-        model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        if (model.loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+            Text("Consultando o agente…", style = MaterialTheme.typography.bodySmall)
+        }
+        model.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         if (networkDenied) {
-            Text("Permita o acesso à rede local para conversar com o Ollama no computador. Sua mensagem não foi enviada.",
-                color = MaterialTheme.colorScheme.error)
-            // Também permite recuperar uma autorização negada permanentemente.
+            Text(
+                "Permita o acesso à rede local para conversar com o Ollama no computador. Sua mensagem não foi enviada.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
             TextButton(onClick = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}")))
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}"),
+                    ),
+                )
             }) { Text("Abrir permissões do app") }
         }
-        OutlinedTextField(value = model.draft, onValueChange = { if (it.length <= 4000) model.draft = it },
-            enabled = !model.loading, modifier = Modifier.fillMaxWidth(), maxLines = 4,
-            label = { Text("Sua mensagem") })
-        Button(onClick = sendWithPermission, enabled = !model.loading && model.draft.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()) { Text("Enviar") }
+        OutlinedTextField(
+            value = model.draft,
+            onValueChange = { if (it.length <= 4000) model.draft = it },
+            enabled = !model.loading && !model.authBusy,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            maxLines = 4,
+            label = { Text("Sua mensagem") },
+        )
+        Button(
+            onClick = sendWithPermission,
+            enabled = !model.loading && !model.authBusy && model.draft.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) { Text("Enviar") }
+    }
+}
+
+@Composable
+private fun AuthAccessPanel(model: ChatViewModel) {
+    if (!(model.isRemoteEndpoint || model.authRequired || model.hasAuthToken || model.firebaseAvailable)) return
+
+    var expanded by remember(model.firebaseSignedIn, model.hasAuthToken, model.authRequired) {
+        mutableStateOf(model.authRequired && !model.firebaseSignedIn && !model.hasAuthToken)
+    }
+    var showAdvancedToken by remember { mutableStateOf(false) }
+    var tokenDraft by remember { mutableStateOf("") }
+    var emailDraft by remember { mutableStateOf("") }
+    var passwordDraft by remember { mutableStateOf("") }
+    val remoteHost = remember(model.endpointUrl) { Uri.parse(model.endpointUrl).host ?: "remoto" }
+    val status = when {
+        model.firebaseSignedIn -> "Conta: ${model.firebaseEmail ?: "conectada"}"
+        model.hasAuthToken -> "Token de homologação ativo"
+        model.isRemoteEndpoint -> "Acesso HTTPS · $remoteHost"
+        else -> "Acesso ao serviço"
+    }
+
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(status, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text(if (expanded) "Ocultar" else "Entrar / token", style = MaterialTheme.typography.labelMedium)
+            }
+            if (!expanded) return@Column
+
+            Spacer(Modifier.height(8.dp))
+            if (model.isRemoteEndpoint) {
+                Text(
+                    "Mensagens e resumo da sessão saem deste aparelho. Conversas não são gravadas no servidor.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            if (model.firebaseAvailable) {
+                if (model.firebaseSignedIn) {
+                    TextButton(
+                        enabled = !model.loading && !model.authBusy,
+                        onClick = model::signOut,
+                    ) { Text("Sair da conta") }
+                } else {
+                    OutlinedTextField(
+                        value = emailDraft,
+                        onValueChange = { if (it.length <= 200) emailDraft = it },
+                        enabled = !model.loading && !model.authBusy,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("E-mail do time") },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = passwordDraft,
+                        onValueChange = { if (it.length <= 200) passwordDraft = it },
+                        enabled = !model.loading && !model.authBusy,
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Senha") },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        enabled = !model.loading && !model.authBusy &&
+                            emailDraft.isNotBlank() && passwordDraft.isNotBlank(),
+                        onClick = {
+                            model.signIn(emailDraft, passwordDraft)
+                            passwordDraft = ""
+                            expanded = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (model.authBusy) "Entrando…" else "Entrar com Firebase") }
+                }
+            }
+
+            if (!model.firebaseSignedIn) {
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = { showAdvancedToken = !showAdvancedToken }) {
+                    Text(if (showAdvancedToken) "Ocultar token compartilhado" else "Usar token compartilhado")
+                }
+                if (showAdvancedToken) {
+                    if (model.hasAuthToken) {
+                        TextButton(
+                            enabled = !model.loading && !model.authBusy,
+                            onClick = {
+                                tokenDraft = ""
+                                model.clearAuthToken()
+                            },
+                        ) { Text("Remover token") }
+                    } else {
+                        OutlinedTextField(
+                            value = tokenDraft,
+                            onValueChange = { if (it.length <= 512) tokenDraft = it },
+                            enabled = !model.loading && !model.authBusy,
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Token (só em memória)") },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            enabled = !model.loading && !model.authBusy && tokenDraft.isNotBlank(),
+                            onClick = {
+                                model.setAuthToken(tokenDraft)
+                                tokenDraft = ""
+                                expanded = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Aplicar token nesta sessão") }
+                    }
+                }
+            }
+        }
     }
 }
