@@ -235,99 +235,118 @@ https://docs.railway.com/deployments/github-autodeploys.
 
 ### Continuidade — backend Gemini, 01/12/2026
 
-- Preparados adaptador REST Gemini, configuração por ambiente, autenticação Bearer,
-  limites básicos e imagem Docker **explicitamente sem RAG**. Ollama/RAG local preservado.
-- 36 testes de contrato passaram localmente, sem consumir API ou coletar dados reais.
-- O usuário confirmou `GEMINI_API_KEY` e `FLUIA_CHAT_TOKEN` cadastrados no Railway.
-  Valores não foram lidos nem verificados; não pedir que sejam enviados no chat.
-  Instruções e limitações em `chat_service/README.md`.
-- Próximos passos técnicos: validar imagem/CI, disponibilizar versão no fork, validar
-  health e inferência sintética, implementar autenticação dos clientes, medir/adaptar
-  RAG e acrescentar rastreio de versões/avaliações MLOps. Nada disso deve ser marcado
-  concluído apenas porque `/health` respondeu.
+Registro histórico da preparação inicial (adaptador Gemini, Bearer, Docker
+`--without-rag`). Superado pela continuidade de 02/12/2026 abaixo; manter só
+como contexto. Detalhes operacionais atuais: `chat_service/README.md`.
 
 
-### Handoff para o Cursor — 01/12/2026
+### Handoff para o próximo agente — 02/12/2026
 
-**Comece aqui.** O diretório Git do produto é
-`semana-5_6/Residencia_IA_CPS_FluIA`, dentro do acervo de estudo. Não inicializar
-Git nem publicar a raiz do acervo. Branch atual: `androidAPI`; HEAD inspecionado:
-`fba248f` (`ci: prepare opt-in fast-forward fork synchronization`).
+**Comece aqui.** Produto Git: `semana-5_6/Residencia_IA_CPS_FluIA` (não a raiz do
+acervo). Branch: `androidAPI`. HEAD ao fechar esta continuidade: `306fcaf`
+(`fix(android): raise WCAG contrast, type scale, and touch targets`). Remotos:
+origin/upstream `Luck4506/Residencia_IA_CPS_FluIA`; fork de deploy
+`nkborba/Residencia_IA_CPS_FluIA` (mesma branch). Não `git init` na raiz do
+estudo; não force push; não `git add .`.
 
-**Preferências e decisões do usuário:** seis integrantes; GitHub + Railway + API
-Gemini; nada permanentemente rodando na máquina local (no máximo emulador).
-Deployment pelo fork `nkborba/Residencia_IA_CPS_FluIA`, branch `androidAPI`.
-Upstream/origin: `Luck4506/Residencia_IA_CPS_FluIA`. Preservar os remotos.
+**Preferências do time:** 6 integrantes; GitHub + Railway + Gemini; sem serviço
+permanente na máquina local (só emulador/APK). Flutter **fora de escopo** nesta
+fase. Persistência de conversas **adiada**. Não expor secrets no chat/Git/APK.
 
-**Estado entregue localmente, ainda sem commit/push nesta etapa:**
+**URL pública validada:**
+`https://residenciaiacpsfluia-production.up.railway.app`  
+`/health` (02/12/2026, pós-passo 7): `provider=gemini`, `model=gemini-3.1-flash-lite`,
+`rag=true`, `retrieval_backend=hosted`, `embedding_model=gemini-embedding-001`,
+`chunks=14`, `auth_modes=["shared_bearer","firebase"]`, `protocol_version=3`.
 
-- `chat_service/gemini_client.py`: adaptador REST com chave em header, timeout,
-  rejeição de redirecionamentos, erros sem conteúdo sensível e validação local
-  do subconjunto de schema usado pelo decisor.
-- `chat_service/server.py`: provider/model/host/port por ambiente, token Bearer
-  obrigatório fora do loopback, limite global de 30 pedidos/minuto e duas
-  inferências simultâneas. `/health` público; perguntas de status determinísticas.
-- `chat_service/rag_agent.py` e `rag_agente_acao/agente/decisor.py`: injeção do
-  cliente LLM e import Ollama tardio; Gemini não executa ferramentas Android.
-  Caminho completo RAG + Gemini ainda não foi validado com API real.
-- `Dockerfile` e `.dockerignore`: imagem stdlib Python 3.14, sem secrets no contexto,
-  usuário sem privilégios, início explícito `--without-rag`. RAG permanece no código,
-  mas não integra esta imagem. Não vender esse diagnóstico como MVP completo.
-- `.env.example`: nomes de variáveis, sem valores secretos. O servidor não carrega
-  `.env` automaticamente; Railway injeta as variáveis.
-- Testes novos em `test_gemini_client.py` e `test_http_contract.py`; 36 testes
-  passaram localmente. `smoke_hosted.py` e job `cloud-image` no workflow preparam
-  build/smoke Docker com credenciais falsas, sem chamada ao Google.
-- Build Docker, execução remota desse novo job, inferência real Gemini, consumo
-  de memória e deployment Railway **não foram verificados**. Nenhuma URL pública
-  foi confirmada. O health não valida credencial/quota nem qualidade de resposta.
+#### Tópicos cumpridos (marcar como feitos)
 
-**Preservar alterações preexistentes:** `FocusMonitorService.kt` e `FocusPanel.kt`
-no Android já estavam modificados antes desta etapa. Não descartar nem incluí-los
-em commit do backend sem revisão. Também há ZIP de design e `flutter_poc/`
-não rastreados nesta branch; não usar `git add .`. O teste Flutter está na branch
-separada `codex/flutter-web-poc` (commit histórico `102de8b`), não foi integrado
-à branch Android. Verificar estado remoto antes de trocar branches.
+1. **Homologação Railway + Gemini (passo 5)**  
+   Domínio HTTPS; `/health`; 401 sem/com Bearer inválido; status determinístico
+   “Como estou?”; chat Gemini com modelo default `gemini-3.1-flash-lite`.
+   Nota: `gemini-2.5-flash-lite` aparecia no ListModels mas falhou em
+   `generateContent` no adaptador anterior (`http_404:NOT_FOUND`).
 
-**Próximos passos, na ordem:**
+2. **Bearer compartilhado no Android (parte do passo 6)**  
+   Token só em memória na UI do Assistente HTTPS; não embutido no APK.
+   Timeout HTTPS 30s; erros de rede tipados. CORS web ainda desligado até
+   `FLUIA_CORS_ORIGINS`.
 
-1. Revisar o diff local e executar na raiz do produto:
-   `chat_service/.venv/bin/python -B -m unittest discover -s chat_service -v`
-   e `git diff --check`. Se o ambiente não existir, criar um ambiente separado
-   com as dependências de `chat_service/requirements-ci.txt`.
-2. Revisar e commitar somente arquivos desta etapa. Publicar a branch e acompanhar
-   os jobs `contracts` e `cloud-image`. Registrar SHA e resultado efetivo; não
-   assumir que a CI antiga valida o Docker novo.
-3. Disponibilizar o commit validado na `androidAPI` do fork. A sincronização
-   automática foi apenas preparada: não está instalada/ativada no fork. Seguir
-   a seção anterior e resolver a interação entre GITHUB_TOKEN, checks e Wait for CI.
-   Conferir divergência antes de qualquer atualização; não usar force push.
-4. Railway: usuário confirmou configuração e os dois secrets. Conferir sem expor
-   valores: modelo efetivo via `/health`, raiz vazia, Dockerfile, comandos
-   customizados vazios, health `/health`, uma réplica. Configuração detalhada em
-   `chat_service/README.md`. Não precisar manter servidor local.
-5. ~~Gerar domínio e validar `/health`, 401, status Bearer e chamada Gemini.~~
-   **Concluído em 02/12/2026** em
-   `https://residenciaiacpsfluia-production.up.railway.app` com
-   `gemini-3.1-flash-lite`. `ListModels` listou também `gemini-2.5-flash-lite`,
-   mas `generateContent` desse ID retornou `http_404:NOT_FOUND` no adaptador
-   anterior; o default validado ficou `gemini-3.1-flash-lite`.
-6. Autenticação de cliente: Bearer em memória (fallback) **e** login individual
-   via Firebase Auth (ID token), sem persistir conversas no Railway. Ativar com
-   `google-services.json` local + `FLUIA_FIREBASE_PROJECT_ID` (e allowlist opcional).
-   CORS web opcional via `FLUIA_CORS_ORIGINS`. Detalhes em `chat_service/README.md`.
-7. ~~RAG hospedado e MLOps incremental.~~ **Implementado em 02/12/2026** com
-   adaptação leve (sem Torch no Railway): pack Gemini + BM25/RRF, Dockerfile com
-   RAG, `Dockerfile.without-rag` para rollback, `/health` com versões do pack e
-   `chat_service/mlops/eval_retrieval.py`. Não declara MLflow, rede neural ou
-   pipeline de treino. Validar no Railway: `/health` com `"rag": true` após redeploy.
-8. Acessibilidade WCAG no Android (sem Flutter nesta etapa): tokens de contraste,
-   tipografia mínima e alvos de toque 48 dp ajustados em 02/12/2026. Redução de
-   verbosidade/layout do chat e fidelidade plena ao design system ainda pendentes.
+3. **Login individual Firebase Auth (resto do passo 6) — validado no app**  
+   - Android: Auth e-mail/senha se existir `android/app/google-services.json`
+     (gitignored; exemplo versionado). UI colapsável “Entrar / token”.
+   - Projeto Firebase usado: `fluia-aaac3` (package `com.fluia.fluiagent`).
+   - Railway: `FLUIA_FIREBASE_PROJECT_ID` **e** `FLUIA_FIREBASE_WEB_API_KEY`
+     (obrigatória; `tokeninfo` GET sozinho rejeitava JWT longos).
+   - Validação via Identity Toolkit `accounts:lookup` (`firebase_auth.py`).
+   - Allowlist `FLUIA_FIREBASE_ALLOWED_EMAILS` implementada, **não ativada**.
+   - Sem persistência de chat; contas só no Firebase Authentication.
+   - Usuário confirmou login + envio autenticado funcionando.
 
-**Limitações operacionais:** servidor HTTP padrão e limites em memória são uma
-homologação, não autenticação multiusuário ou teto de custo. Configurar quotas e
-alertas do provedor; orçamento ainda não definido. Mensagens/contexto no modo Gemini
-vão ao Google via Railway; dados reais exigem consentimento e revisão dos termos,
-retenção e exclusão. Não alegar coleta Android, validação científica ou desempenho
-superior de modelo com base nos testes mockados.
+4. **RAG hospedado + MLOps mínimo (passo 7) — validado no app**  
+   - Torch/Chroma **não** na imagem Railway (~1,6 GB local). Adaptação:
+     pack `rag_agente_acao/data/hosted_pack/` (embeddings `gemini-embedding-001`,
+     768 dims) + BM25 + RRF (`hosted_retrieval.py`).
+   - Dockerfile padrão sobe **com RAG**; rollback: `Dockerfile.without-rag`.
+   - `prepare_hosted_pack.py` regenera o pack (precisa `GEMINI_API_KEY` local).
+   - MLOps incremental: manifesto no `/health` + `chat_service/mlops/eval_retrieval.py`
+     (não é MLflow nem treino).
+   - Correção pós-deploy: Gemini preenchia `pensamento` (schema `const ""`) →
+     503 `service_error`; normalização de `const` em `gemini_client.py` +
+     preservação de `reason_code` no `decisor.py` (`a2f0a27`).
+   - Usuário confirmou pergunta aberta com recuperação de chunks no Assistente.
+
+5. **Acessibilidade WCAG parcial no Android (passo 8, só contraste/tipo/toque)**  
+   - Tokens: bolhas do chat com `contentColor` correto (antes ~2,7:1);
+     `onSecondaryContainer` reforçado; `onPrimaryContainer` branco.
+   - Tipografia: `bodySmall`/`labelMedium` ≥ 14sp.
+   - Alvos de toque ≥ 48 dp (`Accessibility.kt`) em botões/sugestões/login.
+   - Flutter **não** feito; enxugar chat / fidelidade ao design system **não** feitos.
+
+6. **Higiene de repositório nesta continuidade**  
+   Commits relevantes (trecho): `71b64f3` … `306fcaf` (auth, RAG, WCAG).
+   Push em origin e fork. `FocusMonitorService.kt` / `FocusPanel.kt` continuam
+   dirty locais (pré-existentes) — **não** misturar sem revisão. Não rastreados:
+   `android/fluia_ui_design_system.zip`, `flutter_poc/`, `google-services.json`.
+
+#### Decisões explícitas do usuário
+
+- Persistência de conversas/dados de usuário: **depois**.
+- Firebase Auth ≠ banco de app; Railway só valida JWT.
+- Remover o chat conversacional foi discutido no grupo: **LLM continua necessária**
+  (requisito Challenge + agente de ação/RAG); Gemini é o provedor hospedado atual.
+- Flutter: **adiar**. Acessibilidade WCAG no Android: **sim**, parcial feita.
+
+#### Pendências recomendadas (próximo agente)
+
+1. **App Distribution / contas do time:** criar demais usuários Firebase; APK com
+   `fluiaChatUrl` HTTPS + `google-services.json`; distribuir. Allowlist opcional.
+2. **UX Assistente:** ainda verboso vs `fluia_ui_design_system/7._assistente_fluia`;
+   enxugar foco/auth/textos sem quebrar auth/RAG.
+3. **Design system:** fontes Red Hat/Commissioner não embutidas; várias telas do
+   mock HTML só parcialmente no Compose; leitor de tela incompleto.
+4. **CORS / clientes web** se houver front hospedado (`FLUIA_CORS_ORIGINS`).
+5. **MLOps / Challenge:** MLflow, MLP/analista colaborativo, avaliação de
+   fidelidade da geração — ainda não implementados.
+6. **Orçamento/quotas** Gemini + Railway; retenção/exclusão se dados reais.
+7. **CI:** job `cloud-image` agora espera `rag=true` no smoke; confirmar verde
+   após `306fcaf`. Sync fork→upstream ainda opt-in / frágil com GITHUB_TOKEN.
+
+#### Como validar rápido
+
+```sh
+curl -sS https://residenciaiacpsfluia-production.up.railway.app/health | python3 -m json.tool
+# Esperado: rag=true, retrieval_backend=hosted, auth_modes com firebase
+
+cd android
+./gradlew :app:installDebug \
+  -PfluiaChatUrl=https://residenciaiacpsfluia-production.up.railway.app/chat
+# Assistente → Entrar Firebase → pergunta aberta → chunks/fontes na resposta
+```
+
+Detalhes de variáveis e auth: `chat_service/README.md`.  
+Design de referência (não totalmente implementado): `android/fluia_ui_design_system/`.
+
+**Limitações:** homologação, não produto validado clinicamente; mensagens/contexto
+no modo Gemini saem do aparelho → Railway → Google; não alegar coleta Android
+completa, superioridade de modelo ou cumprimento pleno do Challenge só com isto.
