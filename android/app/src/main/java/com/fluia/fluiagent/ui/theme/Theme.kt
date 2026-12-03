@@ -92,7 +92,8 @@ fun MyApplicationTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Com
         colorScheme = if (darkTheme) darkColors else lightColors,
         typography = Typography,
         shapes = Shapes(
-            small = RoundedCornerShape(8.dp),
+            // small alimenta OutlinedTextField (login, Metas, chat, etc.): mesmo raio dos campos de e-mail/senha.
+            small = RoundedCornerShape(20.dp),
             medium = RoundedCornerShape(16.dp),
             large = RoundedCornerShape(20.dp),
             extraLarge = RoundedCornerShape(28.dp),

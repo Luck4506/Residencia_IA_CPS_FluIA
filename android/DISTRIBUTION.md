@@ -15,6 +15,9 @@ Não há emulador, teste instrumentado ou avaliação real de LLM nesse workflow
 - JDK 25, SDK `platforms;android-37.0`, Command-line Tools 24.0, Build Tools 36.0.0, Gradle do repositório.
 - Firebase CLI 15.37.0, Node 22. Atualizações de ferramentas são mudanças revisáveis.
 - Variante debug para homologação, endpoint HTTPS Railway e Firebase Auth.
+  Login Firebase é o caminho normal no app. O token compartilhado (`FLUIA_CHAT_TOKEN`)
+  permanece só na área técnica (tela secreta), em memória, como fallback de
+  homologação — ver seção “Autenticação do chat HTTPS” no README da raiz.
 - Mesma chave debug do APK atualmente instalado, conferida pelo SHA-256 do
   certificado. Não gerar chave aleatória no runner: isso impediria atualizações.
 - Version code `10000 + github.run_number`, nome `1.1-ci.<run_number>`.

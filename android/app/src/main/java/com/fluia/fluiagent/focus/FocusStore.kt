@@ -59,6 +59,19 @@ class FocusStore private constructor(context: Context) {
     @Synchronized fun saveConfig(config: FocusConfig, armValidation: Boolean = true) {
         check(mutable.value.session?.status != "ativo") { "Encerre a sessão antes de editar." }
         write(configFile, config.toJson(validationArmed = armValidation))
+        // Nova ativação descarta relatório encerrado/interrompido para permitir outra sessão.
+        val previous = mutable.value.session
+        if (armValidation && previous != null && previous.status != "ativo") {
+            usageFile.delete()
+            mutable.value = mutable.value.copy(
+                config = config,
+                session = null,
+                error = null,
+                configSaved = true,
+                validationArmed = true,
+            )
+            return
+        }
         mutable.value = mutable.value.copy(
             config = config,
             error = null,

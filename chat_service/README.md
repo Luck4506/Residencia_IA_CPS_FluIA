@@ -152,8 +152,10 @@ Após revisar as mudanças pendentes, aplicar deployment e usar Generate Domain.
 inicialização, não uma chamada bem-sucedida ao Google. `/chat` exige o header
 `Authorization: Bearer <FLUIA_CHAT_TOKEN>`; sem ele retorna 401.
 
-O token compartilhado serve somente à homologação controlada. Não embutir em
-APK ou URL. Android já suporta login Firebase e token temporário em memória.
+O token compartilhado (`FLUIA_CHAT_TOKEN`) serve somente à homologação/diagnóstico
+controlado. Não embutir em APK ou URL. No Android, o fluxo normal é login Firebase;
+o token temporário em memória aparece só na área técnica (tela secreta), com texto
+explicativo — ver “Autenticação do chat HTTPS” no README da raiz do produto.
 Flutter e frontend web estão fora do escopo. CORS é uma restrição de navegadores
 para chamadas entre origens diferentes e não é necessário para o Android nativo.
 

@@ -24,6 +24,19 @@ Esta seção prevalece sobre os registros históricos abaixo.
 - UX beta: textos concisos, TalkBack, fonte ampliada, contraste e alvos de toque.
   Fidelidade visual absoluta ao Stitch e fontes específicas não são requisitos.
 
+### Autenticação do chat HTTPS
+
+- **Fluxo normal:** login Firebase na tela inicial (e-mail/senha do time). O ID token
+  vai no `Authorization` das chamadas ao Railway. Em Privacidade: conta conectada +
+  sair, ou atalho “Ir para o login” na sessão guest. Não há painel de token aí.
+- **Área técnica** (toques repetidos em “FluIA”): além de modo demo/dados e rede local,
+  mantém o **token compartilhado** (`FLUIA_CHAT_TOKEN` no backend) só como fallback de
+  homologação/diagnóstico. Fica em memória na sessão, não é embutido no APK e não
+  substitui contas individuais. Há texto explicativo nessa tela.
+- Detalhe de variáveis e validação Firebase no servidor:
+  [chat_service/README.md](chat_service/README.md). Distribuição do APK:
+  [android/DISTRIBUTION.md](android/DISTRIBUTION.md).
+
 ## Agente RAG integrado — 27/11/2026
 
 A ponte agora usa a recuperação híbrida e o motor de decisão de **Agente_Acao@cb66212**,

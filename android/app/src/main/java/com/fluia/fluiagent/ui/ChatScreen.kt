@@ -22,10 +22,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
+import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,19 +80,7 @@ fun ChatScreen(
     LaunchedEffect(model.messages.size) {
         if (model.messages.isNotEmpty()) list.animateScrollToItem(model.messages.lastIndex)
     }
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-        cursorColor = MaterialTheme.colorScheme.primary,
-        focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    val fieldColors = fluiaOutlinedFieldColors()
     Column(
         modifier
             .fillMaxSize()
@@ -218,6 +207,7 @@ fun ChatScreen(
                     enabled = !model.loading && !model.authBusy,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 4,
+                    shape = FluiaTextFieldShape,
                     label = { Text("Sua mensagem") },
                     colors = fieldColors,
                 )
@@ -232,8 +222,9 @@ fun ChatScreen(
 }
 
 /**
- * Login Firebase + token compartilhado (área técnica / privacidade).
- * O chat não embute mais este painel para reduzir poluição visual.
+ * Conta Firebase e, opcionalmente, token compartilhado.
+ * Destinado à área técnica: o produto usa a tela de login; Privacidade só mostra
+ * conta/sair ou atalho para login. O token compartilhado não aparece no fluxo normal.
  */
 @Composable
 internal fun AuthAccessPanel(model: ChatViewModel, showSharedToken: Boolean = true) {
@@ -298,6 +289,8 @@ internal fun AuthAccessPanel(model: ChatViewModel, showSharedToken: Boolean = tr
                         enabled = !model.loading && !model.authBusy,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
+                        shape = FluiaTextFieldShape,
+                        colors = fluiaOutlinedFieldColors(),
                         label = { Text("E-mail do time") },
                     )
                     Spacer(Modifier.height(8.dp))
@@ -308,6 +301,8 @@ internal fun AuthAccessPanel(model: ChatViewModel, showSharedToken: Boolean = tr
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = FluiaTextFieldShape,
+                        colors = fluiaOutlinedFieldColors(),
                         label = { Text("Senha") },
                     )
                     Spacer(Modifier.height(8.dp))
@@ -346,6 +341,8 @@ internal fun AuthAccessPanel(model: ChatViewModel, showSharedToken: Boolean = tr
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
+                            shape = FluiaTextFieldShape,
+                            colors = fluiaOutlinedFieldColors(),
                             label = { Text("Token (só em memória)") },
                         )
                         Spacer(Modifier.height(8.dp))

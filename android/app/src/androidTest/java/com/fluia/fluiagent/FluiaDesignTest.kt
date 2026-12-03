@@ -67,9 +67,9 @@ class FluiaDesignTest {
         click("Excluir histórico de conversas")
         compose.onNodeWithText("Excluir histórico de conversas?").assertIsDisplayed()
         click("Cancelar", false)
-        click("Gerenciar consulta do aparelho")
-        click("Voltar ao FluIA", false)
-        compose.onNodeWithText("Privacidade e configurações").assertExists()
+        // Área técnica só via toques em FluIA; Privacidade usa “Gerenciar acesso às estatísticas”.
+        compose.onNodeWithText("Gerenciar acesso às estatísticas →").assertExists()
+        compose.onNodeWithText("Gerenciar consulta do aparelho").assertDoesNotExist()
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
         compose.onNodeWithText("Privacidade e configurações").assertExists()

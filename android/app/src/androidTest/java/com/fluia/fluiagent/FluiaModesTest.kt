@@ -29,37 +29,62 @@ class FluiaModesTest {
     private var nextResult: UsageResult = success()
 
     private fun success(apps: List<AppUsage> = listOf(AppUsage("test.reader", "Leitor de teste", 4_200_000))) = UsageResult.Success(
-        UsageReport(UsagePeriod(Instant.parse("2026-11-26T03:00:00Z"), Instant.parse("2026-11-26T15:00:00Z")),
-            Instant.parse("2026-11-26T15:00:00Z"), UsageSource.ANDROID_USAGE_STATS, apps))
+        UsageReport(
+            UsagePeriod(Instant.parse("2026-11-26T03:00:00Z"), Instant.parse("2026-11-26T15:00:00Z")),
+            Instant.parse("2026-11-26T15:00:00Z"),
+            UsageSource.ANDROID_USAGE_STATS,
+            apps,
+        ),
+    )
 
-    private fun launch() {
+    private fun runQuery() {
+        queries++
+        state = state.copy(result = nextResult, loading = false)
+    }
+
+    private fun launch(welcomeCompleted: Boolean = true) {
         compose.setContent {
             MyApplicationTheme {
                 Scaffold { padding ->
-                    FluiaApp(remember { ChatViewModel() }, {}, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-                        usageState = state, accessStatus = access,
+                    FluiaApp(
+                        remember { ChatViewModel() },
+                        {},
+                        Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                        usageState = state,
+                        accessStatus = access,
                         onManageAccess = { permissionRequests++ },
-                        onQueryUsage = { queries++; state = state.copy(result = nextResult) },
+                        onQueryUsage = { runQuery() },
                         onClearUsage = { state = UsageUiState(preset = state.preset) },
-                        onSelectPeriod = { state = UsageUiState(preset = it) },
-                        dailyGoal = goal, onSaveDailyGoal = { goal = it },
-                        initialPage = "main", realMode = realMode)
+                        onSelectPeriod = {
+                            state = state.copy(preset = it, result = state.cache[it])
+                            runQuery()
+                        },
+                        onBootstrapUsage = { if (access == UsageAccessStatus.GRANTED && state.result == null) runQuery() },
+                        onRefreshUsageNow = { runQuery() },
+                        dailyGoal = goal,
+                        onSaveDailyGoal = { goal = it },
+                        initialPage = "main",
+                        realMode = realMode,
+                        welcomeCompleted = welcomeCompleted,
+                        sessionEntered = true,
+                    )
                 }
             }
         }
         compose.waitForIdle()
     }
+
     private fun click(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
 
-    @Test fun explicitQueryModesAndNoDuplicateBottomInset() {
+    @Test fun autoBootstrapAndNoDuplicateBottomInset() {
         launch()
         compose.onNodeWithText("Dados de demonstração").assertDoesNotExist()
         compose.onNodeWithText("Você está na demonstração").assertDoesNotExist()
         compose.onNodeWithTag("demo-indicator").assertDoesNotExist()
-        assertEquals(0, queries)
-        click("Consultar uso")
+        assertTrue(queries >= 1)
         compose.onAllNodesWithText("1 h 10 min 0 s").onFirst().assertExists()
         compose.onNodeWithText("Instagram").assertDoesNotExist()
+        compose.onNodeWithText("Consultar uso").assertDoesNotExist()
         val navBounds = compose.onNodeWithTag("app-navigation").getUnclippedBoundsInRoot()
         assertTrue(navBounds.bottom - navBounds.top <= 88.dp)
         val content = compose.onNodeWithTag("fluia-content").fetchSemanticsNode().boundsInRoot
@@ -67,12 +92,9 @@ class FluiaModesTest {
         assertEquals(content.bottom, bar.bottom, 1f)
         compose.runOnIdle { realMode = false }
         compose.onNodeWithTag("demo-indicator").assertIsDisplayed()
-        compose.onNodeWithText("Dados de demonstração").assertDoesNotExist()
         compose.onNodeWithText("3 h 20 min").assertExists()
         compose.runOnIdle { realMode = true }
-        compose.onNodeWithText("Consultar uso").assertExists()
-        compose.onNodeWithText("1 h 10 min 0 s").assertDoesNotExist()
-        assertEquals(1, queries)
+        compose.onNodeWithText("Consultar uso").assertDoesNotExist()
     }
 
     @Test fun deniedRevokedEmptyAndFailureNeverShowExampleData() {
@@ -81,24 +103,25 @@ class FluiaModesTest {
         compose.onNodeWithText("Consultar uso").assertDoesNotExist()
         click("Permitir acesso ao uso")
         assertEquals(1, permissionRequests)
-        assertEquals(0, queries)
         compose.runOnIdle { access = UsageAccessStatus.GRANTED }
+        compose.waitForIdle()
         nextResult = success(emptyList())
-        click("Consultar uso")
+        compose.runOnIdle { runQuery() }
         compose.onNodeWithText("Nenhum registro retornado.", substring = true).assertExists()
         compose.onNodeWithText("0 s").assertDoesNotExist()
         nextResult = UsageResult.Failure("Falha de teste")
-        click("Atualizar uso")
+        compose.runOnIdle { runQuery() }
         compose.onNodeWithText("Falha de teste").assertExists()
         compose.onNodeWithText("3 h 20 min").assertDoesNotExist()
         nextResult = success()
-        click("Atualizar uso")
+        compose.runOnIdle { runQuery() }
         compose.runOnIdle { access = UsageAccessStatus.DENIED }
         compose.onNodeWithText("1 h 10 min 0 s").assertDoesNotExist()
     }
 
-    @Test fun personalGoalIndependentOfDemoAndPeriodChangeDoesNotRead() {
+    @Test fun personalGoalIndependentOfDemoAndPeriodChangeQueries() {
         launch()
+        val before = queries
         compose.onNodeWithText("Metas").performClick()
         compose.onNodeWithText("Objetivo").performScrollTo().performTextReplacement("Descansar melhor")
         compose.onNodeWithText("Salvar e ativar").performScrollTo().performClick()
@@ -113,7 +136,7 @@ class FluiaModesTest {
         compose.onNodeWithText("24h").assertExists()
         compose.onNodeWithText("72h").assertExists()
         click("Últimos 7 dias")
-        assertEquals(0, queries)
+        assertTrue(queries > before)
         compose.runOnIdle { assertEquals(UsagePeriodPreset.LAST_7_DAYS, state.preset) }
         compose.onNodeWithText("Início").performClick()
         compose.runOnIdle { assertEquals(UsagePeriodPreset.TODAY, state.preset) }

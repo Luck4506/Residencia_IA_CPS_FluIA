@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import com.fluia.fluiagent.goals.DailyGoalViewModel
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
                 val screenState = rememberSaveableStateHolder()
                 var showUsage by rememberSaveable { mutableStateOf(false) }
                 var showTools by rememberSaveable { mutableStateOf(false) }
+                var askLocalNetwork by rememberSaveable { mutableStateOf(false) }
                 var realMode by rememberSaveable { mutableStateOf(true) }
                 var welcomeCompleted by remember { mutableStateOf(WelcomeStore.isCompleted(this@MainActivity)) }
                 var sessionEntered by remember {
@@ -170,6 +172,15 @@ class MainActivity : ComponentActivity() {
                                 onQueryUsage = usageViewModel::querySelectedPeriod,
                                 onSelectPeriod = usageViewModel::selectPreset,
                                 onClearUsage = usageViewModel::clearUsage,
+                                refreshProgress = usageViewModel.refreshProgress,
+                                onRefreshUsageNow = usageViewModel::refreshNow,
+                                onBootstrapUsage = {
+                                    if (accessStatus == UsageAccessStatus.GRANTED && realMode) {
+                                        usageViewModel.bootstrapIfNeeded()
+                                    } else {
+                                        usageViewModel.stopAutoRefresh()
+                                    }
+                                },
                                 dailyGoal = dailyGoalModel.goal,
                                 goalBusy = dailyGoalModel.busy,
                                 goalError = dailyGoalModel.error,
@@ -195,18 +206,43 @@ class MainActivity : ComponentActivity() {
                                     sessionEntered = true
                                     guestSession = false
                                 },
+                                onReturnToLogin = {
+                                    SessionEntryStore.clear(this@MainActivity)
+                                    sessionEntered = false
+                                    guestSession = false
+                                },
+                                askLocalNetwork = askLocalNetwork,
                             )
                         }
                     } else Column(
                         Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
-                            .navigationBarsPadding(),
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
-                        TextButton(onClick = { showUsage = false }) { Text("Voltar ao FluIA") }
-                        Text(if (realMode) "Dados do aparelho" else "Demonstração", style = MaterialTheme.typography.titleMedium)
+                        // Voltar à direita: o 7º toque em FluIA não acerta o botão por engano.
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Text("Área técnica", style = MaterialTheme.typography.titleMedium)
+                            TextButton(onClick = { showUsage = false }) { Text("Voltar ao FluIA") }
+                        }
+                        Text(if (realMode) "Dados do aparelho" else "Demonstração", style = MaterialTheme.typography.titleSmall)
                         Row {
                             TextButton(onClick = { setRealMode(false) }) { Text(if (!realMode) "✓ Demonstração" else "Demonstração") }
                             TextButton(onClick = { setRealMode(true) }) { Text(if (realMode) "✓ Dados do aparelho" else "Dados do aparelho") }
                         }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text("Pedir rede local no onboarding", Modifier.weight(1f))
+                            Switch(checked = askLocalNetwork, onCheckedChange = { askLocalNetwork = it })
+                        }
+                        Text(
+                            "Chat HTTPS: o uso normal autentica com login Firebase na tela inicial. " +
+                                "O token compartilhado abaixo é só fallback de homologação/diagnóstico " +
+                                "(em memória nesta sessão; não vai no APK nem substitui contas individuais).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         AuthAccessPanel(chatViewModel)
                         if (chatViewModel.developerRole && chatViewModel.firebaseSignedIn) {
                             Row {

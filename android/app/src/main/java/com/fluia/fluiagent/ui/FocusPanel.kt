@@ -20,6 +20,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.focus.*
 import com.fluia.fluiagent.goals.DailyGoal
+import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
+import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
 import com.fluia.fluiagent.usage.UsageAccessChecker
 import com.fluia.fluiagent.usage.UsageAccessStatus
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +109,7 @@ fun UnifiedGoalsSection(
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val locked = sessionActive || busy || goalBusy
+    val usageGranted = UsageAccessChecker(context).checkAccess() == UsageAccessStatus.GRANTED
 
     fun ensureMonitor() {
         FocusMonitorBootstrap.ensureChannels(context)
@@ -187,6 +190,8 @@ fun UnifiedGoalsSection(
             { objective = it.take(200) },
             enabled = !locked,
             modifier = Modifier.fillMaxWidth(),
+            shape = FluiaTextFieldShape,
+            colors = fluiaOutlinedFieldColors(),
             label = { Text("Objetivo") },
         )
         Text("Tempo da meta / sessão: ${minutesLabel(minutes.toInt())}")
@@ -202,6 +207,8 @@ fun UnifiedGoalsSection(
             { limit = it.take(3) },
             enabled = !locked,
             modifier = Modifier.fillMaxWidth(),
+            shape = FluiaTextFieldShape,
+            colors = fluiaOutlinedFieldColors(),
             label = { Text("Limite fora do foco (minutos)") },
         )
         AllowedAppsPicker(
@@ -214,18 +221,24 @@ fun UnifiedGoalsSection(
         if (sessionActive) {
             Button(
                 onClick = {
-                    context.startService(Intent(context, FocusMonitorService::class.java).setAction(FocusMonitorService.STOP))
+                    // startService (não foreground): o serviço já está em FG; só entrega o STOP.
+                    context.applicationContext.startService(
+                        Intent(context.applicationContext, FocusMonitorService::class.java)
+                            .setAction(FocusMonitorService.STOP),
+                    )
                     message = "Encerrando e salvando a última leitura…"
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Encerrar monitor") }
         } else {
-            TextButton(
-                onClick = {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                        .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
-                },
-            ) { Text("Autorizar acesso ao uso") }
+            if (!usageGranted) {
+                TextButton(
+                    onClick = {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                            .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
+                    },
+                ) { Text("Autorizar acesso ao uso") }
+            }
             Button(
                 onClick = { save(arm = true) },
                 enabled = !locked && objective.isNotBlank() && packages.isNotEmpty(),
@@ -359,17 +372,22 @@ private fun FocusDialog(
                 if (active) {
                     Button(
                         onClick = {
-                            context.startService(Intent(context, FocusMonitorService::class.java).setAction(FocusMonitorService.STOP))
+                            context.applicationContext.startService(
+                                Intent(context.applicationContext, FocusMonitorService::class.java)
+                                    .setAction(FocusMonitorService.STOP),
+                            )
                             message = "Encerrando e salvando a última leitura…"
                         },
                     ) { Text("Encerrar monitor") }
                 } else {
-                    TextButton(
-                        onClick = {
-                            runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                                .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
-                        },
-                    ) { Text("Autorizar acesso ao uso") }
+                    if (UsageAccessChecker(context).checkAccess() != UsageAccessStatus.GRANTED) {
+                        TextButton(
+                            onClick = {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                                    .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
+                            },
+                        ) { Text("Autorizar acesso ao uso") }
+                    }
                     TextButton(
                         onClick = {
                             context.startActivity(

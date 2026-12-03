@@ -27,7 +27,7 @@ class UsageViewModelTest {
     private fun model(repository: UsageRepository) = UsageViewModel(repository, clock, { ZoneOffset.UTC }, dispatcher)
 
     @Test
-    fun `selecionar periodo nao consulta e limpa resultado anterior`() = runTest {
+    fun `selecionar periodo consulta automaticamente e usa cache`() = runTest {
         var calls = 0
         var received: UsagePeriod? = null
         val vm = model(object : UsageRepository {
@@ -39,17 +39,18 @@ class UsageViewModelTest {
         })
         vm.queryToday()
         advanceUntilIdle()
-        vm.selectPreset(UsagePeriodPreset.LAST_72_HOURS)
         assertEquals(1, calls)
-        assertNull(vm.state.result)
-        vm.querySelectedPeriod()
-        // Uma mudança enquanto a leitura está em andamento não troca o rótulo.
+        vm.selectPreset(UsagePeriodPreset.LAST_72_HOURS)
+        // Troca já dispara consulta do novo período.
+        assertEquals(UsagePeriodPreset.LAST_72_HOURS, vm.state.preset)
+        // Enquanto carrega, não troca de novo.
         vm.selectPreset(UsagePeriodPreset.LAST_24_HOURS)
         assertEquals(UsagePeriodPreset.LAST_72_HOURS, vm.state.preset)
         advanceUntilIdle()
         assertEquals(2, calls)
         assertEquals(UsagePeriodPreset.LAST_72_HOURS.resolve(clock.instant(), ZoneOffset.UTC), received)
-        assertEquals(UsagePeriodPreset.LAST_72_HOURS, vm.state.preset)
+        assertTrue(vm.state.cache.containsKey(UsagePeriodPreset.TODAY))
+        assertTrue(vm.state.cache.containsKey(UsagePeriodPreset.LAST_72_HOURS))
     }
 
     @Test
@@ -87,7 +88,8 @@ class UsageViewModelTest {
             }
             vm.queryToday()
             assertTrue(vm.state.loading)
-            assertNull(vm.state.result)
+            // Soft refresh mantém o resultado anterior visível enquanto atualiza.
+            assertNotNull(vm.state.result)
             advanceUntilIdle()
         }
     }

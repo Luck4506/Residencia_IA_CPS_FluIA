@@ -20,12 +20,14 @@ import kotlinx.coroutines.channels.Channel
 /**
  * Monitor determinístico, sem HTTP ou LLM.
  * Na abertura do app fica em espera; só valida distração com [FocusState.validationArmed].
+ * STOP encerra a sessão e o serviço; não reinicia sozinho na mesma execução.
  */
 class FocusMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var job: Job? = null
     @Volatile private var stopAt: Long? = null
+    @Volatile private var stopRequested = false
     private lateinit var store: FocusStore
     private lateinit var notifications: NotificationManager
 
@@ -44,9 +46,14 @@ class FocusMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             STOP -> {
+                stopRequested = true
                 stopAt = System.currentTimeMillis()
                 wake.trySend(Unit)
-                if (job == null) stopSelf()
+                if (job == null) {
+                    notifications.cancel(100)
+                    notifications.cancel(101)
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             ENSURE, null -> Unit
@@ -56,6 +63,8 @@ class FocusMonitorService : Service() {
             wake.trySend(Unit)
             return START_NOT_STICKY
         }
+        stopRequested = false
+        stopAt = null
         try {
             val notification = ongoing(standby = true, "Monitor em espera…")
             if (Build.VERSION.SDK_INT >= 34) {
@@ -73,8 +82,7 @@ class FocusMonitorService : Service() {
 
     private suspend fun runMonitor() {
         try {
-            while (currentCoroutineContext().isActive) {
-                stopAt = null
+            while (currentCoroutineContext().isActive && !stopRequested) {
                 val armed = store.state.value.validationArmed
                 if (!armed) {
                     notifications.notify(100, ongoing(standby = true, "Defina objetivo, tempo e apps em Metas"))
@@ -87,13 +95,25 @@ class FocusMonitorService : Service() {
                     withTimeoutOrNull(5_000) { wake.receive() }
                     continue
                 }
-                val now = System.currentTimeMillis()
-                val config = store.state.value.config
                 val existing = store.state.value.session
                 if (existing?.status == "ativo") {
                     monitor(existing)
+                    if (stopRequested) break
+                    // Sessão terminou por tempo: fica em espera até nova ativação em Metas.
+                    notifications.notify(100, ongoing(standby = true, "Sessão encerrada · ative de novo em Metas"))
+                    waitUntilNewSessionAllowed()
                     continue
                 }
+                if (existing != null) {
+                    // Encerrada/interrompida: não reabre sozinha (bug anterior do STOP).
+                    notifications.notify(100, ongoing(standby = true, "Monitor em espera · ative em Metas"))
+                    waitUntilNewSessionAllowed()
+                    continue
+                }
+                if (stopRequested) break
+                stopAt = null
+                val now = System.currentTimeMillis()
+                val config = store.state.value.config
                 val session = FocusSession(
                     UUID.randomUUID().toString(),
                     config,
@@ -104,13 +124,28 @@ class FocusMonitorService : Service() {
                 notifications.cancel(101)
                 notifications.notify(100, ongoing(standby = false, "Preparando sessão…"))
                 monitor(session)
+                if (stopRequested) break
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             store.interrupted("Monitor interrompido. Confira acesso ao uso, relógio e armazenamento; os dados podem estar incompletos.")
         } finally {
+            job = null
+            notifications.cancel(101)
             stopSelf()
+        }
+    }
+
+    /** Espera disarm/rearm ou limpeza da sessão; STOP interrompe. */
+    private suspend fun waitUntilNewSessionAllowed() {
+        while (currentCoroutineContext().isActive && !stopRequested) {
+            withTimeoutOrNull(5_000) { wake.receive() }
+            if (stopRequested) return
+            if (!store.state.value.validationArmed) return
+            if (store.state.value.session == null) return
+            val status = store.state.value.session?.status
+            if (status == "ativo") return
         }
     }
 
@@ -122,7 +157,7 @@ class FocusMonitorService : Service() {
             packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
         }.getOrNull()
         val neutral = listOfNotNull(packageName, "com.android.systemui", home).toSet()
-        while (currentCoroutineContext().isActive) {
+        while (currentCoroutineContext().isActive && !stopRequested) {
             if (!store.state.value.validationArmed) {
                 store.interrupted("Validação pausada. Ajuste a meta de foco em Metas para retomar.")
                 return
@@ -144,6 +179,7 @@ class FocusMonitorService : Service() {
                 alerted = session.alerted || exceeded,
                 status = if (finished) "encerrado" else "ativo",
                 message = when {
+                    finished && stopAt != null -> "Sessão encerrada por você. Última leitura preservada."
                     finished -> "Sessão encerrada. Última leitura preservada."
                     events.isEmpty() -> "Sem eventos observados; cobertura desconhecida."
                     exceeded -> "Tempo fora dos apps permitidos ultrapassou o limite escolhido."
@@ -167,10 +203,7 @@ class FocusMonitorService : Service() {
                         .build(),
                 )
             }
-            if (finished) {
-                notifications.notify(100, ongoing(standby = true, "Sessão encerrada · ajuste Metas para nova validação"))
-                return
-            }
+            if (finished) return
             notifications.notify(
                 100,
                 ongoing(
@@ -210,10 +243,13 @@ class FocusMonitorService : Service() {
     }
 
     override fun onDestroy() {
+        stopRequested = true
         scope.cancel()
         if (store.state.value.session?.status == "ativo") {
             store.interrupted("Monitor encerrado pelo sistema. Inicie uma nova sessão para retomar.")
         }
+        notifications.cancel(100)
+        notifications.cancel(101)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

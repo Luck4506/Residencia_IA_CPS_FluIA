@@ -9,12 +9,19 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.view.View
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,12 +33,26 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.fluia.fluiagent.R
 import com.fluia.fluiagent.chat.ChatViewModel
 import com.fluia.fluiagent.goals.DailyGoal
 import com.fluia.fluiagent.usage.*
 import androidx.compose.ui.platform.testTag
+import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
+import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
+import com.fluia.fluiagent.ui.theme.minTouchHeight
+import java.time.LocalTime
 
 /** Protótipo local: nenhum dos dados demonstrativos passa pelos repositórios reais. */
 internal val demoApps = listOf("Instagram" to 55, "WhatsApp" to 45, "YouTube" to 40,
@@ -49,6 +70,29 @@ internal fun goalComparison(total: Int, goal: Int, active: Boolean): String = wh
     else -> "${minutesLabel(goal - total)} abaixo da meta que você definiu."
 }
 
+/** Nome amigável a partir do e-mail (parte local), se houver. */
+internal fun displayNameFromEmail(email: String?): String? {
+    val local = email?.substringBefore("@")?.trim().orEmpty()
+    if (local.isEmpty()) return null
+    return local.split('.', '_', '-', ' ')
+        .filter { it.isNotBlank() }
+        .joinToString(" ") { part ->
+            part.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
+        }
+        .takeIf { it.isNotBlank() }
+}
+
+/** Ex.: "Olá Maria, boa tarde!" ou "Olá, boa noite!". */
+internal fun homeGreeting(displayName: String?, hour: Int = LocalTime.now().hour): String {
+    val period = when (hour) {
+        in 5..11 -> "bom dia!"
+        in 12..17 -> "boa tarde!"
+        else -> "boa noite!"
+    }
+    val name = displayName?.trim()?.takeIf { it.isNotEmpty() }
+    return if (name != null) "Olá $name, $period" else "Olá, $period"
+}
+
 @Composable
 fun FluiaApp(
     model: ChatViewModel,
@@ -62,6 +106,9 @@ fun FluiaApp(
     onQueryUsage: () -> Unit = {},
     onSelectPeriod: (UsagePeriodPreset) -> Unit = {},
     onClearUsage: () -> Unit = {},
+    refreshProgress: Float = 0f,
+    onRefreshUsageNow: () -> Unit = onQueryUsage,
+    onBootstrapUsage: () -> Unit = {},
     dailyGoal: DailyGoal? = null,
     goalBusy: Boolean = false,
     goalError: String? = null,
@@ -76,6 +123,8 @@ fun FluiaApp(
     isGuestSession: Boolean = false,
     onEnterAsGuest: () -> Unit = {},
     onEnterWithAccount: () -> Unit = {},
+    onReturnToLogin: () -> Unit = {},
+    askLocalNetwork: Boolean = false,
 ) {
     // Estado do protótipo restaurável em rotação, sem armazenar perfil pessoal em disco.
     var page by rememberSaveable { mutableStateOf(if (sessionEntered) initialPage else "login") }
@@ -113,62 +162,36 @@ fun FluiaApp(
     }
     val titles = if (chatVisible) listOf("Início", "Hábitos", "Metas", "Assistente")
         else listOf("Início", "Hábitos", "Metas")
-    val needsLocalNetwork = Build.VERSION.SDK_INT >= 37
+    val needsLocalNetwork = askLocalNetwork && Build.VERSION.SDK_INT >= 37
     fun permissionGranted(name: String) = ContextCompat.checkSelfPermission(context, name) == PackageManager.PERMISSION_GRANTED
     fun finishWelcome() {
         onWelcomeCompleted()
         welcomeStep = "done"
         page = "main"
+        if (realMode && accessStatus == UsageAccessStatus.GRANTED) onBootstrapUsage()
     }
-    val welcomeAction = remember { mutableStateOf<() -> Unit>({}) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        welcomeStep = "notifications"
-        welcomeAction.value()
+        onRefreshAccess()
     }
     val networkPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        finishWelcome()
+        onRefreshAccess()
     }
-    fun advanceWelcome() {
-        if (page != "welcome" || welcomeCompleted) return
-        val usageStillNeeded = accessStatus != UsageAccessStatus.GRANTED && welcomeStep == "intro"
-        val notificationsNeeded = Build.VERSION.SDK_INT >= 33 && !permissionGranted(Manifest.permission.POST_NOTIFICATIONS)
-        when {
-            usageStillNeeded -> {
-                welcomeStep = "usage"
-                awaitingUsageReturn = true
-                onManageAccess()
-            }
-            welcomeStep == "intro" || welcomeStep == "usage" -> {
-                if (notificationsNeeded) {
-                    welcomeStep = "notifications"
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else if (needsLocalNetwork && !permissionGranted("android.permission.ACCESS_LOCAL_NETWORK")) {
-                    welcomeStep = "network"
-                    networkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK")
-                } else finishWelcome()
-            }
-            welcomeStep == "notifications" -> {
-                if (needsLocalNetwork && !permissionGranted("android.permission.ACCESS_LOCAL_NETWORK")) {
-                    welcomeStep = "network"
-                    networkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK")
-                } else finishWelcome()
-            }
-            else -> finishWelcome()
-        }
-    }
-    welcomeAction.value = { advanceWelcome() }
     LaunchedEffect(resumeTick) {
         if (awaitingUsageReturn && resumeTick > 0) {
             awaitingUsageReturn = false
             onRefreshAccess()
-            advanceWelcome()
         }
     }
     LaunchedEffect(settingsError) {
-        if (settingsError && awaitingUsageReturn) {
-            awaitingUsageReturn = false
-            advanceWelcome()
+        if (settingsError && awaitingUsageReturn) awaitingUsageReturn = false
+    }
+    LaunchedEffect(realMode, accessStatus, welcomeCompleted, page) {
+        if (realMode && welcomeCompleted && page == "main" && accessStatus == UsageAccessStatus.GRANTED) {
+            onBootstrapUsage()
         }
+    }
+    LaunchedEffect(sessionEntered) {
+        if (!sessionEntered && page != "login") page = "login"
     }
     val suggestion = remember(realMode, goal, active, objective, dailyGoal, usageState.result) {
         if (!realMode) buildSuggestion(200, goal, active, objective,
@@ -186,16 +209,21 @@ fun FluiaApp(
     fun afterLogin() {
         page = if (welcomeCompleted) "main" else "welcome"
     }
+    val introPages = setOf("welcome", "objectives", "transparency", "permission")
     fun back() {
-        page = when (page) {
-            "objectives" -> "welcome"
-            "transparency" -> "welcome"
-            "permission" -> permissionReturn
-            "login" -> "login"
-            else -> "main"
+        when (page) {
+            "welcome" -> {
+                onReturnToLogin()
+                page = "login"
+            }
+            "objectives" -> page = "welcome"
+            "transparency" -> page = "objectives"
+            "permission" -> page = permissionReturn
+            "login" -> Unit
+            else -> page = "main"
         }
     }
-    BackHandler(page != "welcome" && page != "login" && (page != "main" || tab != 0)) {
+    BackHandler(page != "login" && (page != "main" || tab != 0)) {
         if (page == "main") tab = 0 else back()
     }
     LaunchedEffect(sessionEntered, model.firebaseSignedIn) {
@@ -213,12 +241,28 @@ fun FluiaApp(
             .then(if (page == "main") Modifier else Modifier.windowInsetsPadding(bottomInset))
             .testTag("fluia-content"),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            if (page !in listOf("main", "welcome", "login")) TextButton(onClick = { back() }) { Text("‹ Voltar") }
-            else FluiaWordmark(showDemoMark = !realMode, onOpenDeveloper = onOpenUsage)
-            if (page == "main") TextButton(onClick = { page = "privacy" }) { Text("Privacidade") }
-            else if (page != "login") BadgeLabel(if (page == "live") "Conectado" else "Protótipo")
+        // Login já traz a marca no centro; o topo fica só nas demais telas.
+        if (page != "login") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                when {
+                    page in introPages -> SoftBackButton(onClick = { back() })
+                    page == "main" -> FluiaWordmark(
+                        showDemoMark = !realMode,
+                        onOpenDeveloper = onOpenUsage,
+                    )
+                    else -> TextButton(onClick = { back() }) { Text("‹ Voltar") }
+                }
+                when {
+                    page == "main" -> TextButton(onClick = { page = "privacy" }) { Text("Privacidade") }
+                    page in introPages -> FluiaAppMark()
+                    page == "live" -> BadgeLabel("Conectado")
+                    // Sem rótulo "Protótipo" no topo (detalhe da sugestão, privacidade, etc.).
+                }
+            }
         }
         if (chatVisible && (page == "live" || (page == "main" && tab == 3))) {
             val consulted = (usageState.result as? UsageResult.Success)
@@ -240,41 +284,48 @@ fun FluiaApp(
                         illustrative = !realMode,
                     )
                 })
+        } else if (page == "login") {
+            LoginScreen(
+                model = model,
+                isGuestSession = isGuestSession,
+                onGuest = {
+                    onEnterAsGuest()
+                    afterLogin()
+                },
+                onSignedIn = {
+                    onEnterWithAccount()
+                    afterLogin()
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+            )
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(contentScroll).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 when (page) {
-                    "login" -> LoginScreen(
-                        model = model,
-                        isGuestSession = isGuestSession,
-                        onGuest = {
-                            onEnterAsGuest()
-                            afterLogin()
-                        },
-                        onSignedIn = {
-                            onEnterWithAccount()
-                            afterLogin()
-                        },
-                    )
                     "welcome" -> {
-                        Text("Mais clareza sobre seus hábitos digitais.", style = MaterialTheme.typography.displayMedium)
-                        Text("O FluIA ajuda a ver como você usa o celular, comparar com metas que você escolhe e refletir sobre mudanças pequenas.")
-                        Notice("Vamos pedir algumas autorizações, nesta ordem. Você pode recusar qualquer uma e continuar. O monitor sobe em espera; a validação de foco só começa depois que você define a sessão em Metas. Consultas de uso continuam manuais.")
-                        Text(buildString {
-                            append("1. Uso dos aplicativos — o tempo em primeiro plano, sem mensagens, fotos ou senhas.\n")
-                            append("2. Notificações — para avisos que você escolher receber.")
-                            if (needsLocalNetwork) append("\n3. Rede local — para o assistente conversar com o computador.")
-                        })
-                        if (welcomeCompleted) PrimaryAction("Voltar ao FluIA") { page = "main" }
-                        else {
-                            Text(when (welcomeStep) {
-                                "usage" -> "Abra o FluIA em Acesso ao uso e permita a leitura. Ao voltar, seguimos para a próxima."
-                                "notifications" -> "Agora, as notificações."
-                                "network" -> "Por último, a rede local."
-                                else -> "Toque em Continuar para começar pelos pedidos."
-                            }, style = MaterialTheme.typography.bodySmall)
-                            if (welcomeStep == "intro") PrimaryAction("Continuar") { advanceWelcome() }
-                        }
+                        PermissionsSetupScreen(
+                            accessStatus = accessStatus,
+                            settingsError = settingsError,
+                            notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                                permissionGranted(Manifest.permission.POST_NOTIFICATIONS),
+                            showLocalNetwork = needsLocalNetwork,
+                            localNetworkGranted = !needsLocalNetwork ||
+                                permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
+                            welcomeCompleted = welcomeCompleted,
+                            onOpenUsageSettings = {
+                                awaitingUsageReturn = true
+                                onManageAccess()
+                            },
+                            onRefreshAccess = onRefreshAccess,
+                            onRequestNotifications = {
+                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            },
+                            onRequestLocalNetwork = {
+                                networkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                            },
+                            onContinue = { finishWelcome() },
+                            onBackToMain = { page = "main" },
+                        )
                     }
                     "objectives" -> {
                         BadgeLabel("Etapa 1 de 2")
@@ -285,7 +336,16 @@ fun FluiaApp(
                                 selected = if (option in selected) selected - option else selected + option
                             }, label = { Text(option, Modifier.padding(vertical = 10.dp)) }, modifier = Modifier.fillMaxWidth())
                         }
-                        if ("Definir meu próprio objetivo" in selected) OutlinedTextField(objective, { objective = it.take(200) }, label = { Text("Seu objetivo pessoal") }, modifier = Modifier.fillMaxWidth())
+                        if ("Definir meu próprio objetivo" in selected) {
+                            OutlinedTextField(
+                                objective,
+                                { objective = it.take(200) },
+                                label = { Text("Seu objetivo pessoal") },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = FluiaTextFieldShape,
+                                colors = fluiaOutlinedFieldColors(),
+                            )
+                        }
                         PrimaryAction("Continuar") {
                             if ("Definir meu próprio objetivo" !in selected && selected.isNotEmpty()) objective = selected.joinToString("; ")
                             page = "transparency"
@@ -309,17 +369,29 @@ fun FluiaApp(
                         TextButton(onClick = { permissionReturn = page; page = "permission" }) { Text("Sobre o acesso às estatísticas") }
                     }
                     "permission" -> {
-                        Heading("Acesso às estatísticas de uso", "O Android permite consultar o tempo em primeiro plano por aplicativo.")
-                        Notice("Autorizar não inicia uma leitura. Em Dados do aparelho, toque em Consultar uso. Essa consulta fica no aparelho, em memória, e não é enviada ao assistente.")
-                        Text(when (accessStatus) {
-                            UsageAccessStatus.GRANTED -> "Acesso autorizado"
-                            UsageAccessStatus.DENIED -> "Acesso ainda não autorizado"
-                            UsageAccessStatus.UNAVAILABLE -> "Não foi possível verificar o acesso"
-                        })
-                        PrimaryAction("Gerenciar acesso no Android", onManageAccess)
-                        TextButton(onClick = onRefreshAccess) { Text("Verificar autorização novamente") }
-                        if (settingsError) Text("Não foi possível abrir os ajustes. Procure Acesso ao uso nas configurações do Android.")
-                        TextButton(onClick = { page = permissionReturn }) { Text("Voltar") }
+                        PermissionsSetupScreen(
+                            accessStatus = accessStatus,
+                            settingsError = settingsError,
+                            notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                                permissionGranted(Manifest.permission.POST_NOTIFICATIONS),
+                            showLocalNetwork = needsLocalNetwork,
+                            localNetworkGranted = !needsLocalNetwork ||
+                                permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
+                            welcomeCompleted = true,
+                            compact = true,
+                            onOpenUsageSettings = onManageAccess,
+                            onRefreshAccess = onRefreshAccess,
+                            onRequestNotifications = {
+                                if (Build.VERSION.SDK_INT >= 33) {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            onRequestLocalNetwork = {
+                                networkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                            },
+                            onContinue = { page = permissionReturn },
+                            onBackToMain = { page = permissionReturn },
+                        )
                     }
                     "main" -> {
                         if (realMode) {
@@ -329,28 +401,161 @@ fun FluiaApp(
                                         usageState, accessStatus, settingsError, tab == 1, dailyGoal,
                                         onManageAccess, onRefreshAccess, onQueryUsage, onSelectPeriod,
                                         onDefineGoal = { tab = 2 },
+                                        onOpenHabits = { tab = 1 },
+                                        refreshProgress = refreshProgress,
+                                        onRefreshNow = onRefreshUsageNow,
+                                        userName = if (model.firebaseSignedIn) {
+                                            displayNameFromEmail(model.firebaseEmail)
+                                        } else {
+                                            null
+                                        },
+                                        suggestionSlot = if (tab == 0) {
+                                            {
+                                                suggestion?.let {
+                                                    if (!dismissed) {
+                                                        SuggestionCard(
+                                                            it,
+                                                            onWhy = { page = "sources" },
+                                                            onTalk = if (chatVisible) ({ tab = 3 }) else null,
+                                                            onDismiss = { dismissed = true },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else null,
                                     )
-                                    if (tab == 0) suggestion?.let { if (!dismissed) SuggestionCard(it, onWhy = { page = "sources" }, onTalk = if (chatVisible) ({ tab = 3 }) else null, onDismiss = { dismissed = true }) }
                                 }
                                 2 -> RealGoalsContent(dailyGoal, goalBusy, goalError, onSaveDailyGoal,
                                     onDelete = { confirmClearGoal = true })
                             }
                         } else when (tab) {
                             0 -> {
-                                Heading("Olá, que bom ter você aqui", "Veja como está o uso de hoje em relação à sua meta.")
+                                Heading(
+                                    homeGreeting(
+                                        if (model.firebaseSignedIn) displayNameFromEmail(model.firebaseEmail) else null,
+                                    ),
+                                    "Veja como está o seu uso hoje em relação à sua meta.",
+                                )
                                 Panel {
-                                    Text("Uso de hoje", style = MaterialTheme.typography.titleMedium)
-                                    Text(minutesLabel(demoApps.sumOf { it.second }), style = MaterialTheme.typography.displayLarge)
-                                    Text(if (active) "Meta diária: ${minutesLabel(goal)}" else "Meta pausada", style = MaterialTheme.typography.labelLarge)
-                                    LinearProgressIndicator(progress = { (200f / goal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp))
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "Uso de hoje",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        BadgeLabel(if (active) "Meta diária: ${minutesLabel(goal)}" else "Meta pausada")
+                                    }
+                                    Text(
+                                        minutesLabel(demoApps.sumOf { it.second }),
+                                        style = MaterialTheme.typography.displayMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
                                     Text(goalComparison(200, goal, active), style = MaterialTheme.typography.bodyMedium)
+                                    val ratio = if (!active || goal <= 0) 0f else (200f / goal).coerceAtLeast(0f)
+                                    val within = ratio.coerceIn(0f, 1f)
+                                    val overShare = if (ratio > 1f) ((ratio - 1f) / ratio).coerceIn(0f, 0.4f) else 0f
+                                    val withinShare = if (ratio > 1f) 1f - overShare else within
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Box(Modifier.fillMaxWidth().height(10.dp)) {
+                                            Surface(
+                                                Modifier.fillMaxSize(),
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                            ) {}
+                                            Row(Modifier.fillMaxSize()) {
+                                                if (withinShare > 0f) {
+                                                    Box(Modifier.fillMaxHeight().weight(withinShare)) {
+                                                        Surface(
+                                                            Modifier.fillMaxSize(),
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            shape = CircleShape,
+                                                        ) {}
+                                                    }
+                                                }
+                                                if (overShare > 0f) {
+                                                    Box(Modifier.fillMaxHeight().weight(overShare)) {
+                                                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.secondary) {}
+                                                    }
+                                                }
+                                                if (ratio < 1f) {
+                                                    Spacer(Modifier.weight((1f - within).coerceAtLeast(0.001f)))
+                                                }
+                                            }
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("0 h", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                "Meta: ${minutesLabel(goal)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
                                 }
-                                suggestion?.let { if (!dismissed) SuggestionCard(it, onWhy = { page = "sources" }, onTalk = if (chatVisible) ({ tab = 3 }) else null, onDismiss = { dismissed = true }) }
-                                Heading("Mais utilizados hoje", "Os 3 aplicativos principais de um total de 3 h 20 min.")
-                                AppRows(demoApps.take(3))
-                                TextButton(onClick = { tab = 1 }) { Text("Ver detalhes dos hábitos →") }
+                                suggestion?.let {
+                                    if (!dismissed) {
+                                        SuggestionCard(
+                                            it,
+                                            onWhy = { page = "sources" },
+                                            onTalk = if (chatVisible) ({ tab = 3 }) else null,
+                                            onDismiss = { dismissed = true },
+                                        )
+                                    }
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Mais utilizados hoje", style = MaterialTheme.typography.titleLarge)
+                                    TextButton(onClick = { tab = 1 }) { Text("Ver detalhes ›") }
+                                }
+                                // Início: um card com a lista (padrão do design); detalhe fica em Hábitos.
+                                val homeApps = demoApps.take(3)
+                                val homeTotal = demoApps.sumOf { it.second }
+                                Panel {
+                                    homeApps.forEachIndexed { index, app ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(
+                                                    shape = MaterialTheme.shapes.medium,
+                                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                                ) {
+                                                    Text(
+                                                        app.first.take(2).uppercase(),
+                                                        Modifier.padding(10.dp),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                    )
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Text(app.first, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                                Text("${app.second} min", style = MaterialTheme.typography.bodyLarge)
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { (app.second.toFloat() / homeTotal).coerceIn(0f, 1f) },
+                                                modifier = Modifier.fillMaxWidth().height(6.dp),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            )
+                                            if (index < homeApps.lastIndex) {
+                                                HorizontalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        "Mostrando os ${homeApps.size} aplicativos principais de um total de ${minutesLabel(homeTotal)} hoje.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                            1 -> HabitsScreen()
+                            1 -> HabitsScreen(goalMinutes = goal, goalActive = active)
                             2 -> UnifiedGoalsSection(
                                 dailyGoal = runCatching {
                                     DailyGoal(goal.coerceIn(30, 240), objective, active)
@@ -371,7 +576,7 @@ fun FluiaApp(
                         }
                     }
                     "sources" -> {
-                        Heading("Por que essa sugestão?", "A observação e a sugestão são coisas diferentes.")
+                        Heading("Por que essa sugestão?", "Os passos que sustentam essa ideia.")
                         val current = suggestion
                         if (current == null) Notice("Ainda não há sugestão. Consulte o uso de hoje para comparar com a sua meta.")
                         else {
@@ -387,12 +592,27 @@ fun FluiaApp(
                     }
                     "privacy" -> {
                         Heading("Privacidade e configurações", "Você decide como explorar o FluIA.")
-                        if (isGuestSession && !model.firebaseSignedIn) {
-                            Notice("Você está usando o FluIA sem login. Conta e token avançado ficam em Privacidade ou na área técnica.")
+                        if (model.firebaseSignedIn) {
+                            Panel {
+                                Text("Conta conectada", style = MaterialTheme.typography.titleMedium)
+                                Text(model.firebaseEmail ?: "Conta do time")
+                                TextButton(
+                                    onClick = model::signOut,
+                                    enabled = !model.loading && !model.authBusy,
+                                ) { Text("Sair da conta") }
+                            }
+                        } else if (isGuestSession) {
+                            Panel {
+                                Text("Sessão sem login", style = MaterialTheme.typography.titleMedium)
+                                Text("Para entrar com a conta do time depois, use o botão abaixo.")
+                                PrimaryAction("Ir para o login") {
+                                    onReturnToLogin()
+                                    page = "login"
+                                }
+                            }
                         }
-                        AuthAccessPanel(model, showSharedToken = true)
                         model.error?.let { Text(it) }
-                        Notice(if (realMode) "Modo Dados do aparelho. As leituras são locais e manuais. Não são anexadas automaticamente ao chat."
+                        Notice(if (realMode) "Modo Dados do aparelho. As leituras são locais e o app atualiza o uso sozinho neste aparelho. Elas não são anexadas automaticamente ao chat."
                             else "Modo Demonstração. Os exemplos fictícios não alteram seus dados nem sua meta pessoal.")
                         Panel {
                             Text("Permissões e preferências", style = MaterialTheme.typography.titleLarge)
@@ -409,12 +629,14 @@ fun FluiaApp(
                             TextButton(onClick = { confirmDelete = true }, enabled = !model.loading) { Text("Excluir histórico de conversas", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { confirmClearUsage = true }) { Text("Limpar dados de uso consultados") }
                             TextButton(onClick = { confirmClearGoal = true }, enabled = !goalBusy && dailyGoal != null) { Text("Excluir meta pessoal") }
-                            TextButton(onClick = { onOpenUsage() }) { Text("Gerenciar consulta do aparelho") }
                             Text("Status do monitor (detalhes técnicos). Ajuste a validação em Metas.", style = MaterialTheme.typography.bodySmall)
                             FocusPanel()
                             Text("Os dados fictícios do resumo não são um histórico coletado. O relatório real de foco pode ser apagado no painel da sessão após encerrar o monitor.", style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Protótipo Alpha 1. Não realiza diagnósticos, mas sim, tenta classificar possibilidades de melhorias pessoais para bem estar digital.", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "O FluIA não realiza diagnósticos; sugere possibilidades de melhoria no bem-estar digital.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                         TextButton(onClick = { page = "welcome" }) { Text("Rever apresentação") }
                     }
                 }
@@ -456,16 +678,76 @@ fun FluiaApp(
 }
 
 @Composable
-private fun HabitsScreen() {
+private fun HabitsScreen(goalMinutes: Int, goalActive: Boolean) {
     var weekly by rememberSaveable { mutableStateOf(false) }
     Heading("Hábitos", if (weekly) "Últimos 7 dias fictícios, incluindo hoje." else "Hoje, de 00h até 21h. Exemplo simulado.")
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FilterChip(!weekly, { weekly = false }, label = { Text("Dia") })
         FilterChip(weekly, { weekly = true }, label = { Text("Semana") })
     }
+    // Mesmo estilo do card "Uso de hoje" da inicial.
+    val demoTotal = if (weekly) demoWeek.sum() / demoWeek.size else 200
     Panel {
-        Text(if (weekly) "Média diária na semana" else "Total do dia", style = MaterialTheme.typography.titleMedium)
-        Text(minutesLabel(if (weekly) demoWeek.sum() / demoWeek.size else 200), style = MaterialTheme.typography.displayMedium)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (weekly) "Média diária na semana" else "Uso de hoje",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BadgeLabel(if (goalActive) "Meta diária: ${minutesLabel(goalMinutes)}" else "Meta pausada")
+        }
+        Text(
+            minutesLabel(demoTotal),
+            style = MaterialTheme.typography.displayMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (!weekly) {
+            Text(goalComparison(demoTotal, goalMinutes, goalActive), style = MaterialTheme.typography.bodyMedium)
+            val ratio = if (!goalActive || goalMinutes <= 0) 0f else (demoTotal.toFloat() / goalMinutes).coerceAtLeast(0f)
+            val within = ratio.coerceIn(0f, 1f)
+            val overShare = if (ratio > 1f) ((ratio - 1f) / ratio).coerceIn(0f, 0.4f) else 0f
+            val withinShare = if (ratio > 1f) 1f - overShare else within
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().height(10.dp)) {
+                    Surface(
+                        Modifier.fillMaxSize(),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {}
+                    Row(Modifier.fillMaxSize()) {
+                        if (withinShare > 0f) {
+                            Box(Modifier.fillMaxHeight().weight(withinShare)) {
+                                Surface(
+                                    Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = CircleShape,
+                                ) {}
+                            }
+                        }
+                        if (overShare > 0f) {
+                            Box(Modifier.fillMaxHeight().weight(overShare)) {
+                                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.secondary) {}
+                            }
+                        }
+                        if (ratio < 1f) {
+                            Spacer(Modifier.weight((1f - within).coerceAtLeast(0.001f)))
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("0 h", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Meta: ${minutesLabel(goalMinutes)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         val values = if (weekly) demoWeek else listOf(35, 65, 80, 20)
         val labels = if (weekly) listOf("S", "T", "Q", "Q", "S", "S", "Hoje") else listOf("Manhã", "Tarde", "Noite", "Madr.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
@@ -480,8 +762,58 @@ private fun HabitsScreen() {
             }
         }
     }
-    if (!weekly) { Heading("Uso por aplicativo", "Toque para ver o detalhe."); AppRows(demoApps) }
-    else Text("Total da semana: ${minutesLabel(demoWeek.sum())}. Valores ilustrativos, sem consulta ao aparelho.")
+    if (!weekly) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Uso por aplicativo", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Toque para detalhar",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Hábitos: um card por app (detalhamento), diferente do Início.
+        var detail by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        val total = demoApps.sumOf { it.second }
+        demoApps.forEach { app ->
+            Panel {
+                TextButton(
+                    onClick = { detail = app },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Text(app.first.take(2).uppercase(), Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(app.first, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text("${app.second} min")
+                    Text("  ›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Panel(tonal = true) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Total detalhado", style = MaterialTheme.typography.titleMedium)
+                Text(minutesLabel(total), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        detail?.let { app ->
+            AlertDialog(
+                onDismissRequest = { detail = null },
+                title = { Text(app.first) },
+                text = {
+                    Text("${app.second} min neste dia fictício. Não há histórico real de aberturas ou horários neste exemplo.")
+                },
+                confirmButton = { TextButton(onClick = { detail = null }) { Text("Fechar") } },
+            )
+        }
+    } else {
+        Text("Total da semana: ${minutesLabel(demoWeek.sum())}. Valores ilustrativos, sem consulta ao aparelho.")
+    }
 }
 
 @Composable
@@ -490,94 +822,325 @@ private fun LoginScreen(
     isGuestSession: Boolean,
     onGuest: () -> Unit,
     onSignedIn: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var loginExpanded by rememberSaveable { mutableStateOf(false) }
+    val view = LocalView.current
+    val scroll = rememberScrollState()
+    DisposableEffect(Unit) {
+        val previous = view.importantForAutofill
+        if (Build.VERSION.SDK_INT >= 26) {
+            view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = previous
+        }
+    }
     LaunchedEffect(model.firebaseSignedIn) {
         if (model.firebaseSignedIn) onSignedIn()
     }
-    Heading("Entrar no FluIA", "Use a conta do time ou continue sem login por enquanto.")
-    Panel {
-        Text("Conta do time", style = MaterialTheme.typography.titleLarge)
-        if (!model.firebaseAvailable) {
-            Text(
-                "Firebase Auth não está disponível neste build. Você pode continuar sem login.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else {
-            OutlinedTextField(
-                email,
-                { email = it.take(200) },
-                enabled = !model.authBusy,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("E-mail") },
-            )
-            OutlinedTextField(
-                password,
-                { password = it.take(200) },
-                enabled = !model.authBusy,
-                singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Senha") },
-            )
-            Button(
-                onClick = {
-                    model.signIn(email, password)
-                    password = ""
-                },
-                enabled = !model.authBusy && email.isNotBlank() && password.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text(if (model.authBusy) "Entrando…" else "Entrar", style = MaterialTheme.typography.labelLarge) }
-        }
-        model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    }
-    Panel(tonal = true) {
-        Text("Usar sem login", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Opção temporária para explorar o app. Recursos autenticados do assistente pedem conta depois.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        OutlinedButton(
-            onClick = onGuest,
-            enabled = !model.authBusy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text("Continuar sem login", style = MaterialTheme.typography.labelLarge) }
-        if (isGuestSession) {
-            Text("Você já estava em modo sem login neste aparelho.", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    Text(
-        "Token compartilhado de homologação continua só na área técnica (sete toques em FluIA).",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun AppRows(apps: List<Pair<String, Int>>) {
-    var detail by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    Panel {
-        apps.forEach { app ->
-            TextButton(onClick = { detail = app }, contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.fillMaxWidth()) {
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Text(app.first.take(2).uppercase(), Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium)
+    // Ao expandir, o bloco cresce e o logo sobe; enquanto cabe, fica centralizado.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = maxHeight)
+                .verticalScroll(scroll)
+                .imePadding()
+                .padding(vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(88.dp),
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("❋", style = MaterialTheme.typography.displaySmall)
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Text(app.first, Modifier.weight(1f))
-                Text("${app.second} min  ›")
+                Text("FluIA", style = MaterialTheme.typography.displayMedium)
+                Text(
+                    "Mais clareza sobre seus hábitos digitais, no seu ritmo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+                Spacer(Modifier.height(4.dp))
+                if (!model.firebaseAvailable) {
+                    Text(
+                        "Login com conta indisponível neste build.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    AnimatedVisibility(
+                        visible = loginExpanded,
+                        enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
+                        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OutlinedTextField(
+                                email,
+                                { email = it.take(200) },
+                                enabled = !model.authBusy,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = FluiaTextFieldShape,
+                                colors = fluiaOutlinedFieldColors(),
+                                placeholder = { Text("seuemail@exemplo.com") },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next,
+                                    autoCorrectEnabled = false,
+                                ),
+                            )
+                            OutlinedTextField(
+                                password,
+                                { password = it.take(200) },
+                                enabled = !model.authBusy,
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = FluiaTextFieldShape,
+                                colors = fluiaOutlinedFieldColors(),
+                                placeholder = { Text("Digite sua senha") },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done,
+                                    autoCorrectEnabled = false,
+                                ),
+                            )
+                            // Backlog: recuperação de senha ainda sem fluxo.
+                            TextButton(
+                                onClick = {},
+                                enabled = !model.authBusy,
+                                modifier = Modifier.align(Alignment.End),
+                            ) {
+                                Text("Esqueci minha senha", style = MaterialTheme.typography.labelLarge)
+                            }
+                            model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (!loginExpanded) {
+                                loginExpanded = true
+                            } else {
+                                model.signIn(email, password)
+                                password = ""
+                            }
+                        },
+                        enabled = !model.authBusy && (!loginExpanded || (email.isNotBlank() && password.isNotBlank())),
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            when {
+                                model.authBusy -> "Entrando…"
+                                loginExpanded -> "Entrar"
+                                else -> "Login"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+                Button(
+                    onClick = onGuest,
+                    enabled = !model.authBusy,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                ) { Text("Continuar sem login", style = MaterialTheme.typography.labelLarge) }
+                // Backlog: criação de conta ainda sem fluxo.
+                TextButton(onClick = {}, enabled = !model.authBusy) {
+                    Text(
+                        "Criar conta",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
     }
-    detail?.let { app -> AlertDialog(onDismissRequest = { detail = null }, title = { Text(app.first) },
-        text = { Text("${app.second} min neste dia fictício. Não há histórico real de aberturas ou horários neste exemplo.") },
-        confirmButton = { TextButton(onClick = { detail = null }) { Text("Fechar") } }) }
 }
 
 @Composable
-internal fun Heading(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun PermissionsSetupScreen(
+    accessStatus: UsageAccessStatus,
+    settingsError: Boolean,
+    notificationsGranted: Boolean,
+    showLocalNetwork: Boolean,
+    localNetworkGranted: Boolean,
+    welcomeCompleted: Boolean,
+    onOpenUsageSettings: () -> Unit,
+    onRefreshAccess: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onRequestLocalNetwork: () -> Unit,
+    onContinue: () -> Unit,
+    onBackToMain: () -> Unit,
+    compact: Boolean = false,
+) {
+    if (!compact) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.primary,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.size(64.dp),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_admin_panel_settings),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+        }
+        Text("Autorizar acessos do FluIA", style = MaterialTheme.typography.headlineLarge)
+        Text(
+            "O acesso ao uso dos aplicativos é necessário para o app funcionar com dados reais.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    } else {
+        Heading("Autorizações", "Estado atual das permissões usadas pelo FluIA.")
+    }
+    PermissionStatusCard(
+        title = "Estatísticas de uso",
+        granted = accessStatus == UsageAccessStatus.GRANTED,
+        statusLabel = when (accessStatus) {
+            UsageAccessStatus.GRANTED -> "Concedida"
+            UsageAccessStatus.DENIED -> "Não concedida"
+            UsageAccessStatus.UNAVAILABLE -> "Indisponível"
+        },
+        description = "Lê o tempo em primeiro plano por aplicativo, sem mensagens, fotos ou senhas. Necessária para Início, Hábitos e o monitor de foco.",
+        actionLabel = "Abrir ajustes do Android",
+        onAction = onOpenUsageSettings,
+    )
+    if (Build.VERSION.SDK_INT >= 33) {
+        PermissionStatusCard(
+            title = "Notificações",
+            granted = notificationsGranted,
+            statusLabel = if (notificationsGranted) "Concedida" else "Não concedida",
+            description = "Mantém o monitor visível e avisa quando o limite fora do foco é ultrapassado.",
+            actionLabel = if (notificationsGranted) null else "Permitir notificações",
+            onAction = onRequestNotifications,
+        )
+    }
+    if (showLocalNetwork) {
+        PermissionStatusCard(
+            title = "Rede local",
+            granted = localNetworkGranted,
+            statusLabel = if (localNetworkGranted) "Concedida" else "Não concedida",
+            description = "Só para desenvolvimento: conversar com o Ollama no computador. Ativada pela área técnica.",
+            actionLabel = if (localNetworkGranted) null else "Permitir rede local",
+            onAction = onRequestLocalNetwork,
+        )
+    }
+    // Uso exige sair do app; o botão só faz sentido enquanto ele ainda não foi concedido.
+    if (accessStatus != UsageAccessStatus.GRANTED) {
+        TextButton(onClick = onRefreshAccess, modifier = Modifier.minTouchHeight()) {
+            Text("Verificar permissões novamente")
+        }
+    }
+    if (settingsError) {
+        Text(
+            "Não foi possível abrir os ajustes. Procure Acesso ao uso nas configurações do Android.",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    val canEnter = accessStatus == UsageAccessStatus.GRANTED
+    fun requestMissingPermissions() {
+        if (accessStatus != UsageAccessStatus.GRANTED) onOpenUsageSettings()
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) onRequestNotifications()
+        if (showLocalNetwork && !localNetworkGranted) onRequestLocalNetwork()
+    }
+    if (welcomeCompleted && compact) {
+        PrimaryAction("Voltar") { onBackToMain() }
+    } else if (welcomeCompleted) {
+        PrimaryAction("Voltar ao FluIA") { onBackToMain() }
+    } else {
+        Button(
+            onClick = {
+                if (!canEnter ||
+                    (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) ||
+                    (showLocalNetwork && !localNetworkGranted)
+                ) {
+                    requestMissingPermissions()
+                }
+                if (canEnter) onContinue()
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text("Continuar", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun PermissionStatusCard(
+    title: String,
+    granted: Boolean,
+    statusLabel: String,
+    description: String,
+    actionLabel: String?,
+    onAction: () -> Unit,
+) {
+    Panel {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Surface(
+                shape = CircleShape,
+                color = if (granted) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (granted) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Text(
+                    statusLabel,
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        Text(description, style = MaterialTheme.typography.bodyMedium)
+        if (actionLabel != null) {
+            Button(
+                onClick = onAction,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) { Text(actionLabel, style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+}
+
+@Composable
+internal fun Heading(title: String, subtitle: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.headlineLarge)
         Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
@@ -620,13 +1183,51 @@ internal fun PrimaryAction(label: String, action: () -> Unit) {
     ) { Text(label, style = MaterialTheme.typography.labelLarge) }
 }
 
+/** Voltar em círculo com sobretom suave do fundo (telas de introdução). */
+@Composable
+private fun SoftBackButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val color = LocalContentColor.current
+            Canvas(Modifier.size(22.dp)) {
+                val u = size.minDimension / 24f
+                drawPath(
+                    Path().apply {
+                        moveTo(15f * u, 6f * u)
+                        lineTo(9f * u, 12f * u)
+                        lineTo(15f * u, 18f * u)
+                    },
+                    color = color,
+                    style = Stroke(width = 2.2f * u),
+                )
+            }
+        }
+    }
+}
+
+/** Marca ❋ usada no topo direito das telas de introdução. */
+@Composable
+private fun FluiaAppMark() {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Text("❋", Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
 @Composable
 private fun FluiaWordmark(showDemoMark: Boolean, onOpenDeveloper: () -> Unit) {
     val gate = remember { DeveloperTapGate() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primary) {
-            Text("❋", Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge)
-        }
+        FluiaAppMark()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("FluIA", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.clickable {
@@ -643,12 +1244,118 @@ private fun FluiaWordmark(showDemoMark: Boolean, onOpenDeveloper: () -> Unit) {
 
 @Composable
 private fun SuggestionCard(suggestion: FluiaSuggestion, onWhy: () -> Unit, onTalk: (() -> Unit)?, onDismiss: () -> Unit) {
-    Panel(tonal = true) {
-        Text("Sugestão", style = MaterialTheme.typography.titleLarge)
-        Text(suggestion.text)
-        TextButton(onClick = onWhy) { Text("Por que essa sugestão?") }
-        if (onTalk != null) PrimaryAction("Conversar sobre isso", onTalk)
-        TextButton(onClick = onDismiss) { Text("Agora não") }
+    // Mock Início: surface-container-low + borda, não o lilás secondaryContainer.
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    LightbulbGlyph(MaterialTheme.colorScheme.secondary)
+                    Text("Sugestão opcional", style = MaterialTheme.typography.titleMedium)
+                }
+                TextButton(
+                    onClick = onWhy,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        "Por que essa sugestão?",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = TextDecoration.Underline,
+                    )
+                }
+            }
+            Text(suggestion.text, style = MaterialTheme.typography.bodyLarge)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (onTalk != null) {
+                    Button(
+                        onClick = onTalk,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        ChatBubbleGlyph(LocalContentColor.current)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Conversar sobre isso", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Agora não", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LightbulbGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(20.dp)) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 1.8f * u, cap = StrokeCap.Round)
+        drawPath(
+            Path().apply {
+                moveTo(12f * u, 3f * u)
+                cubicTo(8.2f * u, 3f * u, 5.5f * u, 6.2f * u, 5.5f * u, 10f * u)
+                cubicTo(5.5f * u, 12.8f * u, 7.2f * u, 15.1f * u, 9.2f * u, 16.4f * u)
+                lineTo(9.2f * u, 18.5f * u)
+                lineTo(14.8f * u, 18.5f * u)
+                lineTo(14.8f * u, 16.4f * u)
+                cubicTo(16.8f * u, 15.1f * u, 18.5f * u, 12.8f * u, 18.5f * u, 10f * u)
+                cubicTo(18.5f * u, 6.2f * u, 15.8f * u, 3f * u, 12f * u, 3f * u)
+                close()
+            },
+            color = color,
+            style = stroke,
+        )
+        drawLine(color, Offset(9.5f * u, 21f * u), Offset(14.5f * u, 21f * u), 1.8f * u, StrokeCap.Round)
+        drawLine(color, Offset(10.5f * u, 19.2f * u), Offset(10.5f * u, 21f * u), 1.8f * u, StrokeCap.Round)
+        drawLine(color, Offset(13.5f * u, 19.2f * u), Offset(13.5f * u, 21f * u), 1.8f * u, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun ChatBubbleGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(18.dp)) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 1.8f * u, cap = StrokeCap.Round)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(3f * u, 4f * u),
+            size = Size(18f * u, 12f * u),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * u, 3f * u),
+            style = stroke,
+        )
+        drawPath(
+            Path().apply {
+                moveTo(7f * u, 16f * u)
+                lineTo(5f * u, 20f * u)
+                lineTo(11f * u, 16f * u)
+            },
+            color = color,
+            style = stroke,
+        )
     }
 }
 

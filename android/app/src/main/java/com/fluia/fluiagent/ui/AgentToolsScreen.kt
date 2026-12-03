@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.tools.ToolsViewModel
+import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
+import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
 import org.json.JSONObject
 
 /** Laboratório manual: os botões não dependem de sessão, limite ou decisão de IA. */
@@ -42,11 +44,25 @@ fun AgentToolsScreen(model: ToolsViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Ferramentas do agente", style = MaterialTheme.typography.titleLarge)
         Text("Execução real e manual, sem gatilhos de IA. Histórico requer acesso ao uso; notificação requer autorização.")
-        OutlinedTextField(message, { message = it.take(1000) }, label = { Text("Mensagem da notificação") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            message,
+            { message = it.take(1000) },
+            label = { Text("Mensagem da notificação") },
+            modifier = Modifier.fillMaxWidth(),
+            shape = FluiaTextFieldShape,
+            colors = fluiaOutlinedFieldColors(),
+        )
         Row { listOf("baixa", "media", "alta").forEach { value ->
             TextButton(onClick = { priority = value }) { Text(if (priority == value) "✓ $value" else value) }
         } }
-        OutlinedTextField(app, { app = it.take(200) }, label = { Text("Aplicativo / pacote (para histórico)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            app,
+            { app = it.take(200) },
+            label = { Text("Aplicativo / pacote (para histórico)") },
+            modifier = Modifier.fillMaxWidth(),
+            shape = FluiaTextFieldShape,
+            colors = fluiaOutlinedFieldColors(),
+        )
         Button(enabled = !state.busy && pending == null, onClick = {
             permissionMessage = null
             val params = JSONObject().put("mensagem", message).put("prioridade", priority)
@@ -72,7 +88,13 @@ fun AgentToolsScreen(model: ToolsViewModel, modifier: Modifier = Modifier) {
             model.execute("consultar_tarefas", JSONObject().put("categoria", category))
         }) { Text("Consultar tarefas agora") }
         HorizontalDivider()
-        OutlinedTextField(days, { days = it.take(2) }, label = { Text("Dias completos anteriores a hoje (1–30)") })
+        OutlinedTextField(
+            days,
+            { days = it.take(2) },
+            label = { Text("Dias completos anteriores a hoje (1–30)") },
+            shape = FluiaTextFieldShape,
+            colors = fluiaOutlinedFieldColors(),
+        )
         Button(enabled = !state.busy, onClick = {
             model.execute("consultar_historico", JSONObject().put("aplicativo", app).put("dias", days.toIntOrNull() ?: 0))
         }) { Text("Consultar histórico agora") }

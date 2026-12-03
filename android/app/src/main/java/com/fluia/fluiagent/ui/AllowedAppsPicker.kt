@@ -18,6 +18,8 @@ import androidx.core.graphics.drawable.toBitmap
 import com.fluia.fluiagent.focus.LauncherApp
 import com.fluia.fluiagent.focus.defaultAllowedPackages
 import com.fluia.fluiagent.focus.loadLauncherApps
+import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
+import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
 import com.fluia.fluiagent.ui.theme.minTouchHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,6 +120,8 @@ fun AllowedAppsPicker(
                         onValueChange = { if (it.length <= 80) query = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        shape = FluiaTextFieldShape,
+                        colors = fluiaOutlinedFieldColors(),
                         label = { Text("Buscar") },
                     )
                     Spacer(Modifier.height(8.dp))
