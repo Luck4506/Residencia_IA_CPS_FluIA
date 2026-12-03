@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from contratos_analista import Texto, ler_horario
+from perfis_analista import limite_diario_unico
 
 
 TipoEvento = Literal['limite_diario_app', 'interrupcoes_estudo', 'uso_profissional']
@@ -14,6 +15,8 @@ Contagem = Annotated[int, Field(ge=0)]
 
 
 class EventoAplicativo(BaseModel):
+    """Dados que o monitor observou sobre um aplicativo durante o alerta."""
+
     model_config = ConfigDict(extra='forbid', strict=True)
 
     tipo: TipoEvento
@@ -31,6 +34,8 @@ class EventoAplicativo(BaseModel):
 
 @dataclass
 class Conclusao:
+    """Resultado da regra aplicada ao evento, antes de formatar o diagnóstico."""
+
     status: str
     situacao: str
     contexto: str
@@ -52,29 +57,33 @@ def formatar_duracao(duracao_ms: int) -> str:
     return ' e '.join(partes) or '0 min'
 
 
-def avaliar_limite_diario(evento: dict, app: dict | None, perfil: dict, uso: dict, periodo: dict) -> Conclusao:
-    limites = {
-        meta['limite_diario_minutos']
-        for meta in perfil.get('metas', [])
-        if evento['pacote'] in meta['aplicativos'] and meta['limite_diario_minutos'] is not None
-    }
+def avaliar_limite_diario(
+    evento: dict, app: dict | None, perfil: dict, uso: dict, periodo: dict,
+) -> Conclusao:
+    limite = limite_diario_unico(perfil, evento['pacote'])
+    if limite is None:
+        return Conclusao(
+            'inconclusivo',
+            'Falta um limite diário único para o aplicativo.',
+            'Confira as metas de uso associadas ao aplicativo.',
+        )
 
-    if len(limites) != 1:
-        return Conclusao('inconclusivo', 'Falta um limite diário único para o aplicativo.',
-                          'Confira as metas de uso associadas ao aplicativo.')
-
-    limite = limites.pop()
     contexto = f'O usuário definiu um limite diário de {limite} minutos para o aplicativo.'
     if app is None:
         return Conclusao('inconclusivo', 'Falta um total de uso para comparar com a meta.', contexto)
 
     inicio = ler_horario(periodo['inicio'])
     fim = ler_horario(periodo['fim']).astimezone(inicio.tzinfo)
+    # O fim da janela é exclusivo. Se for meia-noite, a medição terminou no dia anterior.
     ultimo_dia_medido = (fim - timedelta(microseconds=1)).date()
 
     # Totais exatos de uma parte do mesmo dia podem provar excesso, mas não o total do dia.
     if inicio.date() != ultimo_dia_medido or uso.get('precisao') == 'android_aggregated_not_exact':
-        return Conclusao('inconclusivo', 'O relatório não permite confirmar quanto desse total pertence ao dia da meta.', contexto)
+        return Conclusao(
+            'inconclusivo',
+            'O relatório não permite confirmar quanto desse total pertence ao dia da meta.',
+            contexto,
+        )
 
     excesso_ms = app['duracao_ms'] - limite * 60_000
     if excesso_ms <= 0:
@@ -90,14 +99,15 @@ def avaliar_limite_diario(evento: dict, app: dict | None, perfil: dict, uso: dic
 
 
 def avaliar_estudo(evento: dict, perfil: dict) -> Conclusao:
-    metas_estudo = [
-        meta for meta in perfil.get('metas', [])
-        if meta.get('contexto') == 'estudo'
+    # Uma meta de estudo sem lista de aplicativos se aplica a qualquer app.
+    tem_meta_de_estudo = any(
+        meta.get('contexto') == 'estudo'
         and (not meta['aplicativos'] or evento['pacote'] in meta['aplicativos'])
-    ]
+        for meta in perfil.get('metas', [])
+    )
     contexto = 'O alerta se refere a um período de estudo.'
 
-    if not metas_estudo:
+    if not tem_meta_de_estudo:
         return Conclusao('inconclusivo', 'Falta uma meta de estudo aplicável ao alerta.', contexto)
     if (evento.get('aberturas') or 0) < 2:
         return Conclusao('inconclusivo', 'Os dados disponíveis não confirmam acessos recorrentes.', contexto)
@@ -148,9 +158,15 @@ TEXTOS_CONCLUSAO = {
 }
 
 
+def formatar_lista(itens: list[str]) -> str:
+    return '\n'.join(f'- {item}' for item in itens)
+
+
 def gerar_diagnostico(analise: dict) -> dict:
+    """Monta o diagnóstico com os dados do alerta, do perfil e do relatório de uso."""
     contexto = analise['contexto']
-    perfil = contexto['perfil'].get('dados', {})
+    consulta_perfil = contexto['perfil']
+    perfil = consulta_perfil.get('dados', {})
     uso = contexto['uso_android']
     periodo = analise['periodo_uso']
     evento = analise.get('evento_aplicativo')
@@ -158,18 +174,26 @@ def gerar_diagnostico(analise: dict) -> dict:
     observacoes = []
     limitacoes = []
 
-    if contexto['perfil']['status'] != 'disponivel':
+    # Registra o que cada fonte conseguiu informar para explicar a conclusão.
+    if consulta_perfil['status'] != 'disponivel':
         limitacoes.append('O perfil do usuário está indisponível.')
-    elif contexto['perfil']['status_metas'] == 'ausentes':
+    elif consulta_perfil['status_metas'] == 'ausentes':
         limitacoes.append('O perfil não tem metas cadastradas.')
 
     if uso['status'] != 'disponivel':
         limitacoes.append(f"Dados de uso do Android: {uso['status'].replace('_', ' ')}.")
+
     if uso.get('precisao') == 'android_aggregated_not_exact':
-        limitacoes.append('O Android retorna totais agregados, com possibilidade de incluir parte do uso fora da janela solicitada.')
+        limitacoes.append(
+            'O Android retorna totais agregados, com possibilidade de incluir parte do uso fora da janela solicitada.'
+        )
 
     if evento:
-        app = next((item for item in uso.get('aplicativos', []) if item['pacote'] == evento['pacote']), None)
+        app = next(
+            (item for item in uso.get('aplicativos', []) if item['pacote'] == evento['pacote']),
+            None,
+        )
+
         if app is None:
             limitacoes.append('O relatório não contém um total utilizável para o aplicativo do alerta.')
 
@@ -184,11 +208,10 @@ def gerar_diagnostico(analise: dict) -> dict:
             observacoes.append(ocorrencia)
 
         proximas = evento.get('aberturas_apos_notificacao')
-        if proximas is not None:
-            if proximas == 1:
-                observacoes.append('Uma abertura ocorreu próxima a uma notificação, segundo o script.')
-            else:
-                observacoes.append(f'{proximas} aberturas ocorreram próximas a notificações, segundo o script.')
+        if proximas == 1:
+            observacoes.append('Uma abertura ocorreu próxima a uma notificação, segundo o script.')
+        elif proximas is not None:
+            observacoes.append(f'{proximas} aberturas ocorreram próximas a notificações, segundo o script.')
 
         tipo = evento['tipo']
         if tipo == 'limite_diario_app':
@@ -200,12 +223,16 @@ def gerar_diagnostico(analise: dict) -> dict:
     elif analise['script_origem'] == 'monitor_foco':
         conclusao = avaliar_sessao_foco(analise['indicadores'])
         ocorrencia = conclusao.situacao
+
         if conclusao.status != 'inconclusivo':
             observacoes.append(ocorrencia)
     else:
         ocorrencia = analise['motivo']
-        conclusao = Conclusao('inconclusivo', 'O alerta não especifica um tipo de evento que possa ser avaliado.',
-                              'Informações disponíveis no alerta recebido.')
+        conclusao = Conclusao(
+            'inconclusivo',
+            'O alerta não especifica um tipo de evento que possa ser avaliado.',
+            'Informações disponíveis no alerta recebido.',
+        )
 
     duracao = formatar_duracao(app['duracao_ms']) if app else 'não informada'
     if app:
@@ -215,23 +242,33 @@ def gerar_diagnostico(analise: dict) -> dict:
 
     objetivos = [meta['descricao'] for meta in perfil.get('metas', [])]
     objetivos.extend(perfil.get('preferencias', []))
-    aplicativo = app['nome'] if app else evento['pacote'] if evento else 'Sessão de foco'
-    linhas = ['DIAGNÓSTICO DO USUÁRIO', '', 'OBJETIVOS DO USUÁRIO:']
-    linhas.extend(f'- {objetivo}' for objetivo in objetivos or ['Nenhum objetivo informado.'])
-    linhas.extend([
-        '', 'EVENTO DETECTADO:',
-        f'- Aplicativo: {aplicativo}.',
-        f'- Ocorrência: {ocorrencia}',
-        f'- Duração total: {duracao}.',
-        f'- Contexto: {conclusao.contexto} Período: {periodo["inicio"]} a {periodo["fim"]}.',
-        '', 'SITUAÇÃO IDENTIFICADA:', conclusao.situacao,
-        '', 'ANÁLISE:', 'Observações:',
-    ])
-    linhas.extend(f'- {item}' for item in observacoes or ['Nenhuma medição disponível para confirmar o evento.'])
-    linhas.extend(['', 'Hipóteses:', f'- {conclusao.hipotese or "Nenhuma hipótese sustentada pelos dados disponíveis."}'])
-    if limitacoes:
-        linhas.extend(['', 'Limitações:'])
-        linhas.extend(f'- {item}' for item in limitacoes)
-    linhas.extend(['', 'CONCLUSÃO:', TEXTOS_CONCLUSAO[conclusao.status]])
+    texto_objetivos = formatar_lista(objetivos or ['Nenhum objetivo informado.'])
+    texto_observacoes = formatar_lista(observacoes or ['Nenhuma medição disponível para confirmar o evento.'])
+    hipotese = conclusao.hipotese or 'Nenhuma hipótese sustentada pelos dados disponíveis.'
 
-    return {'status': conclusao.status, 'texto': '\n'.join(linhas)}
+    aplicativo = evento['pacote'] if evento else 'Sessão de foco'
+    if app:
+        aplicativo = app['nome']
+
+    # O Analista usa a seção ANÁLISE para inserir a síntese da LLM depois.
+    secoes = [
+        'DIAGNÓSTICO DO USUÁRIO',
+        f'OBJETIVOS DO USUÁRIO:\n{texto_objetivos}',
+        (
+            'EVENTO DETECTADO:\n'
+            f'- Aplicativo: {aplicativo}.\n'
+            f'- Ocorrência: {ocorrencia}\n'
+            f'- Duração total: {duracao}.\n'
+            f'- Contexto: {conclusao.contexto} Período: {periodo["inicio"]} a {periodo["fim"]}.'
+        ),
+        f'SITUAÇÃO IDENTIFICADA:\n{conclusao.situacao}',
+        f'ANÁLISE:\nObservações:\n{texto_observacoes}',
+        f'Hipóteses:\n- {hipotese}',
+    ]
+
+    if limitacoes:
+        secoes.append(f'Limitações:\n{formatar_lista(limitacoes)}')
+
+    secoes.append(f'CONCLUSÃO:\n{TEXTOS_CONCLUSAO[conclusao.status]}')
+
+    return {'status': conclusao.status, 'texto': '\n\n'.join(secoes)}

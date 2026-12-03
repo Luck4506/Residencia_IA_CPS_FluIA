@@ -71,6 +71,7 @@ def receber_alerta(
         erros = []
 
         for item in erros_de_validacao:
+            # Usa pontos para indicar campos internos, como periodo_uso.inicio.
             campo = '.'.join(map(str, item['loc'])) or 'alerta'
             codigo = item['type']
             mensagem = MENSAGENS_VALIDACAO.get(codigo, item['msg'])
@@ -84,9 +85,10 @@ def receber_alerta(
         return {'status': 'rejeitado', 'erros': erros}
 
     analise = iniciar_analise(alerta, perfis, uso_android)
+    diagnostico = gerar_diagnostico(analise)
 
     return {
         'status': 'analise_iniciada',
         'analise': analise,
-        'diagnostico': gerar_diagnostico(analise),
+        'diagnostico': diagnostico,
     }

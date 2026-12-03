@@ -50,7 +50,7 @@ Volte para [ponte_acao.py](ponte_acao.py). Mostre a conversão do retorno para `
 
 ## 5. Rodar no terminal
 
-Com o ambiente do projeto e o Ollama prontos, na raiz da branch `manual`:
+Com o ambiente do projeto e o Ollama prontos, execute na raiz da branch `integracao/agentes`.
 
 ```bash
 python simples_langchain/demo_integracao.py

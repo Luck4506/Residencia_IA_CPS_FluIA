@@ -1,6 +1,6 @@
 # Protótipo integrado do FluIA
 
-A branch `manual` demonstra uma rodada completa. O monitor simulado entrega um alerta e o relatório de uso. O Analista compara os dados com as metas do perfil e decide o encaminhamento. Quando o caso pode seguir, o Agente de Ação consulta a RAG, propõe uma estratégia e devolve a recomendação para o Analista aprovar ou recusar.
+A branch `integracao/agentes` demonstra uma rodada completa. O monitor simulado entrega um alerta e o relatório de uso. O Analista compara os dados com as metas do perfil e decide o encaminhamento. Quando o caso pode seguir, o Agente de Ação consulta a RAG, propõe uma estratégia e devolve a recomendação para o Analista aprovar ou recusar.
 
 ## Preparar o ambiente
 

@@ -28,6 +28,18 @@ class PerfilUsuario(BaseModel):
     aplicativos_de_trabalho: list[Texto] = Field(default_factory=list)
 
 
+def limite_diario_unico(perfil: dict, pacote: str | None) -> int | None:
+    """Devolve a meta em minutos se as metas diárias do aplicativo concordarem."""
+    limites = {
+        meta['limite_diario_minutos']
+        for meta in perfil.get('metas', [])
+        if pacote in meta['aplicativos'] and meta['limite_diario_minutos'] is not None
+    }
+    if len(limites) == 1:
+        return limites.pop()
+    return None
+
+
 class ConsultaPerfis(Protocol):
     def consultar(self, usuario_id: str) -> PerfilUsuario | None:
         """Retorna o perfil, ou None quando o usuário ainda não tem cadastro."""

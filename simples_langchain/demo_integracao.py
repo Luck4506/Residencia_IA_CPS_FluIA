@@ -38,15 +38,15 @@ def executar_fluxo(
     propor: Callable[[dict], tuple[dict | None, list[dict], str]] = propor_com_rag,
     perfis: ConsultaPerfis = PERFIS_INTEGRACAO,
 ) -> dict:
-    analise = analisar_entrada(entrada, perfis)
-    if analise['status'] == 'rejeitado':
-        return analise
+    resultado_analise = analisar_entrada(entrada, perfis)
+    if resultado_analise['status'] == 'rejeitado':
+        return resultado_analise
 
-    contexto = analise['analise']['contexto']
-    uso = contexto['uso_android']
-    diagnostico = analista.completar_diagnostico(analise)['diagnostico']
+    analise = resultado_analise['analise']
+    uso = analise['contexto']['uso_android']
+    diagnostico = analista.completar_diagnostico(resultado_analise)['diagnostico']
     instante = agora()
-    regra = limitacao_vigente(analise['analise'], instante)
+    regra = limitacao_vigente(analise, instante)
     diagnostico_id = f'diag_{entrada.alerta_id}'
     resultado = {
         'diagnostico_id': diagnostico_id,
@@ -56,6 +56,8 @@ def executar_fluxo(
         'uso_android': {campo: uso[campo] for campo in ('status', 'origem', 'precisao') if campo in uso},
         'diagnostico': diagnostico,
     }
+
+    # Só consulta a Ação quando o diagnóstico confirma o caso e o perfil permite.
     if diagnostico['status'] != 'confirmado':
         diagnostico['encaminhamento'] = 'encerrar_sem_proposta'
         return resultado
@@ -72,7 +74,7 @@ def executar_fluxo(
 
     hora_local = instante.astimezone(ZoneInfo(entrada.fuso))
     entrada_acao = montar_entrada_acao(
-        analise['analise'], diagnostico_id, diagnostico['texto'], avaliado_em=hora_local.isoformat(),
+        analise, diagnostico_id, diagnostico['texto'], avaliado_em=hora_local.isoformat(),
     )
     diagnostico['encaminhamento'] = 'avaliar_proposta'
     try:
@@ -85,8 +87,10 @@ def executar_fluxo(
     if proposta is None:
         resultado['sem_acao'] = {'justificativa': justificativa, 'chunks_recuperados': ids_chunks}
         return resultado
+
     resultado['proposta'] = {'diagnostico_id': diagnostico_id, **proposta, 'chunks_recuperados': ids_chunks}
-    regra = limitacao_vigente(analise['analise'], agora())
+    # O horário de silêncio pode ter começado enquanto a Ação montava a proposta.
+    regra = limitacao_vigente(analise, agora())
     if regra:
         resultado['avaliacao'] = {
             'decisao': 'recusada',
@@ -95,7 +99,8 @@ def executar_fluxo(
             'limitacao_id': regra.id,
         }
     else:
-        resultado['avaliacao'] = analista.avaliar_analise(analise, proposta, chunks_acao=chunks)
+        resultado['avaliacao'] = analista.avaliar_analise(resultado_analise, proposta, chunks_acao=chunks)
+
     resultado['avaliacao']['diagnostico_id'] = diagnostico_id
     return resultado
 

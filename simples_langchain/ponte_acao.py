@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import sys
 
+from perfis_analista import limite_diario_unico
+
 
 RAIZ_ACAO = Path(__file__).resolve().parents[1] / 'rag_agente_acao'
 
@@ -19,14 +21,13 @@ def montar_entrada_acao(analise: dict, diagnostico_id: str, texto: str, *, avali
     )
     if app:
         evento = {**evento, 'aplicativo': app['nome'], 'tempo_primeiro_plano_ms': app['duracao_ms']}
+
     if evento.get('tipo') == 'limite_diario_app':
-        limites = {
-            meta['limite_diario_minutos'] for meta in perfil.get('metas', [])
-            if pacote in meta['aplicativos'] and meta['limite_diario_minutos'] is not None
-        }
-        if len(limites) == 1:
-            evento['limite_diario_minutos'] = limites.pop()
+        limite = limite_diario_unico(perfil, pacote)
+        if limite is not None:
+            evento['limite_diario_minutos'] = limite
             evento['escopo_da_meta'] = 'Uso total acumulado no dia, independentemente da duração de cada sessão.'
+
     return {
         'diagnostico_id': diagnostico_id,
         'diagnostico': texto,

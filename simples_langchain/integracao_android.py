@@ -43,10 +43,13 @@ class PeriodoSilencio(BaseModel):
 
     def vigente(self, instante: datetime) -> bool:
         local = instante.astimezone(ZoneInfo(self.fuso))
-        return (
-            local.isoweekday() in self.dias_da_semana
-            and time.fromisoformat(self.inicio_local) <= local.time() < time.fromisoformat(self.fim_local)
-        )
+        if local.isoweekday() not in self.dias_da_semana:
+            return False
+
+        inicio = time.fromisoformat(self.inicio_local)
+        fim = time.fromisoformat(self.fim_local)
+        # O bloqueio começa no instante inicial e termina ao chegar ao horário final.
+        return inicio <= local.time() < fim
 
 
 class LimitacaoSilencio(BaseModel):
@@ -77,6 +80,7 @@ class EntradaMonitor(BaseModel):
         dados = self.alerta.model_dump(mode='json', exclude_unset=True)
         fuso = ZoneInfo(self.fuso)
         periodo = self.alerta.periodo_uso
+        # O limite diário é avaliado no dia local informado pelo monitor.
         dados['periodo_uso'] = {
             'inicio': periodo.inicio.astimezone(fuso).isoformat(),
             'fim': periodo.fim.astimezone(fuso).isoformat(),
@@ -98,7 +102,8 @@ class RelatorioDoMonitor:
 
 def analisar_entrada(entrada: EntradaMonitor, perfis: ConsultaPerfis) -> dict:
     """Usa o relatório que veio com o alerta e consulta o perfil como fonte separada."""
-    fonte = RelatorioDoMonitor(entrada.alerta.usuario_id, entrada.alerta.periodo_uso, entrada.relatorio_uso)
+    alerta = entrada.alerta
+    fonte = RelatorioDoMonitor(alerta.usuario_id, alerta.periodo_uso, entrada.relatorio_uso)
     return receber_alerta(entrada.dados_alerta(), perfis=perfis, uso_android=fonte)
 
 
