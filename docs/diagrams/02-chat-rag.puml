@@ -1,0 +1,51 @@
+@startuml
+title FluIA — sequência do chat hospedado
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+autonumber
+actor Pessoa
+participant "Android" as App
+participant "Firebase Auth" as Auth
+participant "API Python" as API
+participant "RagAgent" as Agent
+participant "Retriever + pack" as RAG
+participant "Gemini API" as LLM
+Pessoa -> App : login e envio de mensagem
+App -> Auth : autenticar
+Auth --> App : ID token
+App -> API : POST /chat\nBearer + messages + focus_context opcional
+API -> Auth : verificar ID token
+Auth --> API : identidade válida ou erro
+alt credencial inválida
+  API --> App : 401
+else credencial válida
+  API -> API : validar corpo / limites / concorrência
+  alt corpo inválido ou capacidade excedida
+    API --> App : 400 ou 429
+  else requisição aceita
+    API -> Agent : reply(payload)
+    Agent -> Agent : resumo factual da sessão
+    alt pergunta direta de status
+      Agent --> API : resposta determinística, sem RAG
+    else pergunta aberta
+      Agent -> RAG : pergunta + objetivo
+      RAG -> LLM : embedding RETRIEVAL_QUERY
+      LLM --> RAG : vetor
+      RAG -> RAG : cosseno + BM25 + RRF\nselecionar top 3
+      RAG --> Agent : trechos e IDs
+      Agent -> LLM : MotorDecisao: trechos + resumo + histórico limitado
+      LLM --> Agent : decisão estruturada
+      Agent -> Agent : validar referência e contrato\nferramentas desativadas neste modo
+      Agent --> API : answer + sources + cited_sources + source_details
+    end
+    API --> App : 200 + protocol_version=3
+  end
+end
+note over Agent, LLM
+  Falha de provedor/decisão: API devolve 503, sem simulação.
+  ID válido não comprova fidelidade semântica.
+  Ausência de evidência ainda exige avaliação de abstenção.
+end note
+App --> Pessoa : resposta ou erro explícito
+@enduml

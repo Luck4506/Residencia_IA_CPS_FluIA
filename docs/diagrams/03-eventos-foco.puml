@@ -1,0 +1,40 @@
+@startuml
+!pragma layout smetana
+title FluIA — eventos e estados do monitor de foco
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+state "Serviço parado" as Parado
+state "Em espera" as Espera
+state "Aguardando acesso ao uso" as Permissao
+state "Sessão ativa" as Ativa
+state "Sessão encerrada\nserviço em espera" as Encerrada
+state "Sessão interrompida" as Interrompida
+[*] --> Parado
+Parado --> Espera : abrir app / ENSURE\n[notificações e canais permitem]
+Espera --> Permissao : validação armada\n[sem acesso ao uso]
+Permissao --> Espera : acesso concedido
+Espera --> Ativa : salvar/ativar em Metas\n[armada + acesso + sem sessão anterior]
+Ativa : leitura ~15 s / recalcular acumulado
+Ativa : fora > limite e !alerted / avisar; alerted=true
+Ativa --> Encerrada : duração atingida
+Encerrada --> Espera : salvar/ativar novamente\n/ limpar relatório anterior
+Ativa --> Parado : Encerrar / STOP\n/ parar serviço
+Espera --> Parado : Encerrar / STOP
+Permissao --> Parado : Encerrar / STOP
+Encerrada --> Parado : Encerrar / STOP
+Ativa --> Interrompida : erro, desarme ou morte do processo
+Interrompida --> Espera : nova ativação explícita\n/ limpar sessão anterior
+note right of Ativa
+  Nenhum broker ou chamada LLM.
+  Não bloqueia aplicativos.
+  Retomar app permitido não zera acumulado.
+  Android pode atrasar leitura/notificação.
+end note
+note bottom of Interrompida
+  Ao restaurar processo, sessão salva ativa
+  vira interrompida. Não retomar coleta sozinha.
+  Diagrama resume estados lógicos;
+  serviço e sessão têm ciclos distintos.
+end note
+@enduml

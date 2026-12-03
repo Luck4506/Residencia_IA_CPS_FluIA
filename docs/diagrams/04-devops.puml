@@ -1,0 +1,54 @@
+@startuml
+!pragma layout smetana
+title FluIA — CI, promoção e destinos de entrega
+skinparam backgroundColor #FFFFFF
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+top to bottom direction
+rectangle "Checkout do produto\ncommit + push androidAPI" as Dev
+cloud "GitHub" {
+  rectangle "Upstream Luck4506\nandroidAPI" as Upstream
+  rectangle "Backend contracts\ncontratos offline + build Docker + smoke" as CI
+  rectangle "Sync deployment fork\nativação explícita / fast-forward\ntesta candidato; sem force" as Sync
+  rectangle "Fork nkborba\nandroidAPI" as Fork
+  rectangle "Android Firebase distribution\nJVM + lint + APK + assinatura\nartefatos: 7 dias" as Android
+  rectangle "OIDC GitHub" as OIDC
+}
+node "Railway" {
+  rectangle "Build Dockerfile\nPython + pack RAG" as Build
+  rectangle "API HTTPS\n/health e /chat" as API
+}
+cloud "Google / Firebase" {
+  rectangle "Workload Identity Federation\nservice account de distribuição" as WIF
+  rectangle "App Distribution\ngrupo equipe" as Distribution
+  rectangle "Gemini + Firebase Auth\ndependências de runtime" as Runtime
+}
+actor "Pessoa testadora" as Tester
+Dev --> Upstream
+Upstream --> CI : push / PR
+Upstream --> Sync : candidato remoto
+Sync --> Fork : testes OK + apply/agendamento\nregistrar sync-verified
+Fork ..> Build : integração Railway configurada\nconfirmar SHA e gate remoto
+Build --> API : imagem não root
+API --> Runtime
+Fork --> Android : push elegível ou dispatch\nCI habilitada
+Android --> OIDC : job de envio autorizado
+OIDC --> WIF : credencial temporária
+WIF --> Distribution : autoriza upload
+Android --> Distribution : APK aprovado + notas\nmanual ou auto habilitado
+Distribution --> Tester : convite / instalação manual
+note right of Sync
+  GITHUB_TOKEN não encadeia workflow de push.
+  Para Android, disparar workflow explicitamente
+  após esse caminho de sincronização.
+end note
+note bottom of API
+  Health não testa geração real.
+  Push upstream não comprova deploy no fork.
+end note
+note bottom of Distribution
+  Distribuição não cria conta de login
+  nem concede claim developer.
+end note
+@enduml

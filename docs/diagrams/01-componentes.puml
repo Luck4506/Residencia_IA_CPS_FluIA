@@ -1,0 +1,55 @@
+@startuml
+!pragma layout smetana
+title FluIA — componentes e fronteiras de dados
+skinparam backgroundColor #FFFFFF
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+top to bottom direction
+actor Pessoa
+node "Aparelho Android" {
+  component "Compose + ViewModels" as UI
+  component "AndroidUsageRepository" as Usage
+  component "FocusMonitorService\nregras determinísticas" as Monitor
+  component "Cliente de chat\n+ identidade Firebase" as Chat
+  database "Arquivos privados\nmeta / configuração / sessão" as Store
+  component "APIs Android\nUsageStats + notificações" as OS
+  UI --> Usage : consultar período
+  Usage --> OS : ler com permissão
+  UI --> Monitor : configurar / ativar / encerrar
+  Monitor --> OS : eventos e aviso
+  Monitor --> Store : último estado
+  UI --> Store : meta diária / estado
+  UI --> Chat : mensagem + snapshot
+}
+node "Railway — contêiner Python" {
+  component "server.py\nHTTP + autenticação + limites" as HTTP
+  component "RagAgent\nresumo / orquestração" as Agent
+  component "HostedHybridRetriever\ncosseno + BM25 + RRF" as RAG
+  component "MotorDecisao" as Decision
+  database "Pack versionado\ntextos + vetores + manifesto" as Pack
+  HTTP --> Agent
+  Agent --> RAG : pergunta + objetivo
+  RAG --> Pack : ranking local
+  Agent --> Decision : trechos + contexto
+}
+cloud "Google" {
+  component "Firebase Authentication\nIdentity Toolkit" as Auth
+  component "Gemini API\nembedding / geração" as Gemini
+}
+Pessoa --> UI
+Chat --> Auth : login / ID token
+Chat --> HTTP : HTTPS /chat\nBearer + contexto mínimo
+HTTP --> Auth : validar token
+RAG --> Gemini : embedding da consulta
+Decision --> Gemini : gerar decisão estruturada
+note bottom of Monitor
+  Sem chamada periódica à IA.
+  Uso observado não mede atenção.
+end note
+note bottom of HTTP
+  Sem banco de conversas.
+  Ferramentas Android desligadas no modo Gemini.
+  Analista e MLP ainda não integrados.
+end note
+@enduml
