@@ -27,6 +27,23 @@ Firebase já tem registro de sucesso em [DISTRIBUTION.md](android/DISTRIBUTION.m
 apesar de seções antigas do README ainda a tratarem como pendente. Flutter/web
 permanecem fora do produto. A raiz de estudo não deve ser inicializada/publicada como Git.
 
+### Stack em alto nível
+
+![Stack e conexões de ponta a ponta](docs/diagrams/00-stack.svg)
+
+[Fonte PlantUML](docs/diagrams/00-stack.puml).
+
+As linhas contínuas mostram como o código chega aos ambientes: GitHub → GitHub
+Actions → Firebase App Distribution → Android, e GitHub → Railway pela integração
+de deployment. As tracejadas mostram o aplicativo em uso: Android → Firebase
+Authentication para login; Android → Railway para conversar; Railway → Firebase
+para verificar identidade e → Gemini para embeddings e geração.
+
+Authentication e App Distribution têm funções independentes: o primeiro autentica
+a pessoa; o segundo entrega o APK. A API no Railway atende o app instalado.
+O desenho resume as conexões configuradas no projeto, sem atestar disponibilidade
+atual dos serviços; os gates e a sincronização do fork estão na seção de DevOps.
+
 ## 2. Arquitetura da aplicação
 
 ![Componentes e fronteiras de dados](docs/diagrams/01-componentes.svg)
@@ -116,13 +133,9 @@ O seletor `auto` prefere o pack hospedado quando ele existe; esse caminho exige
 cliente Gemini. Portanto, os comandos antigos que só iniciam Ollama são insuficientes
 para garantir recuperação local neste checkout. Não houve inferência local nesta tarefa.
 
-## 3. Eventos e ciclo de vida do foco
+## 3. Funcionamento do monitor de foco
 
-![Eventos e estados do monitor local](docs/diagrams/03-eventos-foco.svg)
-
-[Fonte PlantUML](docs/diagrams/03-eventos-foco.puml).
-
-Este é um **fluxo de eventos local**, não uma arquitetura com Kafka, fila ou broker.
+O acompanhamento acontece localmente no Android.
 `FocusMonitorBootstrap` pode subir o serviço ao abrir o app, desde que notificações
 e canais permitam. Serviço em espera não significa sessão coletando dados.
 Salvar/ativar a configuração arma `validationArmed`; a sessão requer acesso ao uso.
@@ -304,5 +317,5 @@ java -Djava.awt.headless=true -jar /caminho/plantuml-1.2025.10.jar \
 ```
 
 Os diagramas de componentes/deployment usam o layout Smetana integrado, sem Graphviz.
-Ao mudar contratos, estados do monitor ou workflows, revisar também o diagrama
+Ao mudar contratos, conexões entre serviços ou workflows, revisar também o diagrama
 correspondente e manter SVG e fonte sincronizados.

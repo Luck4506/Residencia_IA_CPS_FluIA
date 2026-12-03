@@ -5,8 +5,9 @@ Aplicativo Android experimental e serviço de conversa do projeto FluIA.
 ## Handoff de arquitetura — 03/12/2026
 
 Consulte o [handoff técnico versionado](HANDOFF.md) para a arquitetura atual da
-aplicação, fluxo RAG, eventos do monitor, CI/CD, MLOps e continuidade operacional.
-Inclui quatro diagramas com imagens SVG e fontes PlantUML. A referência é o código
+aplicação, fluxo RAG, monitor de foco, CI/CD, MLOps e continuidade operacional.
+Inclui quatro diagramas: stack em alto nível, componentes, sequência do chat/RAG e
+DevOps, com imagens SVG e fontes PlantUML. A referência é o código
 `48c29b6`; registros históricos abaixo podem descrever comportamentos anteriores.
 
 ## Estado e escopo atual — 02/12/2026

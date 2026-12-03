@@ -1,0 +1,37 @@
+@startuml
+!pragma layout smetana
+title FluIA — stack e conexões de ponta a ponta
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 15
+skinparam roundcorner 14
+skinparam nodesep 70
+skinparam ranksep 65
+top to bottom direction
+
+rectangle "GitHub\nCódigo + workflows + pack RAG\nUpstream e fork de deployment" as Git #E8EDF5
+rectangle "GitHub Actions\nTestes, build e sincronização" as Actions #E8EDF5
+rectangle "Firebase App Distribution\nEntrega do APK ao grupo equipe" as Distribution #FFF1CE
+rectangle "Aplicativo Android\nKotlin + Jetpack Compose\nUso e monitor de foco locais" as App #E4F3E8
+rectangle "Railway\nAPI Python + Docker + RAG\nHTTPS /health e /chat" as Railway #ECE5FA
+rectangle "Firebase Authentication\nContas e ID tokens" as Auth #FFF1CE
+rectangle "Gemini API\nEmbeddings + geração de respostas" as Gemini #E2F0FA
+
+Git -[#466285]-> Actions : push / PR / disparo manual
+Actions -[#466285]-> Distribution : APK testado e assinado\nupload autorizado via OIDC
+Distribution -[#466285]-> App : convite e instalação manual
+Git -[#466285]-> Railway : fork / androidAPI\nbuild e deploy pela integração Railway
+App -[#19806B,dashed]-> Railway : mensagem + contexto mínimo\nHTTPS com ID token Bearer
+App -[#19806B,dashed]-> Auth : login / renovação de ID token
+Railway -[#19806B,dashed]-> Auth : validar identidade
+Railway -[#19806B,dashed]-> Gemini : embedding da consulta\ne geração com fontes recuperadas
+
+legend bottom
+  |= Conexão |= Significado |
+  | <color:#466285>Linha contínua</color> | Código, build e entrega |
+  | <color:#19806B>Linha tracejada</color> | Comunicação durante o uso |
+  Autenticação e distribuição são serviços independentes.
+  Visão simplificada: gates, sincronização do fork e variáveis no diagrama de DevOps.
+endlegend
+@enduml
