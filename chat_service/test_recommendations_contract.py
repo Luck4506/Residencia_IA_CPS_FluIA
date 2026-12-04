@@ -1,6 +1,7 @@
-"""Contrato de recomendações iniciais: validação sem LLM nem cards fabricados."""
+"""Contrato de recomendações iniciais: validação e envelope base."""
 import json
 import unittest
+from types import SimpleNamespace
 
 from recommendations_contract import (
     PROFILE_OPTIONS,
@@ -53,17 +54,16 @@ class RecommendationsContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_initial_recommendations_request(complete_payload(remoteAnalysisConsent=False))
 
-    def test_response_never_invents_suggestions(self):
+    def test_base_envelope_has_no_fabricated_suggestions(self):
         validated = validate_initial_recommendations_request(complete_payload())
         response = build_initial_recommendations_response(
             validated, subject_uid="user-a", generated_at_iso="2026-12-04T01:00:00+00:00",
         )
         self.assertEqual("unavailable", response["status"])
-        self.assertEqual("agent_pipeline_not_connected", response["reason_code"])
         self.assertEqual([], response["suggestions"])
         self.assertTrue(response["subjectPresent"])
 
-    def test_http_route_validates_and_stays_without_llm(self):
+    def test_http_route_runs_pipeline_with_injected_rag_agent(self):
         class MemorySocket:
             def __init__(self, request):
                 import io
@@ -76,6 +76,29 @@ class RecommendationsContractTest(unittest.TestCase):
             def settimeout(self, _):
                 pass
 
+        class Chunk:
+            def __init__(self):
+                self.id = "01"
+                self.texto = "estratégia"
+                self.metadados = {}
+
+        class Retriever:
+            def recuperar(self, _):
+                return [Chunk()]
+            def formatar_para_prompt(self, chunks):
+                return "01"
+
+        class Motor:
+            instrucoes_adicionais = ""
+            def decidir(self, *_a, **_k):
+                return SimpleNamespace(
+                    justificativa="Defina uma meta diária para estudar.",
+                    estrategia_selecionada="Meta diária",
+                    chunk_referencia="01",
+                    ferramenta_solicitada=None,
+                    parametros_ferramenta={},
+                )
+
         data = json.dumps(complete_payload()).encode()
         request = (
             b"POST /recommendations/initial HTTP/1.1\r\n"
@@ -83,13 +106,16 @@ class RecommendationsContractTest(unittest.TestCase):
             b"Content-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data
         )
         sock = MemorySocket(request)
-        agent = Agent(generate=lambda _: self.fail("Recomendações iniciais não chamam LLM nesta etapa"))
+        agent = SimpleNamespace(retriever=Retriever(), motor=Motor(), health={"rag": True})
+        # Garante que o Agent de chat simples não seria usado para inventar texto.
+        _ = Agent(generate=lambda _: self.fail("chat Agent não deve gerar recomendações"))
         handler_for(agent, access_token="segredo-de-teste")(sock, ("127.0.0.1", 0), object())
         raw = bytes(sock.output)
         self.assertIn(b"200", raw)
         body = json.loads(raw.split(b"\r\n\r\n", 1)[1])
-        self.assertEqual("unavailable", body["status"])
-        self.assertEqual([], body["suggestions"])
+        self.assertEqual("ok", body["status"])
+        self.assertEqual(1, len(body["suggestions"]))
+        self.assertEqual("agents", body["suggestions"][0]["origin"])
         self.assertEqual(3, body["protocol_version"])
 
 

@@ -27,14 +27,13 @@ O Cursor contribuiu com a coleta, testes e contrato do backend. A consolidação
 - [ ] Definir atualização/validade do snapshot inicial: por enquanto o snapshot pronto é reutilizado, não representa consulta sempre atual. Tratar retenção e exclusão específica do snapshot em Privacidade.
 - [ ] Refinar recuperação de perfil/arquivo corrompido (a tela informa erro e permite tentar novamente/voltar; não apaga silenciosamente).
 - [ ] Selecionar apps específicos por lista clicável; esta primeira versão pergunta apenas finalidade/necessidade e não define allowlist de pacotes.
-- [ ] Explicar e registrar consentimento para envio remoto de perfil/resumo ao Railway/Gemini.
+- [x] Consentimento + POST de perfil/snapshot já coletados (`RecommendationsViewModel`).
+- [x] Pipeline Analista→Ação→revisão em `/recommendations/initial` (orientação sem exigir excesso).
+- [x] Cards remotos com origem/fontes/descarte e atalhos (`actionTarget` / tool local).
+- [x] v2 aplicar meta com confirmação (`applyConfig` + diálogo).
+- [x] `/recommendations/session` + botão “Analisar sessão” (só propõe com excesso).
 - [ ] Resolver autenticação de convidado para análise remota; não colocar segredo compartilhado no APK.
-- [ ] Completar contrato de uso do backend: janela, fuso, precisão, snapshot/versão do perfil e tratamento de dados ausentes. O contrato atual é preparatório, não validação pronta para agentes.
-- [ ] Conectar transporte Android ao endpoint; neste incremento nenhum perfil/snapshot é enviado.
-- [ ] Reaproveitar Analista → Ação/RAG → revisão de `origin/integracao/agentes`, substituindo perfis mockados por respostas reais. Distinguir orientação inicial de alerta por excesso confirmado.
-- [ ] Cards de sugestões aprovadas, empilhados, com origem/fontes, descarte/feedback, IDs para deduplicar e rejeição de respostas antigas.
-- [ ] **Atalho configurável (feature importante):** se a sugestão (local ou dos agentes) for sobre ajuste já existente no app, o card deve abrir a tela correspondente. Já iniciado na sugestão local sem meta → “Definir meta” vai para a aba Metas (`SuggestionActionTarget`). Estender aos cards remotos.
-- [ ] **v2 (depois dos cards remotos):** botão “aplicar” com confirmação explícita; só persiste após o usuário confirmar. Não implementar agora.
+- [ ] Disparo automático ao cruzar limite no monitor (hoje é pedido explícito na UI).
 - [ ] Banco remoto/vinculação persistente de perfil a login: etapa posterior, por decisão do time.
 
 As preferências declaradas ainda não alteram metas, pausas, apps permitidos ou notificações do monitor. O fluxo de monitoramento preexistente não foi convertido em análise pelos agentes. A sugestão na tela Início continua sendo a regra local (`Suggestion.kt`), não saída dos agentes.

@@ -1,0 +1,535 @@
+package com.fluia.fluiagent.recommendations
+
+import android.app.Application
+import android.content.Context
+import android.util.AtomicFile
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.fluia.fluiagent.BuildConfig
+import com.fluia.fluiagent.chat.ChatHttpException
+import com.fluia.fluiagent.chat.ChatNetworkException
+import com.fluia.fluiagent.chat.ChatRateLimitException
+import com.fluia.fluiagent.chat.ChatServiceVersionException
+import com.fluia.fluiagent.chat.ChatUnauthorizedException
+import com.fluia.fluiagent.chat.canSendBearerHeader
+import com.fluia.fluiagent.chat.requireChatProtocol
+import com.fluia.fluiagent.goals.DailyGoal
+import com.fluia.fluiagent.profile.LocalOnboardingUsageRepository
+import com.fluia.fluiagent.profile.LocalProfileRepository
+import com.fluia.fluiagent.profile.OnboardingUsageStatus
+import com.fluia.fluiagent.profile.UserProfile
+import com.fluia.fluiagent.profile.profileStorageKey
+import com.fluia.fluiagent.tools.AndroidToolActions
+import com.fluia.fluiagent.ui.SuggestionActionTarget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.util.UUID
+import javax.net.ssl.SSLException
+
+data class ApplyConfig(
+    val type: String,
+    val minutes: Int? = null,
+    val objective: String? = null,
+    val active: Boolean? = null,
+)
+
+data class ProposedTool(
+    val name: String,
+    val parameters: Map<String, String>,
+)
+
+/** Card remoto dos agentes; distinto da dica local hardcoded. */
+data class RemoteSuggestion(
+    val id: String,
+    val title: String,
+    val body: String,
+    val motivo: String,
+    val refs: List<String>,
+    val chunkIds: List<String>,
+    val origin: String,
+    val actionTarget: SuggestionActionTarget? = null,
+    val proposedTool: ProposedTool? = null,
+    val applyConfig: ApplyConfig? = null,
+    val kind: String? = null,
+    val dismissed: Boolean = false,
+)
+
+data class RecommendationsResult(
+    val requestId: String,
+    val status: String,
+    val reasonCode: String?,
+    val suggestions: List<RemoteSuggestion>,
+)
+
+internal fun recommendationsUrl(chatUrl: String, path: String): String {
+    val trimmed = chatUrl.trim().trimEnd('/')
+    val base = when {
+        trimmed.endsWith("/chat") -> trimmed.removeSuffix("/chat")
+        else -> trimmed
+    }
+    return "$base$path"
+}
+
+object RemoteSuggestionJson {
+    fun encodeList(items: List<RemoteSuggestion>): String {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("title", item.title)
+                    .put("body", item.body)
+                    .put("motivo", item.motivo)
+                    .put("refs", JSONArray(item.refs))
+                    .put("chunkIds", JSONArray(item.chunkIds))
+                    .put("origin", item.origin)
+                    .put("actionTarget", item.actionTarget?.name)
+                    .put("kind", item.kind)
+                    .put("dismissed", item.dismissed)
+                    .put(
+                        "proposedTool",
+                        item.proposedTool?.let { tool ->
+                            JSONObject().put("name", tool.name)
+                                .put("parameters", JSONObject(tool.parameters))
+                        },
+                    )
+                    .put(
+                        "applyConfig",
+                        item.applyConfig?.let { cfg ->
+                            JSONObject()
+                                .put("type", cfg.type)
+                                .put("minutes", cfg.minutes)
+                                .put("objective", cfg.objective)
+                                .put("active", cfg.active)
+                        },
+                    ),
+            )
+        }
+        return JSONObject().put("schemaVersion", 1).put("items", array).toString()
+    }
+
+    fun decodeList(text: String): List<RemoteSuggestion> {
+        val root = JSONObject(text)
+        require(root.getInt("schemaVersion") == 1)
+        val items = root.getJSONArray("items")
+        return buildList {
+            for (i in 0 until items.length()) {
+                val json = items.getJSONObject(i)
+                val target = json.optString("actionTarget").takeIf { it.isNotBlank() }
+                    ?.let { runCatching { SuggestionActionTarget.valueOf(it) }.getOrNull() }
+                val toolJson = json.optJSONObject("proposedTool")
+                val cfgJson = json.optJSONObject("applyConfig")
+                add(
+                    RemoteSuggestion(
+                        id = json.getString("id"),
+                        title = json.getString("title"),
+                        body = json.getString("body"),
+                        motivo = json.optString("motivo"),
+                        refs = jsonArrayStrings(json.optJSONArray("refs")),
+                        chunkIds = jsonArrayStrings(json.optJSONArray("chunkIds")),
+                        origin = json.getString("origin"),
+                        actionTarget = target,
+                        proposedTool = toolJson?.let { tool ->
+                            val params = tool.optJSONObject("parameters") ?: JSONObject()
+                            ProposedTool(
+                                tool.getString("name"),
+                                params.keys().asSequence().associateWith { params.getString(it) },
+                            )
+                        },
+                        applyConfig = cfgJson?.let { cfg ->
+                            ApplyConfig(
+                                type = cfg.getString("type"),
+                                minutes = if (cfg.has("minutes") && !cfg.isNull("minutes")) cfg.getInt("minutes") else null,
+                                objective = cfg.optString("objective").takeIf { it.isNotBlank() },
+                                active = if (cfg.has("active") && !cfg.isNull("active")) cfg.getBoolean("active") else null,
+                            )
+                        },
+                        kind = json.optString("kind").takeIf { it.isNotBlank() },
+                        dismissed = json.optBoolean("dismissed", false),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun jsonArrayStrings(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        return (0 until array.length()).map { array.getString(it) }
+    }
+}
+
+class LocalRemoteSuggestionStore(context: Context, scope: String) {
+    private val file = AtomicFile(
+        File(context.noBackupFilesDir, "remote_suggestions/${profileStorageKey(scope)}.json"),
+    )
+
+    fun read(): List<RemoteSuggestion> {
+        if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return emptyList()
+        return file.openRead().use { RemoteSuggestionJson.decodeList(it.readBytes().toString(Charsets.UTF_8)) }
+    }
+
+    fun save(items: List<RemoteSuggestion>) {
+        check(file.baseFile.parentFile!!.isDirectory || file.baseFile.parentFile!!.mkdirs())
+        val output = file.startWrite()
+        try {
+            output.write(RemoteSuggestionJson.encodeList(items).toByteArray(Charsets.UTF_8))
+            file.finishWrite(output)
+        } catch (error: Exception) {
+            file.failWrite(output)
+            throw error
+        }
+    }
+}
+
+class RecommendationsRepository(
+    private val chatUrl: String = BuildConfig.CHAT_URL,
+    private val tokenProvider: () -> String? = { null },
+) {
+    fun requestInitial(payload: JSONObject): RecommendationsResult =
+        post(recommendationsUrl(chatUrl, "/recommendations/initial"), payload)
+
+    fun requestSession(payload: JSONObject): RecommendationsResult =
+        post(recommendationsUrl(chatUrl, "/recommendations/session"), payload)
+
+    private fun post(url: String, payload: JSONObject): RecommendationsResult {
+        val rawToken = tokenProvider()?.trim().orEmpty()
+        if (rawToken.isNotEmpty()) {
+            require(rawToken.none { it == '\r' || it == '\n' })
+            check(canSendBearerHeader(url)) { "Transporte inseguro para credencial Bearer." }
+        }
+        val remoteHttps = url.startsWith("https://")
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = if (remoteHttps) 30_000 else 5_000
+            connection.readTimeout = if (remoteHttps) 120_000 else 120_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (rawToken.isNotEmpty()) {
+                connection.setRequestProperty("Authorization", "Bearer $rawToken")
+            }
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            when (val status = connection.responseCode) {
+                200 -> Unit
+                401 -> throw ChatUnauthorizedException()
+                429 -> throw ChatRateLimitException()
+                else -> {
+                    val errBody = runCatching {
+                        (connection.errorStream ?: connection.inputStream)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    }.getOrDefault("")
+                    val reason = runCatching {
+                        JSONObject(errBody).optString("reason_code").takeIf { it.isNotBlank() }
+                    }.getOrNull()
+                    throw ChatHttpException(status, reason.orEmpty())
+                }
+            }
+            val json = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            requireChatProtocol(json)
+            val suggestionsJson = json.optJSONArray("suggestions") ?: JSONArray()
+            val suggestions = buildList {
+                for (i in 0 until suggestionsJson.length()) {
+                    val item = suggestionsJson.getJSONObject(i)
+                    val encoded = JSONObject().put("schemaVersion", 1)
+                        .put("items", JSONArray().put(item.put("dismissed", false)))
+                    addAll(RemoteSuggestionJson.decodeList(encoded.toString()))
+                }
+            }
+            return RecommendationsResult(
+                requestId = json.getString("requestId"),
+                status = json.getString("status"),
+                reasonCode = json.optString("reason_code").takeIf { it.isNotBlank() && it != "null" },
+                suggestions = suggestions,
+            )
+        } catch (known: ChatUnauthorizedException) {
+            throw known
+        } catch (known: ChatRateLimitException) {
+            throw known
+        } catch (known: ChatHttpException) {
+            throw known
+        } catch (known: ChatServiceVersionException) {
+            throw known
+        } catch (_: SocketTimeoutException) {
+            throw ChatNetworkException("timeout")
+        } catch (_: SSLException) {
+            throw ChatNetworkException("ssl")
+        } catch (_: UnknownHostException) {
+            throw ChatNetworkException("dns")
+        } catch (_: IOException) {
+            throw ChatNetworkException("io")
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+fun buildInitialRecommendationsPayload(
+    profile: UserProfile,
+    usageStatus: OnboardingUsageStatus?,
+    usageId: String?,
+    zoneId: String?,
+    requestedStart: String?,
+    requestedEnd: String?,
+    collectedAt: String?,
+    appsSummary: List<Triple<String, String, Long>>,
+    consent: Boolean,
+): JSONObject {
+    val answers = JSONObject()
+    profile.answers.forEach { (key, value) -> answers.put(key, value) }
+    val body = JSONObject()
+        .put("requestId", UUID.randomUUID().toString())
+        .put("remoteAnalysisConsent", consent)
+        .put(
+            "profile",
+            JSONObject()
+                .put("id", profile.id)
+                .put("schemaVersion", 1)
+                .put("questionnaireVersion", 1)
+                .put("completed", profile.completed)
+                .put("answers", answers),
+        )
+    if (usageStatus != null && usageId != null && zoneId != null) {
+        val usage = JSONObject()
+            .put("id", usageId)
+            .put("status", usageStatus.name)
+            .put("zoneId", zoneId)
+        requestedStart?.let { usage.put("requestedStart", it) }
+        requestedEnd?.let { usage.put("requestedEnd", it) }
+        collectedAt?.let { usage.put("collectedAt", it) }
+        if (appsSummary.isNotEmpty()) {
+            val apps = JSONArray()
+            appsSummary.take(30).forEach { (pkg, name, ms) ->
+                apps.put(
+                    JSONObject()
+                        .put("packageName", pkg)
+                        .put("appName", name)
+                        .put("foregroundTimeMs", ms),
+                )
+            }
+            usage.put("summary", JSONObject().put("apps", apps))
+        }
+        body.put("usageSnapshot", usage)
+    }
+    return body
+}
+
+fun parseUsageAppsFromSnapshotJson(resultJson: String?): List<Triple<String, String, Long>> {
+    if (resultJson.isNullOrBlank()) return emptyList()
+    val root = JSONObject(resultJson)
+    if (root.optString("status") != "success") return emptyList()
+    val apps = root.optJSONArray("apps") ?: return emptyList()
+    return buildList {
+        for (i in 0 until minOf(apps.length(), 30)) {
+            val app = apps.getJSONObject(i)
+            add(
+                Triple(
+                    app.getString("packageName"),
+                    app.getString("appName"),
+                    app.getLong("foregroundTimeMs"),
+                ),
+            )
+        }
+    }
+}
+
+class RecommendationsViewModel(
+    application: Application,
+    private val tokenProvider: () -> String?,
+    private val repository: RecommendationsRepository = RecommendationsRepository(tokenProvider = tokenProvider),
+) : AndroidViewModel(application) {
+    var suggestions by mutableStateOf<List<RemoteSuggestion>>(emptyList())
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var statusMessage by mutableStateOf<String?>(null)
+        private set
+    var consentGranted by mutableStateOf(false)
+        private set
+    var pendingApply by mutableStateOf<RemoteSuggestion?>(null)
+        private set
+
+    private var scope: String? = null
+
+    fun bindScope(scope: String) {
+        if (this.scope == scope) return
+        this.scope = scope
+        viewModelScope.launch {
+            val prefs = getApplication<Application>()
+                .getSharedPreferences("fluia_recommendations", Context.MODE_PRIVATE)
+            consentGranted = prefs.getBoolean("consent_$scope", false)
+            suggestions = withContext(Dispatchers.IO) {
+                runCatching { LocalRemoteSuggestionStore(getApplication(), scope).read() }.getOrDefault(emptyList())
+            }
+        }
+    }
+
+    fun setConsent(granted: Boolean) {
+        val current = scope ?: return
+        consentGranted = granted
+        getApplication<Application>()
+            .getSharedPreferences("fluia_recommendations", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("consent_$current", granted)
+            .apply()
+    }
+
+    fun requestInitialIfPossible(profileScope: String, signedIn: Boolean) {
+        if (!signedIn) {
+            statusMessage = "Entre com uma conta para pedir análise dos agentes. Convidado permanece só local."
+            return
+        }
+        if (!consentGranted) {
+            statusMessage = "Confirme o envio remoto do perfil e do resumo de uso."
+            return
+        }
+        if (busy) return
+        busy = true
+        error = null
+        statusMessage = null
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val profile = LocalProfileRepository(getApplication(), profileScope).read()
+                        ?: error("Perfil local incompleto.")
+                    check(profile.completed) { "Conclua o questionário antes da análise." }
+                    val usage = LocalOnboardingUsageRepository(getApplication(), profileScope).read()
+                    val apps = parseUsageAppsFromSnapshotJson(usage?.resultJson)
+                    val payload = buildInitialRecommendationsPayload(
+                        profile = profile,
+                        usageStatus = usage?.status,
+                        usageId = usage?.id,
+                        zoneId = usage?.zoneId,
+                        requestedStart = usage?.requestedStart,
+                        requestedEnd = usage?.requestedEnd,
+                        collectedAt = usage?.collectedAt,
+                        appsSummary = apps,
+                        consent = true,
+                    )
+                    repository.requestInitial(payload)
+                }
+                if (result.status == "ok" && result.suggestions.isNotEmpty()) {
+                    val merged = mergeSuggestions(suggestions, result.suggestions)
+                    suggestions = merged
+                    withContext(Dispatchers.IO) {
+                        LocalRemoteSuggestionStore(getApplication(), profileScope).save(merged)
+                    }
+                    statusMessage = "Sugestão dos agentes atualizada."
+                } else {
+                    statusMessage = "Análise indisponível${result.reasonCode?.let { ": $it" } ?: ""}."
+                }
+            } catch (error: Exception) {
+                this@RecommendationsViewModel.error = error.message ?: "Falha ao pedir recomendações."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun requestSession(focusContextJson: String, signedIn: Boolean) {
+        if (!signedIn || !consentGranted || busy) return
+        busy = true
+        error = null
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val payload = JSONObject()
+                        .put("requestId", UUID.randomUUID().toString())
+                        .put("remoteAnalysisConsent", true)
+                        .put("focus_context", JSONObject(focusContextJson))
+                    repository.requestSession(payload)
+                }
+                if (result.status == "ok" && result.suggestions.isNotEmpty()) {
+                    val scopeKey = scope ?: "guest"
+                    val merged = mergeSuggestions(suggestions, result.suggestions)
+                    suggestions = merged
+                    withContext(Dispatchers.IO) {
+                        LocalRemoteSuggestionStore(getApplication(), scopeKey).save(merged)
+                    }
+                    statusMessage = "Sugestão de sessão recebida."
+                } else {
+                    statusMessage = "Sem sugestão de sessão${result.reasonCode?.let { ": $it" } ?: ""}."
+                }
+            } catch (error: Exception) {
+                this@RecommendationsViewModel.error = error.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun dismiss(id: String) {
+        val scopeKey = scope ?: return
+        suggestions = suggestions.map { if (it.id == id) it.copy(dismissed = true) else it }
+        viewModelScope.launch(Dispatchers.IO) {
+            LocalRemoteSuggestionStore(getApplication(), scopeKey).save(suggestions)
+        }
+    }
+
+    fun beginApply(suggestion: RemoteSuggestion) {
+        pendingApply = suggestion
+    }
+
+    fun cancelApply() {
+        pendingApply = null
+    }
+
+    fun confirmApply(onSaveGoal: (DailyGoal) -> Unit): Boolean {
+        val pending = pendingApply ?: return false
+        val cfg = pending.applyConfig ?: return false
+        if (cfg.type != "daily_goal") return false
+        val minutes = cfg.minutes ?: return false
+        val objective = cfg.objective?.takeIf { it.isNotBlank() } ?: return false
+        onSaveGoal(DailyGoal(minutes.coerceIn(30, 480), objective.take(200), cfg.active ?: true))
+        pendingApply = null
+        statusMessage = "Meta sugerida salva neste aparelho."
+        return true
+    }
+
+    fun runProposedTool(suggestion: RemoteSuggestion) {
+        val tool = suggestion.proposedTool
+        if (tool == null) {
+            statusMessage = "Nenhuma ação local nesta sugestão."
+            return
+        }
+        if (tool.name != "enviar_notificacao") {
+            statusMessage = "Ação local não suportada: ${tool.name}."
+            return
+        }
+        statusMessage = try {
+            val actions = AndroidToolActions(getApplication())
+            actions.notify(
+                tool.parameters["mensagem"] ?: suggestion.body,
+                tool.parameters["prioridade"] ?: "media",
+                tool.parameters["aplicativo"],
+            )
+            "Notificação publicada neste aparelho (visualização não confirmada)."
+        } catch (error: Exception) {
+            error.message ?: "Não foi possível executar a ação local."
+        }
+    }
+
+    private fun mergeSuggestions(
+        current: List<RemoteSuggestion>,
+        incoming: List<RemoteSuggestion>,
+    ): List<RemoteSuggestion> {
+        val dismissedIds = current.filter { it.dismissed }.map { it.id }.toSet()
+        val kept = current.filter { it.dismissed }
+        val fresh = incoming.filter { it.id !in dismissedIds && it.origin == "agents" }
+        return (fresh + kept).distinctBy { it.id }.take(10)
+    }
+}

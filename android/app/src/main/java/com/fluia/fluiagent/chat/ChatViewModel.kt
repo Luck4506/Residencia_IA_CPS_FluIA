@@ -90,6 +90,11 @@ class ChatViewModel(
         authRequired = isRemoteEndpoint && !hasAuthToken
     }
 
+    /** Mesma credencial do chat, para outros POSTs autenticados (recomendações). */
+    fun apiBearer(): String? =
+        identity.bearerToken()?.takeIf { it.isNotBlank() }
+            ?: authStore.token.takeIf { it.isNotBlank() }
+
     fun setAuthToken(raw: String) {
         val clean = raw.trim()
         if (clean.any { it == '\r' || it == '\n' }) {

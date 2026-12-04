@@ -1,0 +1,36 @@
+package com.fluia.fluiagent.recommendations
+
+import com.fluia.fluiagent.ui.SuggestionActionTarget
+import org.junit.Assert.*
+import org.junit.Test
+
+class RemoteSuggestionsTest {
+    @Test
+    fun `url de recomendacoes troca o sufixo chat`() {
+        assertEquals(
+            "https://exemplo.up.railway.app/recommendations/initial",
+            recommendationsUrl("https://exemplo.up.railway.app/chat", "/recommendations/initial"),
+        )
+    }
+
+    @Test
+    fun `json preserva atalho tool e applyConfig`() {
+        val item = RemoteSuggestion(
+            id = "s1",
+            title = "Meta",
+            body = "Defina uma meta",
+            motivo = "ok",
+            refs = listOf("01"),
+            chunkIds = listOf("01"),
+            origin = "agents",
+            actionTarget = SuggestionActionTarget.GOALS,
+            proposedTool = ProposedTool("enviar_notificacao", mapOf("mensagem" to "Oi", "prioridade" to "media")),
+            applyConfig = ApplyConfig("daily_goal", 120, "Estudar", true),
+        )
+        val roundTrip = RemoteSuggestionJson.decodeList(RemoteSuggestionJson.encodeList(listOf(item))).single()
+        assertEquals(item.copy(dismissed = false), roundTrip.copy(dismissed = false))
+        assertEquals(SuggestionActionTarget.GOALS, roundTrip.actionTarget)
+        assertEquals("enviar_notificacao", roundTrip.proposedTool?.name)
+        assertEquals(120, roundTrip.applyConfig?.minutes)
+    }
+}

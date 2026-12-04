@@ -1,10 +1,10 @@
-"""Contrato de recomendações iniciais (perfil + snapshot). Sem LLM nesta etapa.
+"""Contrato de recomendações iniciais (perfil + snapshot) e de sessão.
 
-Valida o payload do app e devolve envelope estruturado. A pipeline Analista→Ação
-ainda não está ligada: respostas válidas ficam `unavailable` com reason explícito,
-nunca com sugestão inventada.
+Valida o payload do app. A orquestração Analista→Ação fica em recommendations_pipeline.
 """
 from copy import deepcopy
+
+from focus_context import validate_context
 
 # Alinhado a android/.../profile/UserProfile.kt (questionnaireVersion 1).
 PROFILE_OPTIONS = {
@@ -116,24 +116,39 @@ def validate_initial_recommendations_request(payload):
 
 
 def build_initial_recommendations_response(validated, *, subject_uid=None, generated_at_iso):
-    """Envelope estável para o app. Sem sugestões fabricadas enquanto a pipeline não existe."""
+    """Envelope base estável; a pipeline preenche status/suggestions."""
     usage = validated.get("usageSnapshot")
-    usage_ready = isinstance(usage, dict) and usage.get("status") == "READY"
-    reason = "agent_pipeline_not_connected"
-    if usage is None or not usage_ready:
-        # Perfil-only pode ser analisado no futuro; hoje a rota ainda não gera cards.
-        reason = "usage_not_ready_and_agent_pipeline_not_connected" if not usage_ready else reason
     return {
         "requestId": validated["requestId"],
         "profileId": validated["profile"]["id"],
         "usageSnapshotId": usage.get("id") if isinstance(usage, dict) else None,
         "subjectPresent": bool(subject_uid),
         "status": "unavailable",
-        "reason_code": reason,
+        "reason_code": "pending_pipeline",
         "generatedAt": generated_at_iso,
         "suggestions": [],
         "echo": {
             "profileAnswers": deepcopy(validated["profile"]["answers"]),
             "usageStatus": usage.get("status") if isinstance(usage, dict) else None,
         },
+    }
+
+
+def validate_session_recommendations_request(payload):
+    """Sessão de foco: consentimento + focus_context; identidade só no token."""
+    if not isinstance(payload, dict):
+        raise ValueError("Payload inválido.")
+    request_id = _require_str(payload.get("requestId"), "requestId", max_len=64)
+    if payload.get("remoteAnalysisConsent") is not True:
+        raise ValueError("Consentimento de análise remota ausente.")
+    for forbidden in ("uid", "userId", "email", "firebaseUid"):
+        if forbidden in payload:
+            raise ValueError("Identidade deve vir apenas do token.")
+    context = validate_context(payload.get("focus_context"))
+    if context is None:
+        raise ValueError("Contexto de foco ausente.")
+    return {
+        "requestId": request_id,
+        "remoteAnalysisConsent": True,
+        "focus_context": context,
     }

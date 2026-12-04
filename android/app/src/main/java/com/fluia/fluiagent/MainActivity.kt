@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import com.fluia.fluiagent.goals.DailyGoalViewModel
+import com.fluia.fluiagent.recommendations.RecommendationsViewModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -107,6 +108,16 @@ class MainActivity : ComponentActivity() {
                 }) as T
             }
         })[ChatViewModel::class.java]
+        val recommendationsModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass == RecommendationsViewModel::class.java)
+                @Suppress("UNCHECKED_CAST")
+                return RecommendationsViewModel(
+                    application = application,
+                    tokenProvider = { chatViewModel.apiBearer() },
+                ) as T
+            }
+        })[RecommendationsViewModel::class.java]
         // Sem scrim: a barra do app desenha o fundo até a borda e os ícones do Android ficam sobre ela.
         enableEdgeToEdge(
             navigationBarStyle = SystemBarStyle.auto(
@@ -212,6 +223,15 @@ class MainActivity : ComponentActivity() {
                                     guestSession = false
                                 },
                                 askLocalNetwork = askLocalNetwork,
+                                recommendations = recommendationsModel,
+                                onRequestSessionAnalysis = {
+                                    val context = focusChatContext(
+                                        FocusStore.get(appContext).state.value,
+                                        System.currentTimeMillis(),
+                                        UsageAccessChecker(appContext).checkAccess() == UsageAccessStatus.GRANTED,
+                                    )
+                                    recommendationsModel.requestSession(context, chatViewModel.firebaseSignedIn)
+                                },
                             )
                         }
                     } else Column(

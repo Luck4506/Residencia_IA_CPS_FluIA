@@ -18,8 +18,12 @@ from datetime import datetime, timezone
 
 from focus_context import validate_context, focus_summary, is_status_question
 from recommendations_contract import (
-    build_initial_recommendations_response,
     validate_initial_recommendations_request,
+    validate_session_recommendations_request,
+)
+from recommendations_pipeline import (
+    run_initial_recommendations,
+    run_session_recommendations,
 )
 
 SYSTEM = """Você é o FluIA, agente de ação sobre bem-estar digital. Responda em português.
@@ -191,7 +195,7 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
             self.wfile.write(data)
 
         def do_OPTIONS(self):
-            if self.path not in ("/chat", "/health", "/recommendations/initial"):
+            if self.path not in ("/chat", "/health", "/recommendations/initial", "/recommendations/session"):
                 self.respond(404, {"error": "Rota inexistente."})
                 return
             origin = self.headers.get("Origin", "")
@@ -215,7 +219,8 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                     modes.append("firebase")
                 self.respond(200, {"status": "ok", "service": "fluia_chat",
                                   "auth_modes": modes,
-                                  "recommendations_initial": "contract_only",
+                                  "recommendations_initial": "analyst_action_review",
+                                  "recommendations_session": "analyst_action_review",
                                   **getattr(agent, "health", {"rag": False})})
             else:
                 self.respond(404, {"error": "Rota inexistente."})
@@ -245,7 +250,7 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                 return None
 
         def do_POST(self):
-            if self.path not in ("/chat", "/recommendations/initial"):
+            if self.path not in ("/chat", "/recommendations/initial", "/recommendations/session"):
                 self.respond(404, {"error": "Rota inexistente."})
                 return
             if not authorize_request(self.headers.get("Authorization"), access_token, firebase_verifier):
@@ -254,20 +259,49 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
             if budget is not None and not budget.allow():
                 self.respond(429, {"error": "Limite temporário de requisições atingido."})
                 return
-            if self.path == "/recommendations/initial":
+            if self.path in ("/recommendations/initial", "/recommendations/session"):
                 try:
                     payload = self.read_json_payload()
-                    validated = validate_initial_recommendations_request(payload)
+                    if self.path == "/recommendations/initial":
+                        validated = validate_initial_recommendations_request(payload)
+                    else:
+                        validated = validate_session_recommendations_request(payload)
                 except (ValueError, UnicodeError, TimeoutError, json.JSONDecodeError):
                     self.respond(400, {"error": "Requisição inválida."})
                     return
-                # Pipeline Analista→Ação ainda não conectada: envelope sem cards inventados.
+                if not slots.acquire(blocking=False):
+                    self.respond(429, {"error": "Serviço ocupado; tente novamente mais tarde."})
+                    return
                 generated = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-                self.respond(200, build_initial_recommendations_response(
-                    validated,
-                    subject_uid=self.resolve_subject_uid(),
-                    generated_at_iso=generated,
-                ))
+                start = time.monotonic()
+                try:
+                    if self.path == "/recommendations/initial":
+                        result = run_initial_recommendations(
+                            validated,
+                            agent=agent,
+                            subject_uid=self.resolve_subject_uid(),
+                            generated_at_iso=generated,
+                        )
+                    else:
+                        result = run_session_recommendations(
+                            validated,
+                            agent=agent,
+                            subject_uid=self.resolve_subject_uid(),
+                            generated_at_iso=generated,
+                        )
+                except Exception as err:
+                    reason = getattr(err, "reason_code", "service_error")
+                    elapsed_ms = int((time.monotonic() - start) * 1000)
+                    print(f"fluia_chat status=503 reason={reason} ms={elapsed_ms}",
+                          file=sys.stderr, flush=True)
+                    self.respond(503, {
+                        "error": "Serviço de IA indisponível; confira configuração, quota e base RAG.",
+                        "reason_code": reason,
+                    })
+                    return
+                finally:
+                    slots.release()
+                self.respond(200, result)
                 return
             try:
                 payload = self.read_json_payload()

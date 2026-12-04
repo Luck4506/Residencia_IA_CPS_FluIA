@@ -125,6 +125,8 @@ fun FluiaApp(
     onEnterWithAccount: () -> Unit = {},
     onReturnToLogin: () -> Unit = {},
     askLocalNetwork: Boolean = false,
+    recommendations: com.fluia.fluiagent.recommendations.RecommendationsViewModel? = null,
+    onRequestSessionAnalysis: (() -> Unit)? = null,
 ) {
     // Estado do protótipo restaurável em rotação, sem armazenar perfil pessoal em disco.
     var page by rememberSaveable { mutableStateOf(if (!sessionEntered) "login" else if (initialPage == "main") "profile" else initialPage) }
@@ -432,17 +434,22 @@ fun FluiaApp(
                                         },
                                         suggestionSlot = if (tab == 0) {
                                             {
-                                                suggestion?.let {
-                                                    if (!dismissed) {
-                                                        SuggestionCard(
-                                                            it,
-                                                            onWhy = { page = "sources" },
-                                                            onTalk = if (chatVisible) ({ tab = 3 }) else null,
-                                                            onAction = suggestionAction(it) { tab = 2 },
-                                                            onDismiss = { dismissed = true },
-                                                        )
-                                                    }
-                                                }
+                                                RecommendationsSection(
+                                                    recommendations = recommendations,
+                                                    profileScope = if (model.firebaseSignedIn) {
+                                                        model.firebaseUid?.let { "account:$it" }
+                                                    } else {
+                                                        "guest"
+                                                    },
+                                                    signedIn = model.firebaseSignedIn,
+                                                    localSuggestion = suggestion.takeUnless { dismissed },
+                                                    onWhyLocal = { page = "sources" },
+                                                    onTalk = if (chatVisible) ({ tab = 3 }) else null,
+                                                    onOpenGoals = { tab = 2 },
+                                                    onDismissLocal = { dismissed = true },
+                                                    onSaveDailyGoal = onSaveDailyGoal,
+                                                    onRequestSessionAnalysis = onRequestSessionAnalysis,
+                                                )
                                             }
                                         } else null,
                                     )
@@ -518,17 +525,22 @@ fun FluiaApp(
                                         }
                                     }
                                 }
-                                suggestion?.let {
-                                    if (!dismissed) {
-                                        SuggestionCard(
-                                            it,
-                                            onWhy = { page = "sources" },
-                                            onTalk = if (chatVisible) ({ tab = 3 }) else null,
-                                            onAction = suggestionAction(it) { tab = 2 },
-                                            onDismiss = { dismissed = true },
-                                        )
-                                    }
-                                }
+                                RecommendationsSection(
+                                    recommendations = recommendations,
+                                    profileScope = if (model.firebaseSignedIn) {
+                                        model.firebaseUid?.let { "account:$it" }
+                                    } else {
+                                        "guest"
+                                    },
+                                    signedIn = model.firebaseSignedIn,
+                                    localSuggestion = suggestion.takeUnless { dismissed },
+                                    onWhyLocal = { page = "sources" },
+                                    onTalk = if (chatVisible) ({ tab = 3 }) else null,
+                                    onOpenGoals = { tab = 2 },
+                                    onDismissLocal = { dismissed = true },
+                                    onSaveDailyGoal = onSaveDailyGoal,
+                                    onRequestSessionAnalysis = onRequestSessionAnalysis,
+                                )
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1280,6 +1292,153 @@ private fun suggestionAction(suggestion: FluiaSuggestion, openGoals: () -> Unit)
         SuggestionActionTarget.GOALS -> openGoals
         null -> null
     }
+
+@Composable
+private fun RecommendationsSection(
+    recommendations: com.fluia.fluiagent.recommendations.RecommendationsViewModel?,
+    profileScope: String?,
+    signedIn: Boolean,
+    localSuggestion: FluiaSuggestion?,
+    onWhyLocal: () -> Unit,
+    onTalk: (() -> Unit)?,
+    onOpenGoals: () -> Unit,
+    onDismissLocal: () -> Unit,
+    onSaveDailyGoal: (com.fluia.fluiagent.goals.DailyGoal) -> Unit,
+    onRequestSessionAnalysis: (() -> Unit)?,
+) {
+    if (recommendations != null && profileScope != null) {
+        LaunchedEffect(profileScope) { recommendations.bindScope(profileScope) }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Análise pelos agentes", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "O app envia só o perfil e o resumo de uso já coletados (com seu consentimento). " +
+                    "Nada é executado no aparelho sem um toque seu.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = recommendations.consentGranted,
+                    onCheckedChange = { recommendations.setConsent(it == true) },
+                )
+                Text("Autorizo o envio remoto para análise", style = MaterialTheme.typography.bodyMedium)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { recommendations.requestInitialIfPossible(profileScope, signedIn) },
+                    enabled = !recommendations.busy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(if (recommendations.busy) "Analisando…" else "Pedir sugestão dos agentes") }
+                if (onRequestSessionAnalysis != null) {
+                    TextButton(
+                        onClick = onRequestSessionAnalysis,
+                        enabled = !recommendations.busy && recommendations.consentGranted && signedIn,
+                    ) { Text("Analisar sessão") }
+                }
+            }
+            recommendations.statusMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+            recommendations.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            recommendations.suggestions.filter { !it.dismissed }.forEach { remote ->
+                AgentSuggestionCard(
+                    suggestion = remote,
+                    onOpenGoals = onOpenGoals,
+                    onDismiss = { recommendations.dismiss(remote.id) },
+                    onNotify = { recommendations.runProposedTool(remote) },
+                    onAskApply = { recommendations.beginApply(remote) },
+                )
+            }
+            recommendations.pendingApply?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = { recommendations.cancelApply() },
+                    title = { Text("Aplicar sugestão?") },
+                    text = {
+                        val cfg = pending.applyConfig
+                        Text(
+                            "Salvar meta diária de ${cfg?.minutes ?: "?"} min" +
+                                (cfg?.objective?.let { " — $it" } ?: "") +
+                                "? Só grava neste aparelho após você confirmar.",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { recommendations.confirmApply(onSaveDailyGoal) }) {
+                            Text("Confirmar e salvar")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { recommendations.cancelApply() }) { Text("Cancelar") }
+                    },
+                )
+            }
+        }
+    }
+    localSuggestion?.let {
+        SuggestionCard(
+            it,
+            onWhy = onWhyLocal,
+            onTalk = onTalk,
+            onAction = suggestionAction(it, onOpenGoals),
+            onDismiss = onDismissLocal,
+        )
+    }
+}
+
+@Composable
+private fun AgentSuggestionCard(
+    suggestion: com.fluia.fluiagent.recommendations.RemoteSuggestion,
+    onOpenGoals: () -> Unit,
+    onDismiss: () -> Unit,
+    onNotify: () -> Unit,
+    onAskApply: () -> Unit,
+) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Sugestão dos agentes", style = MaterialTheme.typography.titleMedium)
+            Text(suggestion.title, style = MaterialTheme.typography.titleSmall)
+            Text(suggestion.body, style = MaterialTheme.typography.bodyLarge)
+            if (suggestion.motivo.isNotBlank()) {
+                Text(suggestion.motivo, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (suggestion.chunkIds.isNotEmpty()) {
+                Text(
+                    "Fontes citadas: ${suggestion.chunkIds.joinToString()}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (suggestion.actionTarget == SuggestionActionTarget.GOALS) {
+                    Button(onClick = onOpenGoals, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Abrir metas")
+                    }
+                }
+                if (suggestion.applyConfig?.type == "daily_goal") {
+                    Button(onClick = onAskApply, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Aplicar meta")
+                    }
+                }
+                if (suggestion.proposedTool?.name == "enviar_notificacao") {
+                    Button(onClick = onNotify, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Receber aviso")
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Dispensar")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SuggestionCard(
