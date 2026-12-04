@@ -51,3 +51,5 @@ As preferências declaradas ainda não alteram metas, pausas, apps permitidos ou
 Comandos: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline` em `android/`; `chat_service/.venv/bin/python -B -m unittest discover -s chat_service -q` na raiz. Testes usam fixtures; não coletam dados do aparelho nem chamam Gemini. Resultado final e distribuição serão registrados ao concluir.
 
 Verificação local concluída: 77 testes JVM e 63 testes Python passaram; APK debug compilado; lint sem erros e com 26 avisos. Dados e chamadas dos testes são sintéticos. Distribuição usa o workflow Android do fork pessoal; conferir o run correspondente ao commit para o APK instalável com assinatura/versionCode de homologação.
+
+Publicação: commit inicial `20df845` enviado à `androidAPI` do upstream e fork pessoal. A CI do backend passou. O primeiro workflow Android (`47252829502`) falhou ao resolver o plugin Foojay antes de compilar. Removido esse resolver não utilizado: Android Studio/CI já fornecem o JDK. O APK local para o emulador usa explicitamente o endpoint HTTPS Railway e versionName `1.1-onboarding`; o Firebase mantém a numeração própria da CI.
