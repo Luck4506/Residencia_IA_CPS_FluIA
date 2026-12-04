@@ -50,6 +50,7 @@ import androidx.compose.material3.Switch
 import com.fluia.fluiagent.ui.AuthAccessPanel
 import com.fluia.fluiagent.ui.FocusPanel
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
@@ -145,6 +146,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 var guestSession by remember { mutableStateOf(SessionEntryStore.isGuest(this@MainActivity)) }
+                val focusState by FocusStore.get(appContext).state.collectAsState()
                 LaunchedEffect(chatViewModel.firebaseSignedIn) {
                     if (chatViewModel.firebaseSignedIn && !sessionEntered) {
                         SessionEntryStore.enterWithAccount(this@MainActivity)
@@ -152,11 +154,42 @@ class MainActivity : ComponentActivity() {
                         guestSession = false
                     }
                 }
+                // Monitor cruzou o limite: um pedido por sessão, sem botão na Início.
+                LaunchedEffect(focusState.session?.id, focusState.session?.alerted) {
+                    val session = focusState.session ?: return@LaunchedEffect
+                    if (!session.alerted) return@LaunchedEffect
+                    if (!chatViewModel.firebaseSignedIn) return@LaunchedEffect
+                    if (!recommendationsModel.consentGranted) return@LaunchedEffect
+                    val context = focusChatContext(
+                        focusState,
+                        System.currentTimeMillis(),
+                        UsageAccessChecker(appContext).checkAccess() == UsageAccessStatus.GRANTED,
+                    )
+                    recommendationsModel.requestSession(
+                        focusContextJson = context,
+                        signedIn = true,
+                        focusSessionId = session.id,
+                        userVisibleDiagnostics = false,
+                    )
+                }
                 fun setRealMode(real: Boolean) {
                     if (realMode == real) return
                     realMode = real
                     usageViewModel.clearUsage()
                     usageViewModel.selectPreset(UsagePeriodPreset.TODAY)
+                }
+                fun debugRequestSessionAnalysis() {
+                    val context = focusChatContext(
+                        FocusStore.get(appContext).state.value,
+                        System.currentTimeMillis(),
+                        UsageAccessChecker(appContext).checkAccess() == UsageAccessStatus.GRANTED,
+                    )
+                    recommendationsModel.requestSession(
+                        focusContextJson = context,
+                        signedIn = chatViewModel.firebaseSignedIn,
+                        focusSessionId = null,
+                        userVisibleDiagnostics = true,
+                    )
                 }
                 BackHandler(enabled = showUsage) { showUsage = false }
                 // O inset inferior não entra no padding do conteúdo: a NavigationBar
@@ -224,14 +257,6 @@ class MainActivity : ComponentActivity() {
                                 },
                                 askLocalNetwork = askLocalNetwork,
                                 recommendations = recommendationsModel,
-                                onRequestSessionAnalysis = {
-                                    val context = focusChatContext(
-                                        FocusStore.get(appContext).state.value,
-                                        System.currentTimeMillis(),
-                                        UsageAccessChecker(appContext).checkAccess() == UsageAccessStatus.GRANTED,
-                                    )
-                                    recommendationsModel.requestSession(context, chatViewModel.firebaseSignedIn)
-                                },
                             )
                         }
                     } else Column(
@@ -272,6 +297,27 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         FocusPanel()
+                        Text(
+                            "Debug: análise de sessão (usuário só recebe isso via monitor ao cruzar o limite).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = ::debugRequestSessionAnalysis,
+                            enabled = !recommendationsModel.busy &&
+                                recommendationsModel.consentGranted &&
+                                chatViewModel.firebaseSignedIn,
+                        ) {
+                            Text(
+                                if (recommendationsModel.busy) "Analisando sessão…"
+                                else "Debug: analisar sessão agora",
+                            )
+                        }
+                        recommendationsModel.statusMessage?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                        recommendationsModel.error?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                         TextButton(onClick = { showTools = !showTools }) {
                             Text(if (showTools) "Ver estatísticas de uso" else "Abrir ferramentas do agente")
                         }

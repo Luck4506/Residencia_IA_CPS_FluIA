@@ -31,12 +31,15 @@ O Cursor contribuiu com a coleta, testes e contrato do backend. A consolidação
 - [x] Pipeline Analista→Ação→revisão em `/recommendations/initial` (orientação sem exigir excesso).
 - [x] Cards remotos com origem/fontes/descarte e atalhos (`actionTarget` / tool local).
 - [x] v2 aplicar meta com confirmação (`applyConfig` + diálogo).
-- [x] `/recommendations/session` + botão “Analisar sessão” (só propõe com excesso).
+- [x] `/recommendations/session` só propõe com excesso; gatilho do usuário removido da Início.
+- [x] Monitor dispara análise de sessão ao cruzar o limite (uma vez por sessão); botão manual só na área técnica (debug).
+- [x] Consentimento de análise remota na tela de Permissões (mesmo `PermissionStatusCard` das demais autorizações), não na Início.
+- [x] Início auto-carrega sugestão com login+consentimento; botão renomeado para “Pedir sugestão”.
+- [ ] **Revisar:** o botão “Pedir sugestão” permanece para o usuário, só para dev, ou some após o auto-load? Se ficar para o usuário, definir cooldown/rate-limit para não spammar o backend.
 - [ ] Resolver autenticação de convidado para análise remota; não colocar segredo compartilhado no APK.
-- [ ] Disparo automático ao cruzar limite no monitor (hoje é pedido explícito na UI).
 - [ ] Banco remoto/vinculação persistente de perfil a login: etapa posterior, por decisão do time.
 
-As preferências declaradas ainda não alteram metas, pausas, apps permitidos ou notificações do monitor. O fluxo de monitoramento preexistente não foi convertido em análise pelos agentes. A sugestão na tela Início continua sendo a regra local (`Suggestion.kt`), não saída dos agentes.
+As preferências declaradas ainda não alteram metas, pausas, apps permitidos ou notificações do monitor. A Início mostra cards remotos quando o pipeline responde; a regra local (`Suggestion.kt`) permanece como fallback/ilustração.
 
 ## Arquivos principais
 

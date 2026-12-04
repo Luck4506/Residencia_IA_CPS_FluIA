@@ -364,10 +364,15 @@ class RecommendationsViewModel(
         private set
 
     private var scope: String? = null
+    /** Evita spam automático ao reabrir Início; resetado quando o escopo muda. */
+    private var autoInitialRequestedFor: String? = null
+    /** Uma análise de sessão por id de sessão de foco (excesso detectado pelo monitor). */
+    private var sessionRequestedForFocusId: String? = null
 
     fun bindScope(scope: String) {
         if (this.scope == scope) return
         this.scope = scope
+        autoInitialRequestedFor = null
         viewModelScope.launch {
             val prefs = getApplication<Application>()
                 .getSharedPreferences("fluia_recommendations", Context.MODE_PRIVATE)
@@ -386,22 +391,49 @@ class RecommendationsViewModel(
             .edit()
             .putBoolean("consent_$current", granted)
             .apply()
+        if (!granted) {
+            autoInitialRequestedFor = null
+        }
     }
 
-    fun requestInitialIfPossible(profileScope: String, signedIn: Boolean) {
+    /**
+     * Pedido inicial ao abrir Início: uma vez por escopo enquanto houver consentimento e login.
+     * O botão "Pedir sugestão" continua disponível para um novo pedido manual.
+     */
+    fun maybeAutoRequestInitial(profileScope: String, signedIn: Boolean) {
+        if (!signedIn || !consentGranted) return
+        if (autoInitialRequestedFor == profileScope) return
+        if (suggestions.any { !it.dismissed && it.origin == "agents" }) {
+            autoInitialRequestedFor = profileScope
+            return
+        }
+        autoInitialRequestedFor = profileScope
+        requestInitialIfPossible(profileScope, signedIn, userInitiated = false)
+    }
+
+    fun requestInitialIfPossible(
+        profileScope: String,
+        signedIn: Boolean,
+        userInitiated: Boolean = true,
+    ) {
         if (!signedIn) {
             // Sem Firebase: não chama o Railway (evita misturar com reason_code do servidor).
-            statusMessage = "Entre com uma conta para pedir análise dos agentes. No modo convidado a análise remota fica indisponível."
+            if (userInitiated) {
+                statusMessage =
+                    "Entre com uma conta para pedir uma sugestão. No modo convidado a análise remota fica indisponível."
+            }
             return
         }
         if (!consentGranted) {
-            statusMessage = "Confirme o envio remoto do perfil e do resumo de uso."
+            if (userInitiated) {
+                statusMessage = "Autorize o envio remoto em Permissões antes de pedir uma sugestão."
+            }
             return
         }
         if (busy) return
         busy = true
         error = null
-        statusMessage = null
+        statusMessage = if (userInitiated) null else "Buscando sugestão…"
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -429,20 +461,31 @@ class RecommendationsViewModel(
                     withContext(Dispatchers.IO) {
                         LocalRemoteSuggestionStore(getApplication(), profileScope).save(merged)
                     }
-                    statusMessage = "Sugestão dos agentes atualizada."
+                    statusMessage = "Sugestão atualizada."
                 } else {
                     statusMessage = humanReason(result.reasonCode)
                 }
             } catch (error: Exception) {
-                this@RecommendationsViewModel.error = error.message ?: "Falha ao pedir recomendações."
+                this@RecommendationsViewModel.error = error.message ?: "Falha ao pedir sugestão."
             } finally {
                 busy = false
             }
         }
     }
 
-    fun requestSession(focusContextJson: String, signedIn: Boolean) {
+    /**
+     * Chamado pelo monitor ao detectar excesso (ou pela área técnica para debug).
+     * Não inventa card sem excesso; reason codes técnicos ficam só no caminho de debug.
+     */
+    fun requestSession(
+        focusContextJson: String,
+        signedIn: Boolean,
+        focusSessionId: String? = null,
+        userVisibleDiagnostics: Boolean = false,
+    ) {
         if (!signedIn || !consentGranted || busy) return
+        if (focusSessionId != null && sessionRequestedForFocusId == focusSessionId) return
+        if (focusSessionId != null) sessionRequestedForFocusId = focusSessionId
         busy = true
         error = null
         viewModelScope.launch {
@@ -461,9 +504,14 @@ class RecommendationsViewModel(
                     withContext(Dispatchers.IO) {
                         LocalRemoteSuggestionStore(getApplication(), scopeKey).save(merged)
                     }
-                    statusMessage = "Sugestão de sessão recebida."
+                    statusMessage = "Sugestão a partir da sessão de foco."
+                } else if (userVisibleDiagnostics) {
+                    statusMessage = humanReason(result.reasonCode)
+                } else if (result.reasonCode == "session_without_excess") {
+                    // Gatilho automático só deveria rodar com excesso; silencia ruído na Início.
+                    statusMessage = null
                 } else {
-                    statusMessage = "Sem sugestão de sessão${result.reasonCode?.let { ": $it" } ?: ""}."
+                    statusMessage = humanReason(result.reasonCode)
                 }
             } catch (error: Exception) {
                 this@RecommendationsViewModel.error = error.message
@@ -541,7 +589,7 @@ class RecommendationsViewModel(
         "rag_required", "rag_sem_resultados" ->
             "A base RAG não pôde fundamentar uma sugestão agora."
         "session_without_excess" ->
-            "A sessão ainda não cruzou o limite de distração; sem alerta para analisar."
+            "Sem excesso na sessão de foco; nenhuma sugestão de sessão agora."
         else -> "Análise indisponível ($code)."
     }
 }

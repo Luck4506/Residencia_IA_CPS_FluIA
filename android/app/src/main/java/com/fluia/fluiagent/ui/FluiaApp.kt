@@ -126,7 +126,6 @@ fun FluiaApp(
     onReturnToLogin: () -> Unit = {},
     askLocalNetwork: Boolean = false,
     recommendations: com.fluia.fluiagent.recommendations.RecommendationsViewModel? = null,
-    onRequestSessionAnalysis: (() -> Unit)? = null,
 ) {
     // Estado do protótipo restaurável em rotação, sem armazenar perfil pessoal em disco.
     var page by rememberSaveable { mutableStateOf(if (!sessionEntered) "login" else if (initialPage == "main") "profile" else initialPage) }
@@ -212,6 +211,10 @@ fun FluiaApp(
     fun afterLogin() {
         editProfile = false
         page = if (welcomeCompleted) "profile" else "welcome"
+    }
+    val profileScope = if (model.firebaseSignedIn) model.firebaseUid?.let { "account:$it" } else "guest"
+    LaunchedEffect(profileScope) {
+        if (profileScope != null) recommendations?.bindScope(profileScope)
     }
     val introPages = setOf("welcome", "objectives", "transparency", "permission")
     fun back() {
@@ -335,6 +338,9 @@ fun FluiaApp(
                             localNetworkGranted = !needsLocalNetwork ||
                                 permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
                             welcomeCompleted = welcomeCompleted,
+                            remoteAnalysisConsent = recommendations?.consentGranted == true,
+                            signedIn = model.firebaseSignedIn,
+                            onRemoteAnalysisConsentChange = { recommendations?.setConsent(it) },
                             onOpenUsageSettings = {
                                 awaitingUsageReturn = true
                                 onManageAccess()
@@ -402,6 +408,9 @@ fun FluiaApp(
                                 permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
                             welcomeCompleted = true,
                             compact = true,
+                            remoteAnalysisConsent = recommendations?.consentGranted == true,
+                            signedIn = model.firebaseSignedIn,
+                            onRemoteAnalysisConsentChange = { recommendations?.setConsent(it) },
                             onOpenUsageSettings = onManageAccess,
                             onRefreshAccess = onRefreshAccess,
                             onRequestNotifications = {
@@ -436,11 +445,7 @@ fun FluiaApp(
                                             {
                                                 RecommendationsSection(
                                                     recommendations = recommendations,
-                                                    profileScope = if (model.firebaseSignedIn) {
-                                                        model.firebaseUid?.let { "account:$it" }
-                                                    } else {
-                                                        "guest"
-                                                    },
+                                                    profileScope = profileScope,
                                                     signedIn = model.firebaseSignedIn,
                                                     localSuggestion = suggestion.takeUnless { dismissed },
                                                     onWhyLocal = { page = "sources" },
@@ -448,7 +453,6 @@ fun FluiaApp(
                                                     onOpenGoals = { tab = 2 },
                                                     onDismissLocal = { dismissed = true },
                                                     onSaveDailyGoal = onSaveDailyGoal,
-                                                    onRequestSessionAnalysis = onRequestSessionAnalysis,
                                                 )
                                             }
                                         } else null,
@@ -527,11 +531,7 @@ fun FluiaApp(
                                 }
                                 RecommendationsSection(
                                     recommendations = recommendations,
-                                    profileScope = if (model.firebaseSignedIn) {
-                                        model.firebaseUid?.let { "account:$it" }
-                                    } else {
-                                        "guest"
-                                    },
+                                    profileScope = profileScope,
                                     signedIn = model.firebaseSignedIn,
                                     localSuggestion = suggestion.takeUnless { dismissed },
                                     onWhyLocal = { page = "sources" },
@@ -539,7 +539,6 @@ fun FluiaApp(
                                     onOpenGoals = { tab = 2 },
                                     onDismissLocal = { dismissed = true },
                                     onSaveDailyGoal = onSaveDailyGoal,
-                                    onRequestSessionAnalysis = onRequestSessionAnalysis,
                                 )
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -659,7 +658,7 @@ fun FluiaApp(
                             else "Modo Demonstração. Os exemplos fictícios não alteram seus dados nem sua meta pessoal.")
                         Panel {
                             Text("Permissões e preferências", style = MaterialTheme.typography.titleLarge)
-                            TextButton(onClick = { permissionReturn = page; page = "permission" }) { Text("Gerenciar acesso às estatísticas →") }
+                            TextButton(onClick = { permissionReturn = page; page = "permission" }) { Text("Gerenciar autorizações →") }
                             Text("Lembretes da meta diária: indisponíveis neste protótipo. Nenhum lembrete diário é agendado.")
                         }
                         Panel {
@@ -1032,6 +1031,9 @@ private fun PermissionsSetupScreen(
     showLocalNetwork: Boolean,
     localNetworkGranted: Boolean,
     welcomeCompleted: Boolean,
+    remoteAnalysisConsent: Boolean = false,
+    signedIn: Boolean = false,
+    onRemoteAnalysisConsentChange: (Boolean) -> Unit = {},
     onOpenUsageSettings: () -> Unit,
     onRefreshAccess: () -> Unit,
     onRequestNotifications: () -> Unit,
@@ -1097,6 +1099,26 @@ private fun PermissionsSetupScreen(
             onAction = onRequestLocalNetwork,
         )
     }
+    PermissionStatusCard(
+        title = "Análise remota",
+        granted = remoteAnalysisConsent && signedIn,
+        statusLabel = when {
+            !signedIn -> "Conta necessária"
+            remoteAnalysisConsent -> "Concedida"
+            else -> "Não concedida"
+        },
+        description = if (signedIn) {
+            "Envia só o perfil e o resumo de uso já coletados neste aparelho para o FluIA sugerir ajustes. Nada é executado no aparelho sem um toque seu."
+        } else {
+            "Disponível após entrar com conta. No modo convidado o perfil e o uso ficam só neste aparelho."
+        },
+        actionLabel = when {
+            !signedIn -> null
+            remoteAnalysisConsent -> "Revogar análise remota"
+            else -> "Autorizar análise remota"
+        },
+        onAction = { onRemoteAnalysisConsentChange(!remoteAnalysisConsent) },
+    )
     // Uso exige sair do app; o botão só faz sentido enquanto ele ainda não foi concedido.
     if (accessStatus != UsageAccessStatus.GRANTED) {
         TextButton(onClick = onRefreshAccess, modifier = Modifier.minTouchHeight()) {
@@ -1304,45 +1326,32 @@ private fun RecommendationsSection(
     onOpenGoals: () -> Unit,
     onDismissLocal: () -> Unit,
     onSaveDailyGoal: (com.fluia.fluiagent.goals.DailyGoal) -> Unit,
-    onRequestSessionAnalysis: (() -> Unit)?,
 ) {
     if (recommendations != null && profileScope != null) {
-        LaunchedEffect(profileScope) { recommendations.bindScope(profileScope) }
+        LaunchedEffect(profileScope, signedIn, recommendations.consentGranted) {
+            recommendations.bindScope(profileScope)
+            recommendations.maybeAutoRequestInitial(profileScope, signedIn)
+        }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Análise pelos agentes", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "O app envia só o perfil e o resumo de uso já coletados (com seu consentimento). " +
-                    "Nada é executado no aparelho sem um toque seu.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = recommendations.consentGranted,
-                    onCheckedChange = { recommendations.setConsent(it == true) },
-                )
-                Text("Autorizo o envio remoto para análise", style = MaterialTheme.typography.bodyMedium)
-            }
+            Text("Sugestão", style = MaterialTheme.typography.titleMedium)
             if (!signedIn) {
                 Text(
-                    "Análise remota exige login com conta. No modo convidado o perfil e o uso ficam só neste aparelho.",
+                    "Sugestões remotas exigem login com conta. No modo convidado o perfil e o uso ficam só neste aparelho.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (!recommendations.consentGranted) {
+                Text(
+                    "Autorize a análise remota em Permissões para receber uma sugestão com base no seu perfil e uso.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { recommendations.requestInitialIfPossible(profileScope, signedIn) },
-                    enabled = !recommendations.busy && signedIn,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(if (recommendations.busy) "Analisando…" else "Pedir sugestão dos agentes") }
-                if (onRequestSessionAnalysis != null) {
-                    TextButton(
-                        onClick = onRequestSessionAnalysis,
-                        enabled = !recommendations.busy && recommendations.consentGranted && signedIn,
-                    ) { Text("Analisar sessão") }
-                }
-            }
+            Button(
+                onClick = { recommendations.requestInitialIfPossible(profileScope, signedIn) },
+                enabled = !recommendations.busy && signedIn && recommendations.consentGranted,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(if (recommendations.busy) "Buscando…" else "Pedir sugestão") }
             recommendations.statusMessage?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall)
             }
@@ -1409,7 +1418,7 @@ private fun AgentSuggestionCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Sugestão dos agentes", style = MaterialTheme.typography.titleMedium)
+            Text("Sugestão", style = MaterialTheme.typography.titleMedium)
             Text(suggestion.title, style = MaterialTheme.typography.titleSmall)
             Text(suggestion.body, style = MaterialTheme.typography.bodyLarge)
             if (suggestion.motivo.isNotBlank()) {
