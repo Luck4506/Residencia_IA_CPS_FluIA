@@ -14,6 +14,7 @@ COPY chat_service/server.py \
      chat_service/gemini_client.py \
      chat_service/firebase_auth.py \
      chat_service/recommendations_contract.py \
+     chat_service/recommendations_pipeline.py \
      chat_service/rag_agent.py \
      chat_service/hosted_retrieval.py \
      chat_service/android_tools.py \
