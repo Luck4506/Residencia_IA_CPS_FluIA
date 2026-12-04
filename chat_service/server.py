@@ -14,7 +14,13 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+from datetime import datetime, timezone
+
 from focus_context import validate_context, focus_summary, is_status_question
+from recommendations_contract import (
+    build_initial_recommendations_response,
+    validate_initial_recommendations_request,
+)
 
 SYSTEM = """Você é o FluIA, agente de ação sobre bem-estar digital. Responda em português.
 Ajude a pessoa a refletir sobre seus objetivos e escolher passos práticos, preservando sua autonomia.
@@ -185,7 +191,7 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
             self.wfile.write(data)
 
         def do_OPTIONS(self):
-            if self.path not in ("/chat", "/health"):
+            if self.path not in ("/chat", "/health", "/recommendations/initial"):
                 self.respond(404, {"error": "Rota inexistente."})
                 return
             origin = self.headers.get("Origin", "")
@@ -209,12 +215,37 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                     modes.append("firebase")
                 self.respond(200, {"status": "ok", "service": "fluia_chat",
                                   "auth_modes": modes,
+                                  "recommendations_initial": "contract_only",
                                   **getattr(agent, "health", {"rag": False})})
             else:
                 self.respond(404, {"error": "Rota inexistente."})
 
+        def read_json_payload(self, max_size=262144):
+            self.connection.settimeout(10)
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= max_size:
+                raise ValueError("Tamanho inválido.")
+            return json.loads(self.rfile.read(size))
+
+        def resolve_subject_uid(self):
+            """UID só quando o Bearer é Firebase; token compartilhado não inventa sujeito."""
+            if firebase_verifier is None:
+                return None
+            bearer = extract_bearer(self.headers.get("Authorization"))
+            if not bearer:
+                return None
+            if access_token:
+                expected = access_token.encode()
+                got = bearer.encode()
+                if len(got) == len(expected) and hmac.compare_digest(got, expected):
+                    return None
+            try:
+                return firebase_verifier.verify(bearer).get("uid")
+            except Exception:
+                return None
+
         def do_POST(self):
-            if self.path != "/chat":
+            if self.path not in ("/chat", "/recommendations/initial"):
                 self.respond(404, {"error": "Rota inexistente."})
                 return
             if not authorize_request(self.headers.get("Authorization"), access_token, firebase_verifier):
@@ -223,14 +254,25 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
             if budget is not None and not budget.allow():
                 self.respond(429, {"error": "Limite temporário de requisições atingido."})
                 return
+            if self.path == "/recommendations/initial":
+                try:
+                    payload = self.read_json_payload()
+                    validated = validate_initial_recommendations_request(payload)
+                except (ValueError, UnicodeError, TimeoutError, json.JSONDecodeError):
+                    self.respond(400, {"error": "Requisição inválida."})
+                    return
+                # Pipeline Analista→Ação ainda não conectada: envelope sem cards inventados.
+                generated = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+                self.respond(200, build_initial_recommendations_response(
+                    validated,
+                    subject_uid=self.resolve_subject_uid(),
+                    generated_at_iso=generated,
+                ))
+                return
             try:
-                self.connection.settimeout(10)
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 262144:
-                    raise ValueError("Tamanho inválido.")
-                payload = json.loads(self.rfile.read(size))
+                payload = self.read_json_payload()
                 validate(payload)
-            except (ValueError, UnicodeError, TimeoutError):
+            except (ValueError, UnicodeError, TimeoutError, json.JSONDecodeError):
                 self.respond(400, {"error": "Requisição inválida."})
                 return
             if not slots.acquire(blocking=False):

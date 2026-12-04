@@ -16,6 +16,9 @@ class FirebaseChatIdentity : ChatIdentity {
     override val signedIn: Boolean
         get() = runCatching { auth().currentUser != null }.getOrDefault(false)
 
+    override val uid: String?
+        get() = runCatching { auth().currentUser?.uid }.getOrNull()
+
     override val email: String?
         get() = runCatching { auth().currentUser?.email }.getOrNull()
 

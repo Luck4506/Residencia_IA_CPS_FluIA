@@ -127,7 +127,8 @@ fun FluiaApp(
     askLocalNetwork: Boolean = false,
 ) {
     // Estado do protótipo restaurável em rotação, sem armazenar perfil pessoal em disco.
-    var page by rememberSaveable { mutableStateOf(if (sessionEntered) initialPage else "login") }
+    var page by rememberSaveable { mutableStateOf(if (!sessionEntered) "login" else if (initialPage == "main") "profile" else initialPage) }
+    var editProfile by rememberSaveable { mutableStateOf(false) }
     var appliedMode by rememberSaveable { mutableStateOf(realMode) }
     var confirmClearUsage by rememberSaveable { mutableStateOf(false) }
     var confirmClearGoal by rememberSaveable { mutableStateOf(false) }
@@ -167,8 +168,8 @@ fun FluiaApp(
     fun finishWelcome() {
         onWelcomeCompleted()
         welcomeStep = "done"
-        page = "main"
-        if (realMode && accessStatus == UsageAccessStatus.GRANTED) onBootstrapUsage()
+        editProfile = false
+        page = "profile"
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onRefreshAccess()
@@ -207,7 +208,8 @@ fun FluiaApp(
         }
     }
     fun afterLogin() {
-        page = if (welcomeCompleted) "main" else "welcome"
+        editProfile = false
+        page = if (welcomeCompleted) "profile" else "welcome"
     }
     val introPages = setOf("welcome", "objectives", "transparency", "permission")
     fun back() {
@@ -231,6 +233,25 @@ fun FluiaApp(
             onEnterWithAccount()
             afterLogin()
         }
+    }
+    if (page == "profile" && sessionEntered) {
+        // Sem UID de uma conta autenticada, nunca cair no perfil do convidado.
+        val profileScope = if (model.firebaseSignedIn) model.firebaseUid?.let { "account:$it" } else "guest"
+        if (profileScope == null) {
+            Column(modifier.padding(24.dp)) {
+                Text("Não foi possível identificar a conta para abrir seu perfil.")
+                TextButton(onClick = { onReturnToLogin(); page = "login" }) { Text("Voltar ao login") }
+            }
+        } else key(profileScope) {
+            ProfileOnboardingScreen(
+                scope = profileScope,
+                skipCompleted = !editProfile,
+                accessStatus = accessStatus,
+                onDone = { page = "main" },
+                modifier = modifier,
+            )
+        }
+        return
     }
     // Sem a barra do app, o conteúdo reserva o inset inferior. Com ela, a
     // própria NavigationBar inclui esse inset e encosta nos botões do Android.
@@ -592,6 +613,14 @@ fun FluiaApp(
                     }
                     "privacy" -> {
                         Heading("Privacidade e configurações", "Você decide como explorar o FluIA.")
+                        Panel {
+                            Text("Perfil inicial", style = MaterialTheme.typography.titleMedium)
+                            Text("Respostas salvas somente neste aparelho, separadas por conta ou convidado.")
+                            TextButton(onClick = {
+                                editProfile = true
+                                page = if (welcomeCompleted) "profile" else "welcome"
+                            }) { Text("Revisar ou excluir meu perfil") }
+                        }
                         if (model.firebaseSignedIn) {
                             Panel {
                                 Text("Conta conectada", style = MaterialTheme.typography.titleMedium)
@@ -1091,6 +1120,7 @@ private fun PermissionsSetupScreen(
         ) {
             Text("Continuar", style = MaterialTheme.typography.labelLarge)
         }
+        if (!canEnter) TextButton(onClick = onContinue) { Text("Continuar sem acesso ao uso por enquanto") }
     }
 }
 

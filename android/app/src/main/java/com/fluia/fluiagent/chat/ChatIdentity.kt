@@ -9,6 +9,7 @@ import com.fluia.fluiagent.BuildConfig
 interface ChatIdentity {
     val available: Boolean
     val signedIn: Boolean
+    val uid: String? get() = null
     val email: String?
     suspend fun signIn(email: String, password: String)
     suspend fun signOut()

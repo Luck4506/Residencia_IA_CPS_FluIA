@@ -82,3 +82,56 @@ HEAD `76da247`, árvore com alterações; hashes exatos registrados no JSON.
 Próximo incremento: revisar rótulos com o time, ampliar/separar casos de desenvolvimento
  e teste final, avaliar geração com rubrica de fonte, fidelidade, restrições e ausência
 de evidência. Manter testes de injeção separados de simples matching de IDs.
+
+## Continuidade — 03/12/2026
+
+O time informou testes com usuários adicionados e dispositivos reais. Isso valida
+o fluxo experimentado, não a eficácia das recomendações ou do modelo. Botões de
+cadastro/recuperação de senha permanecem no fim do backlog por decisão do produto.
+
+Incremento isolado: `chat_service/analyst_input.py`, função
+`prepare_analyst_input(context, now_ms=...)`, prepara fatos do contrato de foco v1.
+Não é chamado por endpoints nem pela UI; não executa analista, MLP ou agente de ação.
+Preserva milissegundos e a meta da própria sessão, distingue meta alterada e rejeita
+ausência de objetivo salvo, sessão inativa, leitura indisponível, ausência de eventos,
+relógios inconsistentes e dados com mais de 45 s (mesma janela de `focus_summary`).
+O horário do consumidor também impede que um snapshot antigo pareça atual.
+O início é inferido de fim menos duração, conforme construção de `FocusSession`
+no monitor atual; não adicionar pausas/extensões sem revisar esse contrato.
+Relógios cliente/servidor divergentes podem causar abstenção. A fonte é relato do
+cliente, não telemetria autenticada. `prediction` permanece `None`; uso estimado
+não mede atenção, saúde ou aprendizado. Nenhum dado é salvo/enviado pelo módulo.
+
+Validação atual: `chat_service/.venv/bin/python -B -m unittest discover -s chat_service -v`:
+59 testes passaram, seis novos com fixtures sintéticas. Não houve treinamento,
+coleta, inferência externa, deployment nem alteração Android.
+
+Reaproveitamento inspecionado (não integrado):
+- `origin/feature/integracao-analista-acao`, commit `a2021c62b02c0504bae86ee083fb1351702d6d86`:
+  contratos, diagnóstico, ponte para ação e verificações de restrições; protótipo
+  contém perfis simulados e dependências locais. Adaptar seletivamente ao backend.
+- `origin/Rede_neural`, commit `efec3e96a59623cfcb5c29fd3c0e5f05bfdabf73`:
+  notebook de classificação com rótulos por regras e variáveis como sono, humor e
+  estresse, ausentes no contrato Android. Não preencher com valores inventados nem
+  apresentar classificação como diagnóstico clínico ou validação com pessoas.
+
+Próximos passos propostos, ainda não implementados:
+1. Analista recebe fatos com janela/origem, distingue evidências e hipóteses; agente
+   de ação recupera fontes e propõe uma estratégia respeitando restrições. Validar
+   proposta e fontes antes do cartão. Sem dados/evidências, abster-se. Notificações
+   continuam determinísticas; não autorizar ações no dispositivo só por texto LLM.
+2. Definir alvo preditivo e features disponíveis antes de adaptar a MLP. Comparar
+   regra, classe majoritária e regressão logística; separar participantes/tempo de
+   acordo com o objetivo. Dados sintéticos servem à demonstração, não à eficácia.
+3. Revisar exemplos de recuperação e, separadamente, geração: números fiéis à
+   entrada, suporte de cada afirmação pela fonte, respeito às restrições, abstenção
+   e resistência a instruções dentro de documentos. Registrar revisão humana e
+   falhas, mantendo desenvolvimento e teste final separados.
+
+GitHub Actions, Firebase App Distribution e Railway formam a base de CI/CD e
+operação. Pack versionado e avaliações registradas acrescentam MLOps inicial,
+mas não completam treinamento, registro/promoção de modelos e monitoramento de
+qualidade. MLflow é ferramenta opcional para rastrear experimentos/artefatos;
+MLP é uma arquitetura neural; fidelidade é um critério de avaliação das respostas.
+Por enquanto, manter registros JSON versionáveis/artefatos de CI e revisão humana
+é suficiente; não adicionar um servidor MLflow antes de haver necessidade real.

@@ -36,6 +36,8 @@ class ChatViewModel(
     val firebaseAvailable: Boolean = identity.available
     var firebaseSignedIn by mutableStateOf(identity.signedIn)
         private set
+    var firebaseUid by mutableStateOf(identity.uid)
+        private set
     var firebaseEmail by mutableStateOf(identity.email)
         private set
     var developerRole by mutableStateOf(false)
@@ -82,6 +84,7 @@ class ChatViewModel(
     private fun refreshAuthState() {
         firebaseSignedIn = identity.signedIn
         if (!firebaseSignedIn) developerRole = false
+        firebaseUid = identity.uid
         firebaseEmail = identity.email
         hasAuthToken = authStore.token.isNotEmpty() || firebaseSignedIn
         authRequired = isRemoteEndpoint && !hasAuthToken

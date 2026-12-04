@@ -10,6 +10,13 @@ Inclui quatro diagramas: stack em alto nível, componentes, sequência do chat/R
 DevOps, com imagens SVG e fontes PlantUML. A referência é o código
 `48c29b6`; registros históricos abaixo podem descrever comportamentos anteriores.
 
+## Perfil inicial — incremento de 03/12/2026
+
+Conversa guiada com sete perguntas fechadas, perfil local por conta/convidado e coleta
+local autorizada do intervalo inicial. O contrato de recomendações foi preparado,
+mas o app ainda não envia esses dados aos agentes. Progresso, limitações e próximos
+passos em [android/PLANO_PERFIL_INICIAL.md](android/PLANO_PERFIL_INICIAL.md).
+
 ## Estado e escopo atual — 02/12/2026
 
 Esta seção prevalece sobre os registros históricos abaixo.
