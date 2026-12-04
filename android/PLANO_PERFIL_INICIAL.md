@@ -33,9 +33,11 @@ O Cursor contribuiu com a coleta, testes e contrato do backend. A consolidação
 - [ ] Conectar transporte Android ao endpoint; neste incremento nenhum perfil/snapshot é enviado.
 - [ ] Reaproveitar Analista → Ação/RAG → revisão de `origin/integracao/agentes`, substituindo perfis mockados por respostas reais. Distinguir orientação inicial de alerta por excesso confirmado.
 - [ ] Cards de sugestões aprovadas, empilhados, com origem/fontes, descarte/feedback, IDs para deduplicar e rejeição de respostas antigas.
+- [ ] **Atalho configurável (feature importante):** se a sugestão (local ou dos agentes) for sobre ajuste já existente no app, o card deve abrir a tela correspondente. Já iniciado na sugestão local sem meta → “Definir meta” vai para a aba Metas (`SuggestionActionTarget`). Estender aos cards remotos.
+- [ ] **v2 (depois dos cards remotos):** botão “aplicar” com confirmação explícita; só persiste após o usuário confirmar. Não implementar agora.
 - [ ] Banco remoto/vinculação persistente de perfil a login: etapa posterior, por decisão do time.
 
-As preferências declaradas ainda não alteram metas, pausas, apps permitidos ou notificações do monitor. O fluxo de monitoramento preexistente não foi convertido em análise pelos agentes.
+As preferências declaradas ainda não alteram metas, pausas, apps permitidos ou notificações do monitor. O fluxo de monitoramento preexistente não foi convertido em análise pelos agentes. A sugestão na tela Início continua sendo a regra local (`Suggestion.kt`), não saída dos agentes.
 
 ## Arquivos principais
 

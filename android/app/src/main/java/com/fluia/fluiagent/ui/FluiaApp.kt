@@ -438,6 +438,7 @@ fun FluiaApp(
                                                             it,
                                                             onWhy = { page = "sources" },
                                                             onTalk = if (chatVisible) ({ tab = 3 }) else null,
+                                                            onAction = suggestionAction(it) { tab = 2 },
                                                             onDismiss = { dismissed = true },
                                                         )
                                                     }
@@ -523,6 +524,7 @@ fun FluiaApp(
                                             it,
                                             onWhy = { page = "sources" },
                                             onTalk = if (chatVisible) ({ tab = 3 }) else null,
+                                            onAction = suggestionAction(it) { tab = 2 },
                                             onDismiss = { dismissed = true },
                                         )
                                     }
@@ -1272,8 +1274,21 @@ private fun FluiaWordmark(showDemoMark: Boolean, onOpenDeveloper: () -> Unit) {
     }
 }
 
+/** Atalho só quando a sugestão aponta para um ajuste configurável já existente no app. */
+private fun suggestionAction(suggestion: FluiaSuggestion, openGoals: () -> Unit): (() -> Unit)? =
+    when (suggestion.actionTarget) {
+        SuggestionActionTarget.GOALS -> openGoals
+        null -> null
+    }
+
 @Composable
-private fun SuggestionCard(suggestion: FluiaSuggestion, onWhy: () -> Unit, onTalk: (() -> Unit)?, onDismiss: () -> Unit) {
+private fun SuggestionCard(
+    suggestion: FluiaSuggestion,
+    onWhy: () -> Unit,
+    onTalk: (() -> Unit)?,
+    onAction: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     // Mock Início: surface-container-low + borda, não o lilás secondaryContainer.
     Surface(
         Modifier.fillMaxWidth(),
@@ -1316,7 +1331,16 @@ private fun SuggestionCard(suggestion: FluiaSuggestion, onWhy: () -> Unit, onTal
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (onTalk != null) {
+                if (onAction != null && !suggestion.actionLabel.isNullOrBlank()) {
+                    Button(
+                        onClick = onAction,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(suggestion.actionLabel, style = MaterialTheme.typography.labelLarge)
+                    }
+                } else if (onTalk != null) {
                     Button(
                         onClick = onTalk,
                         shape = CircleShape,

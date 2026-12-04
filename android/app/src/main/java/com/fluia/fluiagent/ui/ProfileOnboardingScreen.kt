@@ -144,9 +144,9 @@ fun ProfileOnboardingScreen(
         return
     }
     Column(modifier.fillMaxSize().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { if (cursor > 0) cursor-- else onDone() }, enabled = !busy) { Text("‹ Voltar") }
-            Text("Seu perfil", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = onDone, enabled = !busy) { Text("Depois") }
         }
         Text("${cursor.coerceAtMost(profileQuestions.size)} de ${profileQuestions.size}", Modifier.padding(horizontal = 24.dp),
@@ -198,7 +198,7 @@ fun ProfileOnboardingScreen(
             if (profile == null) TextButton(onClick = { reload++ }, enabled = !busy) { Text("Tentar novamente") }
         }
         Text(
-            "Escolha uma opção. As respostas não alteram suas metas nem ativam notificações.",
+            "Escolha uma opção. Você pode alterar as respostas depois.",
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall,
         )
@@ -207,9 +207,9 @@ fun ProfileOnboardingScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { if (!busy) confirmDelete = false },
-            title = { Text("Excluir este perfil local?") },
+            title = { Text("Excluir estas respostas?") },
             text = {
-                Text("Apaga somente as respostas deste perfil. Metas, uso e respostas de outras contas serão preservados.")
+                Text("Apaga as respostas salvas neste aparelho. Esta ação não pode ser desfeita.")
             },
             confirmButton = {
                 TextButton(

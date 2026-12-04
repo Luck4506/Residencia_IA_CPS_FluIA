@@ -38,5 +38,7 @@ class SuggestionTest {
         val suggestion = buildSuggestion(40, null, true, null, "Mapas 10 min", illustrative = false)
         assertTrue(suggestion.relation.contains("Sem meta"))
         assertTrue(suggestion.text.contains("definir sua meta"))
+        assertEquals("Definir meta", suggestion.actionLabel)
+        assertEquals(SuggestionActionTarget.GOALS, suggestion.actionTarget)
     }
 }

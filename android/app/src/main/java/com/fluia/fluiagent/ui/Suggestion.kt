@@ -2,9 +2,13 @@ package com.fluia.fluiagent.ui
 
 import com.fluia.fluiagent.chat.ChatMessage
 
+/** Destino interno quando a sugestão aponta para um ajuste configurável no app. */
+internal enum class SuggestionActionTarget { GOALS }
+
 /**
  * Sugestão opcional a partir de uma observação de uso e da meta escolhida.
  * Sem observação real, o chamador usa o exemplo da demonstração e marca illustrative.
+ * actionTarget é atalho local; cards dos agentes (ainda não ligados) devem reutilizar o mesmo padrão.
  */
 internal data class FluiaSuggestion(
     val text: String,
@@ -12,6 +16,8 @@ internal data class FluiaSuggestion(
     val observation: String,
     val relation: String,
     val sourceNote: String,
+    val actionLabel: String? = null,
+    val actionTarget: SuggestionActionTarget? = null,
 )
 
 internal fun buildSuggestion(
@@ -45,7 +51,12 @@ internal fun buildSuggestion(
     } else {
         "A observação vem das estatísticas de uso do Android nesta consulta. Nenhuma fonte documental foi recuperada, e a sugestão não é um diagnóstico."
     }
-    return FluiaSuggestion(text, illustrative, observation, relation, sourceNote)
+    val (actionLabel, actionTarget) = when {
+        goalMinutes == null -> "Definir meta" to SuggestionActionTarget.GOALS
+        !goalActive -> "Abrir metas" to SuggestionActionTarget.GOALS
+        else -> null to null
+    }
+    return FluiaSuggestion(text, illustrative, observation, relation, sourceNote, actionLabel, actionTarget)
 }
 
 internal val suggestedPrompts = listOf(
