@@ -1323,10 +1323,17 @@ private fun RecommendationsSection(
                 )
                 Text("Autorizo o envio remoto para análise", style = MaterialTheme.typography.bodyMedium)
             }
+            if (!signedIn) {
+                Text(
+                    "Análise remota exige login com conta. No modo convidado o perfil e o uso ficam só neste aparelho.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { recommendations.requestInitialIfPossible(profileScope, signedIn) },
-                    enabled = !recommendations.busy,
+                    enabled = !recommendations.busy && signedIn,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(if (recommendations.busy) "Analisando…" else "Pedir sugestão dos agentes") }
                 if (onRequestSessionAnalysis != null) {

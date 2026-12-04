@@ -390,7 +390,8 @@ class RecommendationsViewModel(
 
     fun requestInitialIfPossible(profileScope: String, signedIn: Boolean) {
         if (!signedIn) {
-            statusMessage = "Entre com uma conta para pedir análise dos agentes. Convidado permanece só local."
+            // Sem Firebase: não chama o Railway (evita misturar com reason_code do servidor).
+            statusMessage = "Entre com uma conta para pedir análise dos agentes. No modo convidado a análise remota fica indisponível."
             return
         }
         if (!consentGranted) {
@@ -430,7 +431,7 @@ class RecommendationsViewModel(
                     }
                     statusMessage = "Sugestão dos agentes atualizada."
                 } else {
-                    statusMessage = "Análise indisponível${result.reasonCode?.let { ": $it" } ?: ""}."
+                    statusMessage = humanReason(result.reasonCode)
                 }
             } catch (error: Exception) {
                 this@RecommendationsViewModel.error = error.message ?: "Falha ao pedir recomendações."
@@ -531,5 +532,16 @@ class RecommendationsViewModel(
         val kept = current.filter { it.dismissed }
         val fresh = incoming.filter { it.id !in dismissedIds && it.origin == "agents" }
         return (fresh + kept).distinctBy { it.id }.take(10)
+    }
+
+    private fun humanReason(code: String?): String = when (code) {
+        null, "" -> "Análise indisponível."
+        "agent_pipeline_not_connected", "pending_pipeline", "contract_only" ->
+            "O servidor ainda não publicou a pipeline dos agentes. Confira o deploy no Railway (health deve mostrar analyst_action_review)."
+        "rag_required", "rag_sem_resultados" ->
+            "A base RAG não pôde fundamentar uma sugestão agora."
+        "session_without_excess" ->
+            "A sessão ainda não cruzou o limite de distração; sem alerta para analisar."
+        else -> "Análise indisponível ($code)."
     }
 }
