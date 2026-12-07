@@ -158,6 +158,8 @@ def normalizar_relatorio(dados: object, usuario_id: str, periodo: PeriodoUso) ->
     if janela_recebida != (periodo.inicio, periodo.fim):
         return {'status': 'dados_invalidos', 'motivo': 'periodo_divergente'}
 
+    agregado = relatorio.source == 'ANDROID_USAGE_STATS' or relatorio.precision == 'android_aggregated_not_exact'
+    duracao_janela_ms = (periodo.fim - periodo.inicio).total_seconds() * 1000
     aplicativos = {}
     conflitos = set()
     invalidos = duplicados = 0
@@ -166,6 +168,10 @@ def normalizar_relatorio(dados: object, usuario_id: str, periodo: PeriodoUso) ->
         try:
             app = UsoAplicativo.model_validate(registro)
         except ValidationError:
+            invalidos += 1
+            continue
+
+        if not agregado and app.foregroundTimeMs > duracao_janela_ms:
             invalidos += 1
             continue
 
@@ -192,7 +198,6 @@ def normalizar_relatorio(dados: object, usuario_id: str, periodo: PeriodoUso) ->
     else:
         status = 'disponivel'
 
-    agregado = relatorio.source == 'ANDROID_USAGE_STATS' or relatorio.precision == 'android_aggregated_not_exact'
     return {
         'status': status,
         'usuario_id': usuario_id,

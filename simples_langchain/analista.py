@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError
 
+from checkins_analista import resumo_exibivel
 from contexto_analista import consultar_contexto
 from contratos_analista import Horario, PeriodoUso, Texto
 from diagnostico import EventoAplicativo, gerar_diagnostico
@@ -42,7 +43,9 @@ def iniciar_analise(
     uso_android: ConsultaUsoAndroid = USO_ANDROID_MOCK,
 ) -> dict:
     """Reúne perfil, metas e dados de uso associados ao alerta."""
-    contexto = consultar_contexto(alerta.usuario_id, alerta.periodo_uso, perfis, uso_android)
+    contexto = consultar_contexto(
+        alerta.usuario_id, alerta.periodo_uso, perfis, uso_android, referencia_checkins=alerta.horario_alerta,
+    )
 
     return {
         'etapa': 'consulta_contexto',
@@ -86,6 +89,8 @@ def receber_alerta(
 
     analise = iniciar_analise(alerta, perfis, uso_android)
     diagnostico = gerar_diagnostico(analise)
+    if 'checkins' in analise['contexto']:
+        diagnostico['checkins'] = resumo_exibivel(analise['contexto']['checkins'])
 
     return {
         'status': 'analise_iniciada',

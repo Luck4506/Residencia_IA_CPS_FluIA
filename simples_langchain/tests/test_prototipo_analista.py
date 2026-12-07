@@ -23,20 +23,26 @@ def mocks():
 def test_diagnostico_preserva_fatos_e_usa_perfil_e_contexto_ctbia(mocks):
     alerta = mocks['casos']['tiktok']['alerta']
     base = receber_alerta(alerta)['diagnostico']
-    sintese = 'O uso registrado excedeu a meta que a pessoa definiu para o TikTok.'
+    sintese = 'Na pesquisa, parte do uso migrou para mensagens instantâneas.'
 
     def responder(prompt, dados, esquema):
         assert dados['diagnostico'] == base
         assert dados['perfil']['metas'][0]['limite_diario_minutos'] == 40
-        assert dados['ctbia']['simulado'] is True
-        assert [trecho['id'] for trecho in dados['ctbia']['trechos']] == ['CTBIA-MOCK-01']
-        return esquema(sintese=sintese, ids_ctbia=['CTBIA-MOCK-01'])
+        assert dados['ctbia']['simulado'] is False
+        assert dados['ctbia']['trechos'][0]['doi'] == '10.1891/0889-8391.25.4.304'
+        trecho = next(t for t in dados['ctbia']['trechos'] if t['doi'] == '10.1371/journal.pone.0272416')
+        return esquema(sintese=sintese, ids_ctbia=[trecho['id']], avaliacao_uso='merece_atencao')
 
     diagnostico = AgenteAnalista(responder).criar_diagnostico(alerta)['diagnostico']
 
     assert diagnostico['status'] == 'confirmado'
     assert diagnostico['texto'].replace(f'Síntese: {sintese}\n\n', '') == base['texto']
-    assert diagnostico['referencias_ctbia'][0]['simulado'] is True
+    citacao = diagnostico['referencias_ctbia'][0]
+    assert citacao['doi'] == '10.1371/journal.pone.0272416'
+    assert citacao['url'].startswith('https://journals.plos.org/')
+    fonte = next(f for f in diagnostico['fontes_recuperadas'] if f['id'] == citacao['id'])
+    assert fonte['origem'] == 'trecho_pdf'
+    assert citacao['pagina'] == fonte['pagina']
 
 
 @pytest.mark.parametrize('respeita_perfil', [True, False])
@@ -50,7 +56,7 @@ def test_avalia_metodo_parametros_e_justificativa_da_acao(mocks, respeita_perfil
         assert dados['proposta_acao'] == sugestao
         assert dados['proposta_acao']['metodo_acao']['parametros']['mensagem']
         assert dados['perfil']['preferencias']
-        assert len(dados['ctbia']['trechos']) == 1
+        assert dados['ctbia']['trechos'][0]['doi'] == '10.1891/0889-8391.25.4.304'
         return esquema(pertinente=True, fundamentada=respeita_perfil,
                        respeita_perfil=respeita_perfil, justificativa=justificativa)
 
@@ -203,11 +209,14 @@ def test_cliente_ollama_envia_esquema_e_valida_json(monkeypatch, resposta_valida
         def __exit__(self, *args):
             pass
 
+        def show(self, modelo):
+            return SimpleNamespace(modelfile='FROM /pesos/sha256-' + 'a' * 64)
+
         def chat(self, **kwargs):
             assert kwargs['model'] == 'modelo-teste'
             assert kwargs['format'] == Sintese.model_json_schema()
             assert kwargs['stream'] is False
-            conteudo = {'sintese': 'Síntese de teste.', 'ids_ctbia': []} if resposta_valida else {'sintese': 12}
+            conteudo = {'sintese': 'Síntese de teste.', 'ids_ctbia': [], 'avaliacao_uso': 'inconclusivo'} if resposta_valida else {'sintese': 12}
             return SimpleNamespace(message=SimpleNamespace(content=json.dumps(conteudo)))
 
     monkeypatch.setenv('OLLAMA_MODEL', 'modelo-teste')
@@ -223,9 +232,11 @@ def test_cliente_ollama_envia_esquema_e_valida_json(monkeypatch, resposta_valida
 def test_demo_entrega_os_tres_casos_em_json(monkeypatch, capsys, mocks):
     def responder(prompt, dados, esquema):
         if esquema is Sintese:
-            return Sintese(sintese='Síntese de teste.', ids_ctbia=[])
-        chunk = dados['ctbia']['trechos'][0]['chunks_acao'][0]
-        respeita_perfil = chunk == '02'
+            return Sintese(sintese='Síntese de teste.', ids_ctbia=[], avaliacao_uso='merece_atencao')
+        respeita_perfil = any(
+            trecho['doi'] == '10.1371/journal.pone.0272416'
+            for trecho in dados['ctbia']['trechos']
+        )
         return Avaliacao(pertinente=True, fundamentada=respeita_perfil,
                          respeita_perfil=respeita_perfil, justificativa='Revisão de teste.')
 
@@ -253,3 +264,22 @@ def test_avaliar_le_proposta_json_de_arquivo(monkeypatch, capsys, tmp_path, mock
 
     assert prototipo_analista.main() == 0
     assert json.loads(capsys.readouterr().out)['decisao'] == 'aceita'
+
+
+def test_modelo_remoto_e_recusado_antes_de_enviar_dados(monkeypatch):
+    from unittest.mock import MagicMock
+
+    cliente = MagicMock()
+    cliente.show.return_value = SimpleNamespace(modelfile='FROM modelo-remoto:cloud')
+    cliente.__enter__.return_value = cliente
+    monkeypatch.setattr(analista_ollama, 'Client', lambda **kwargs: cliente)
+    with pytest.raises(FalhaOllama, match='pesos instalados'):
+        responder_ollama('prompt', {}, Sintese)
+    cliente.chat.assert_not_called()
+
+
+def test_revisao_integrada_sem_recuperacao_nao_consulta_tabela_mock(mocks):
+    resultado = receber_alerta(mocks['casos']['tiktok']['alerta'])
+    proposta = mocks['sugestoes']['tiktok']['proposta']
+    revisao = AgenteAnalista(lambda *args: pytest.fail("Não deveria chamar o modelo.")).avaliar_analise(resultado, proposta)
+    assert revisao['codigo'] == 'fundamentacao_insuficiente'

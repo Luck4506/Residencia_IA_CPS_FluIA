@@ -2,17 +2,28 @@
 """Diagnostica alertas e revisa as propostas do Agente de Ação."""
 
 import argparse
+from collections.abc import Callable
 import json
 import re
 import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 from analista import receber_alerta
 from analista_ollama import FalhaOllama, responder_ollama
-from contrato_acao import ParametrosNotificacoes, PropostaAcao
+from base_analista import contexto_cientifico, prefixo_cientifico
+from checkins_analista import sinais_para_parecer
+from contrato_acao import (
+    ParametrosBloqueio,
+    ParametrosEnviarNotificacao,
+    ParametrosLembrete,
+    ParametrosNotificacoes,
+    PropostaAcao,
+)
+from ferramentas_analista import consultar_redes
+from perfis_analista import consentimento_ativo, metas_do_evento
 from prompts_analista import SYSTEM_PROMPT_AVALIACAO, SYSTEM_PROMPT_DIAGNOSTICO
 
 
@@ -20,7 +31,40 @@ DADOS = Path(__file__).with_name('dados_analista')
 TextoCurto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 CABECALHOS_MD = re.compile(r'^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$', re.MULTILINE)
 CHUNK_ID = re.compile(r'\bchunk[ \t_-]+([0-9]{1,3})\b', re.IGNORECASE)
-META_POR_SESSAO = re.compile(r'\b(?:limite|meta)\s+(?:de|por)\s+sess[aã]o\b', re.IGNORECASE)
+META_POR_SESSAO = re.compile(
+    r'\b(?:limite|meta)\s+(?:de\s+(?:duração|tempo)\s+)?(?:da|de|por)\s+sessão\b',
+    re.IGNORECASE,
+)
+META_DE_TEMPO = re.compile(
+    r'\b(?:meta|limite) (?:di[áa]ri[oa]|de (?:uso di[áa]rio|tempo|dura[çc][aã]o))'
+    r'|\b(?:limite|meta) de \d+\s*(?:min|hora)|\bsessão .{0,40}durou'
+    r'|\btempo (?:planejado|permitido|estipulado)\b', re.IGNORECASE,
+)
+SILENCIAR_AVISOS = re.compile(
+    r'^(?:silenciar|silenciamento|desativar|desativação|desligar|desligamento)\b.*\b(?:notificações|avisos)\b',
+    re.IGNORECASE,
+)
+REFERENCIA_NO_TEXTO = re.compile(
+    r'\bFLUIA-[\w-]+|https?://|\b10\.\d{4,9}/|\bet\s+al\.'
+    r'|\(\s*(?:[^()\d]{2,70},\s*)?(?:19|20)\d{2}[a-z]?\s*\)',
+    re.IGNORECASE,
+)
+MEDIDA_OU_ROTULO_NA_SINTESE = re.compile(
+    r'\b(?:min|seg|minutos?|segundos?|horas?|depend[êe]ncia|transtornos?|doen[çc]as?'
+    r'|v[ií]cio|viciad[oa]s?|depress[aã]o|diagn[oó]stico cl[ií]nico|sobrecarga|pielot'
+    r'|saud[áa]ve(?:l|is)|risco de sa[úu]de|constantes?|constantemente|cont[íi]nu[oa]s?'
+    r'|ininterrupt[oa]s?|uso total (?:di[áa]rio|no dia))\b',
+    re.IGNORECASE,
+)
+
+
+# As frases resumem somente conclusões que as regras já verificaram.
+FRASES_DO_EVENTO = {
+    'limite_diario_app': 'O uso observado do aplicativo ultrapassou a meta diária pessoal.',
+    'interrupcoes_estudo': 'As aberturas observadas durante o estudo conflitam com a meta de reduzir interrupções.',
+    'uso_profissional': 'O perfil identifica o aplicativo como ferramenta de trabalho.',
+    'monitor_foco': 'O monitor comparou a distração observada com o limite da sessão.',
+}
 
 
 class Sintese(BaseModel):
@@ -30,6 +74,7 @@ class Sintese(BaseModel):
 
     sintese: TextoCurto
     ids_ctbia: list[str]
+    avaliacao_uso: Literal['merece_atencao', 'sem_indicacao', 'inconclusivo']
 
 
 class Avaliacao(BaseModel):
@@ -51,18 +96,34 @@ def contexto_para_modelo(resultado: dict) -> dict:
     analise = resultado['analise']
     perfil = analise['contexto']['perfil'].get('dados', {})
     evento = analise.get('evento_aplicativo') or {}
-    artigo = ler_json(DADOS / 'ctbia_mock.json')
-
-    # O modelo recebe trechos sobre o evento e um perfil sem o identificador do usuário.
-    trechos_do_evento = [
-        trecho for trecho in artigo['trechos']
-        if trecho['evento'] == evento.get('tipo')
-    ]
     return {
-        'diagnostico': resultado['diagnostico'],
-        'perfil': {chave: valor for chave, valor in perfil.items() if chave != 'usuario_id'},
-        'ctbia': {**artigo, 'trechos': trechos_do_evento},
+        # O resumo completo fica na saída local. A síntese seleciona os sinais autorizados.
+        'diagnostico': {
+            campo: valor for campo, valor in resultado['diagnostico'].items() if campo != 'checkins'
+        },
+        'tipo_evento': evento.get('tipo') or analise['script_origem'],
+        'perfil': {
+            'metas': [
+                {campo: meta[campo] for campo in ('descricao', 'limite_diario_minutos', 'contexto')}
+                for meta in metas_do_evento(perfil, evento)
+            ],
+            'preferencias': perfil.get('preferencias', []),
+            'limitacoes': [
+                {campo: regra[campo] for campo in ('id', 'descricao')}
+                for regra in perfil.get('limitacoes', [])
+            ],
+        },
+        # O campo histórico leva as evidências e a situação da recuperação.
+        'ctbia': contexto_cientifico(evento, analise['script_origem']),
     }
+
+
+def referencia_cientifica(trecho: dict) -> dict:
+    campos = (
+        'id', 'fonte', 'doi', 'url', 'url_pdf', 'licenca', 'url_licenca', 'pagina', 'origem',
+        'natureza', 'papel', 'publicacao', 'paginas_publicacao',
+    )
+    return {campo: trecho[campo] for campo in campos if campo in trecho}
 
 
 def secoes_sugestao(markdown: str) -> dict[str, str]:
@@ -120,17 +181,26 @@ def aplicativo_confere(proposta: PropostaAcao, analise: dict) -> bool:
 def conferir_regras_da_proposta(proposta: PropostaAcao, analise: dict) -> dict | None:
     """Devolve o motivo da recusa quando a proposta contradiz os dados do alerta."""
     metodo = proposta.metodo_acao
-    if metodo.acao.casefold() == 'null':
+    descricao = metodo.acao.casefold()
+    if descricao == 'null' or CHUNK_ID.fullmatch(descricao.removeprefix('recuperado ').removeprefix('o ')):
         return decisao(
             False, 'sugestao_invalida',
             'A proposta trouxe uma ferramenta, mas não descreveu a ação correspondente.',
         )
 
     evento = analise.get('evento_aplicativo') or {}
-    if evento.get('tipo') == 'limite_diario_app' and META_POR_SESSAO.search(metodo.acao):
+    mensagem = getattr(metodo.parametros, 'mensagem', '')
+    texto_metodo = f'{metodo.acao} {mensagem}'
+    if evento.get('tipo') == 'limite_diario_app' and META_POR_SESSAO.search(texto_metodo):
         return decisao(
             False, 'escopo_da_meta_incompativel',
             'A meta é de uso total no dia, e a proposta define um limite por sessão.',
+        )
+
+    if evento.get('tipo') == 'interrupcoes_estudo' and META_DE_TEMPO.search(texto_metodo):
+        return decisao(
+            False, 'escopo_da_meta_incompativel',
+            'A meta de estudo trata de interrupções. O perfil não definiu esse limite de tempo para o estudo.',
         )
 
     if not aplicativo_confere(proposta, analise):
@@ -140,6 +210,22 @@ def conferir_regras_da_proposta(proposta: PropostaAcao, analise: dict) -> dict |
         )
 
     parametros = metodo.parametros
+    if isinstance(parametros, ParametrosEnviarNotificacao) and SILENCIAR_AVISOS.match(metodo.acao):
+        return decisao(
+            False, 'efeito_da_ferramenta_incompativel',
+            'A proposta descreve silenciar avisos, mas a ferramenta só envia uma notificação.',
+        )
+    if isinstance(parametros, ParametrosBloqueio):
+        return decisao(
+            False, 'consentimento_nao_comprovado',
+            'O perfil não comprova autorização para bloquear o aplicativo.',
+        )
+    if isinstance(parametros, ParametrosLembrete) and not parametros.opcional:
+        return decisao(
+            False, 'lembrete_obrigatorio',
+            'O lembrete de uso precisa ser opcional.',
+        )
+
     if isinstance(parametros, ParametrosNotificacoes) and not parametros.preservar_mensagens_importantes:
         return decisao(
             False, 'mensagens_importantes_desprotegidas',
@@ -147,6 +233,17 @@ def conferir_regras_da_proposta(proposta: PropostaAcao, analise: dict) -> dict |
         )
 
     return None
+
+
+def exige_sessao_prolongada(texto: str) -> bool:
+    # Nos chunks da Ação, SITUAÇÃO descreve os fatos que justificariam a estratégia.
+    situacao = re.search(r'^SITUAÇÃO:\s*(.*?)^ESTRATÉGIA:', texto, re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    if not situacao:
+        return False
+    premissa = situacao[1].casefold()
+    menciona_sessao = re.search(r'\bsess(?:ão|ões)\b', premissa)
+    menciona_duracao = re.search(r'\b(?:duração|prolongad[oa]s?|por mais tempo)\b', premissa)
+    return bool(menciona_sessao and menciona_duracao)
 
 
 def indexar_trechos_recuperados(chunks: list[dict]) -> dict[str, str]:
@@ -173,32 +270,97 @@ class AgenteAnalista:
         resultado = receber_alerta(alerta)
         return self.completar_diagnostico(resultado)
 
-    def completar_diagnostico(self, resultado: dict) -> dict:
+    def completar_diagnostico(
+        self, resultado: dict, dados_redes=None, *, confirmar_sinais: Callable[[dict], bool] | None = None,
+    ) -> dict:
         """Acrescenta a síntese ao diagnóstico calculado sobre a análise já iniciada."""
         if resultado['status'] == 'rejeitado':
             return resultado
 
         base = resultado['diagnostico']
-        dados = contexto_para_modelo(resultado)
-        artigo = dados['ctbia']
-        ids_disponiveis = {trecho['id'] for trecho in artigo['trechos']}
-        diagnostico = {**base, 'llm': {'status': 'ok'}, 'referencias_ctbia': []}
+        contexto = resultado['analise']['contexto']
+        permitidas = ()
+        if contexto['uso_android']['status'] not in {'acesso_negado', 'dados_invalidos'}:
+            permitidas = tuple(
+                rede for rede, campo in (('pielot', 'prever_pielot'), ('sobrecarga', 'estimar_sobrecarga'))
+                if consentimento_ativo(contexto['perfil'], 'analisar_uso_android')
+                and consentimento_ativo(contexto['perfil'], campo)
+            )
+        previsoes = consultar_redes(dados_redes, permitidas=permitidas)
+        diagnostico = {
+            **base,
+            'llm': {'status': 'dispensado'},
+            'referencias_ctbia': [],
+            'previsoes': previsoes,
+            'avaliacao_uso': 'inconclusivo',
+            'evidencia_cientifica': 'sem_trechos',
+            'fontes_recuperadas': [],
+        }
+        if confirmar_sinais is None:
+            diagnostico.pop('checkins', None)
+        uso = contexto['uso_android']
+        if base['status'] == 'inconclusivo' and (
+            uso['status'] in {'dados_invalidos', 'acesso_negado'} or uso.get('pacotes_conflitantes')
+        ):
+            return {'status': resultado['status'], 'diagnostico': diagnostico}
 
+        dados = contexto_para_modelo(resultado)
+        evidencia = dados['ctbia']
+        por_id = {trecho['id']: trecho for trecho in evidencia['trechos']}
+        diagnostico.update(
+            evidencia_cientifica=evidencia['status'],
+            fontes_recuperadas=[referencia_cientifica(trecho) for trecho in por_id.values()],
+        )
+        if base['status'] == 'inconclusivo':
+            # A base técnica contextualiza o evento, mas não substitui uma observação ausente.
+            return {'status': resultado['status'], 'diagnostico': diagnostico}
+
+        dados['frase_do_evento'] = FRASES_DO_EVENTO[dados['tipo_evento']]
+        dados['previsoes'] = {
+            rede: previsao for rede, previsao in previsoes.items() if rede in permitidas
+        }
+        diagnostico['llm'] = {'status': 'ok'}
+
+        sinais = sinais_para_parecer(base.get('checkins', {}))
+        if sinais and confirmar_sinais is not None and confirmar_sinais(sinais):
+            dados['sinais_longitudinais_autorrelatados'] = sinais
         try:
             resposta = self.responder(SYSTEM_PROMPT_DIAGNOSTICO, dados, Sintese)
-            if not set(resposta.ids_ctbia).issubset(ids_disponiveis):
-                raise FalhaOllama('A síntese citou IDs CTBIA que não estavam disponíveis.')
+            if not set(resposta.ids_ctbia).issubset(por_id):
+                raise FalhaOllama('A síntese citou trechos que não foram recuperados.')
+            if REFERENCIA_NO_TEXTO.search(resposta.sintese):
+                raise FalhaOllama('A síntese deve informar referências apenas no campo de IDs.')
         except FalhaOllama as erro:
             # Mesmo sem a síntese, o resultado mantém os fatos calculados em Python.
             diagnostico['llm'] = {'status': 'erro', 'mensagem': str(erro)}
         else:
             sintese = ' '.join(resposta.sintese.split())
+            # Escopo e medições ficam no texto factual, mesmo se o modelo improvisar.
+            meta_inventada = dados['tipo_evento'] == 'interrupcoes_estudo' and META_DE_TEMPO.search(sintese)
+            if (any(caractere.isnumeric() for caractere in sintese)
+                    or MEDIDA_OU_ROTULO_NA_SINTESE.search(sintese) or meta_inventada):
+                diagnostico['llm'] = {
+                    'status': 'erro',
+                    'sintese': 'omitida_por_escopo',
+                    'mensagem': 'A síntese extrapolou o escopo do relato. O parecer permanece inconclusivo.',
+                }
+                return {'status': resultado['status'], 'diagnostico': diagnostico}
+            prefixos_citados = {prefixo_cientifico(por_id[id_citado]) for id_citado in resposta.ids_ctbia}
+            prefixo_de_citacao = sintese.startswith(('Na pesquisa, ', 'No modelo, '))
+            if (bool(prefixos_citados) != prefixo_de_citacao
+                    or any(not sintese.startswith(prefixo) for prefixo in prefixos_citados)):
+                diagnostico['llm'] = {
+                    'status': 'erro',
+                    'mensagem': 'A síntese deve identificar se a citação descreve um modelo ou um achado de pesquisa.',
+                }
+                return {'status': resultado['status'], 'diagnostico': diagnostico}
+            diagnostico['avaliacao_uso'] = resposta.avaliacao_uso
             diagnostico['texto'] = base['texto'].replace(
                 '\nANÁLISE:\n', f'\nANÁLISE:\nSíntese: {sintese}\n\n', 1
             )
             # A ordem das citações fica igual à da resposta, com cada referência uma vez.
             diagnostico['referencias_ctbia'] = [
-                {'id': referencia, 'fonte': artigo['fonte'], 'simulado': artigo['simulado']}
+                {**referencia_cientifica(por_id[referencia]), 'simulado': False}
                 for referencia in dict.fromkeys(resposta.ids_ctbia)
             ]
 
@@ -213,7 +375,16 @@ class AgenteAnalista:
     ) -> dict:
         """Reavalia o contexto do alerta e devolve uma decisão interna do Analista."""
         resultado = receber_alerta(alerta)
-        return self.avaliar_analise(resultado, sugestao, sugestao_markdown=sugestao_markdown)
+        chunks_mock = []
+        if resultado['status'] != 'rejeitado':
+            evento = resultado['analise'].get('evento_aplicativo') or {}
+            for trecho in ler_json(DADOS / 'ctbia_mock.json')['trechos']:
+                if trecho['evento'] == evento.get('tipo'):
+                    for numero in trecho['chunks_acao']:
+                        chunks_mock.append({'id': f'CHUNK {numero}', 'texto': trecho['texto']})
+        return self.avaliar_analise(
+            resultado, sugestao, sugestao_markdown=sugestao_markdown, chunks_acao=chunks_mock,
+        )
 
     def avaliar_analise(
         self,
@@ -244,6 +415,9 @@ class AgenteAnalista:
                 'O diagnóstico não sustenta uma intervenção para este alerta.',
                 diagnostico_status=status_diagnostico,
             )
+
+        if not consentimento_ativo(resultado['analise']['contexto']['perfil'], 'consultar_acao'):
+            return decisao(False, 'bloqueado_por_consentimento', 'O perfil não autoriza consulta à Ação.')
 
         dados = contexto_para_modelo(resultado)
         if not dados['perfil'].get('metas'):
@@ -278,21 +452,9 @@ class AgenteAnalista:
             citados = {normalizar_id_chunk(item) for item in proposta.justificativa.evidencias}
             dados['proposta_acao'] = proposta.model_dump(mode='json')
 
-        artigo = dados['ctbia']
-        if chunks_acao is None:
-            # O Analista isolado confere as citações usando o mock do artigo.
-            evidencias = None
-            ids_disponiveis = {
-                id_chunk
-                for trecho in artigo['trechos']
-                for id_chunk in trecho['chunks_acao']
-            }
-        else:
-            # No fluxo integrado, só valem trechos devolvidos pela consulta desta rodada.
-            evidencias = indexar_trechos_recuperados(chunks_acao)
-            ids_disponiveis = evidencias.keys()
-
-        if not citados or not citados.issubset(ids_disponiveis):
+        # Sem recuperação desta rodada não há evidência para aceitar a proposta.
+        evidencias = indexar_trechos_recuperados(chunks_acao or [])
+        if not citados or not citados.issubset(evidencias):
             return decisao(
                 False, 'fundamentacao_insuficiente',
                 'A fundamentação precisa citar chunks que possam ser conferidos neste caso.',
@@ -300,10 +462,15 @@ class AgenteAnalista:
             )
 
         ids_citados = sorted(citados)
-        if evidencias is not None:
-            dados['evidencias_recuperadas'] = {
-                id_chunk: evidencias[id_chunk] for id_chunk in ids_citados
-            }
+        if dados['tipo_evento'] in {'limite_diario_app', 'interrupcoes_estudo'}:
+            if any(exige_sessao_prolongada(evidencias[numero]) for numero in ids_citados):
+                return decisao(
+                    False, 'fundamentacao_insuficiente',
+                    'O trecho pressupõe uma sessão prolongada. O monitor não mediu a duração de uma sessão.',
+                    chunks_acao_citados=ids_citados,
+                )
+
+        dados['evidencias_recuperadas'] = {id_chunk: evidencias[id_chunk] for id_chunk in ids_citados}
 
         # O modelo julga o mérito da proposta depois das verificações em Python.
         try:
@@ -316,10 +483,7 @@ class AgenteAnalista:
             aceita, 'avaliada', revisao.justificativa,
             criterios=revisao.model_dump(exclude={'justificativa'}),
             chunks_acao_citados=ids_citados,
-            referencias_ctbia=[
-                {'id': trecho['id'], 'fonte': artigo['fonte'], 'simulado': artigo['simulado']}
-                for trecho in artigo['trechos'] if citados.intersection(trecho['chunks_acao'])
-            ],
+            referencias_ctbia=[],  # A revisão não declara citações científicas próprias.
         )
 
 
@@ -379,7 +543,7 @@ def main() -> int:
     for comando in (diagnostico, avaliacao):
         origem = comando.add_mutually_exclusive_group(required=True)
         origem.add_argument('--caso', choices=tuple(casos))
-        origem.add_argument('--alerta', type=Path, help='Arquivo JSON com um alerta no contrato do Analista.')
+        origem.add_argument('--alerta', type=Path, help='Alerta de demonstração em JSON. Usa fontes simuladas.')
 
     demo = comandos.add_parser('demo', help='Demonstra a ida e a volta com o Agente de Ação simulado.')
     demo.add_argument('--caso', choices=tuple(casos), help='Quando omitido, executa todos os casos.')

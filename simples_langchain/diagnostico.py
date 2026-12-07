@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from contratos_analista import Texto, ler_horario
-from perfis_analista import limite_diario_unico
+from contexto_analista import MENSAGENS_PERFIL
+from perfis_analista import limite_diario_unico, metas_do_evento
 
 
 TipoEvento = Literal['limite_diario_app', 'interrupcoes_estudo', 'uso_profissional']
@@ -100,16 +101,11 @@ def avaliar_limite_diario(
 
 def avaliar_estudo(evento: dict, perfil: dict) -> Conclusao:
     # Uma meta de estudo sem lista de aplicativos se aplica a qualquer app.
-    tem_meta_de_estudo = any(
-        meta.get('contexto') == 'estudo'
-        and (not meta['aplicativos'] or evento['pacote'] in meta['aplicativos'])
-        for meta in perfil.get('metas', [])
-    )
     contexto = 'O alerta se refere a um período de estudo.'
-
-    if not tem_meta_de_estudo:
+    if not metas_do_evento(perfil, evento):
         return Conclusao('inconclusivo', 'Falta uma meta de estudo aplicável ao alerta.', contexto)
-    if (evento.get('aberturas') or 0) < 2:
+    aberturas = evento.get('aberturas')
+    if aberturas is None or aberturas < 2:
         return Conclusao('inconclusivo', 'Os dados disponíveis não confirmam acessos recorrentes.', contexto)
 
     hipotese = None
@@ -175,9 +171,8 @@ def gerar_diagnostico(analise: dict) -> dict:
     limitacoes = []
 
     # Registra o que cada fonte conseguiu informar para explicar a conclusão.
-    if consulta_perfil['status'] != 'disponivel':
-        limitacoes.append('O perfil do usuário está indisponível.')
-    elif consulta_perfil['status_metas'] == 'ausentes':
+    problema_perfil = MENSAGENS_PERFIL.get(consulta_perfil['status'])
+    if consulta_perfil['status_metas'] == 'ausentes':
         limitacoes.append('O perfil não tem metas cadastradas.')
 
     if uso['status'] != 'disponivel':
@@ -188,7 +183,23 @@ def gerar_diagnostico(analise: dict) -> dict:
             'O Android retorna totais agregados, com possibilidade de incluir parte do uso fora da janela solicitada.'
         )
 
-    if evento:
+    if problema_perfil:
+        ocorrencia = 'Análise de uso não iniciada.'
+        conclusao = Conclusao('inconclusivo', problema_perfil, 'A análise depende de um perfil válido.')
+    elif uso['status'] == 'sem_consentimento':
+        ocorrencia = 'Análise de uso não iniciada.'
+        conclusao = Conclusao(
+            'inconclusivo', 'O perfil não autoriza a análise do relatório de uso do Android.',
+            'A análise de uso depende de consentimento.',
+        )
+    elif uso['status'] in {'dados_invalidos', 'acesso_negado'}:
+        # Nem as contagens do alerta resolvem um conflito de usuário ou de período.
+        ocorrencia = 'Análise de uso interrompida.'
+        motivo = 'O relatório de uso é inválido ou incompatível com o alerta.'
+        if uso['status'] == 'acesso_negado':
+            motivo = 'O acesso ao relatório de uso foi negado.'
+        conclusao = Conclusao('inconclusivo', motivo, 'Confira a origem e a autorização do relatório.')
+    elif evento:
         app = next(
             (item for item in uso.get('aplicativos', []) if item['pacote'] == evento['pacote']),
             None,
@@ -240,7 +251,7 @@ def gerar_diagnostico(analise: dict) -> dict:
     if uso.get('origem') == 'SIMULATED':
         observacoes.append('O relatório consultado usa dados simulados.')
 
-    objetivos = [meta['descricao'] for meta in perfil.get('metas', [])]
+    objetivos = [meta['descricao'] for meta in metas_do_evento(perfil, evento or {})]
     objetivos.extend(perfil.get('preferencias', []))
     texto_objetivos = formatar_lista(objetivos or ['Nenhum objetivo informado.'])
     texto_observacoes = formatar_lista(observacoes or ['Nenhuma medição disponível para confirmar o evento.'])

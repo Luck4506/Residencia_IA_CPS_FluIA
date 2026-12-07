@@ -1,13 +1,14 @@
 """Entrada do monitor que entrega ao Analista o relatório de uso do Android."""
 
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from analista import AlertaUso, receber_alerta
+from checkins_analista import horario_no_fuso
 from contratos_analista import PeriodoUso, Texto
 from perfis_analista import ConsultaPerfis, PerfilUsuario
 
@@ -37,19 +38,25 @@ class PeriodoSilencio(BaseModel):
 
     @model_validator(mode='after')
     def conferir_intervalo(self):
-        if self.inicio_local >= self.fim_local:
-            raise ValueError('O horário de silêncio deve começar e terminar no mesmo dia.')
+        if self.inicio_local == self.fim_local:
+            raise ValueError('O início e o fim do horário de silêncio devem ser diferentes.')
         return self
 
     def vigente(self, instante: datetime) -> bool:
         local = instante.astimezone(ZoneInfo(self.fuso))
-        if local.isoweekday() not in self.dias_da_semana:
-            return False
-
+        dia = local.isoweekday()
+        hora = local.time()
         inicio = time.fromisoformat(self.inicio_local)
         fim = time.fromisoformat(self.fim_local)
-        # O bloqueio começa no instante inicial e termina ao chegar ao horário final.
-        return inicio <= local.time() < fim
+
+        if inicio < fim:
+            return dia in self.dias_da_semana and inicio <= hora < fim
+
+        # Em períodos noturnos, a parte depois da meia-noite pertence ao dia de início.
+        if hora < fim:
+            dia_anterior = (local.date() - timedelta(days=1)).isoweekday()
+            return dia_anterior in self.dias_da_semana
+        return dia in self.dias_da_semana and hora >= inicio
 
 
 class LimitacaoSilencio(BaseModel):
@@ -73,6 +80,7 @@ class EntradaMonitor(BaseModel):
     fuso: Texto
     alerta: AlertaUso
     relatorio_uso: dict
+    dados_redes: dict[str, object] | None = None
 
     _validar_fuso = field_validator('fuso')(conferir_fuso)
 
@@ -80,6 +88,7 @@ class EntradaMonitor(BaseModel):
         dados = self.alerta.model_dump(mode='json', exclude_unset=True)
         fuso = ZoneInfo(self.fuso)
         periodo = self.alerta.periodo_uso
+        dados['horario_alerta'] = horario_no_fuso(self.alerta.horario_alerta, fuso).isoformat()
         # O limite diário é avaliado no dia local informado pelo monitor.
         dados['periodo_uso'] = {
             'inicio': periodo.inicio.astimezone(fuso).isoformat(),
