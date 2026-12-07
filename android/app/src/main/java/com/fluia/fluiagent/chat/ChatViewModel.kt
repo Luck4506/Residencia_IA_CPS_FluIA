@@ -95,6 +95,14 @@ class ChatViewModel(
         identity.bearerToken()?.takeIf { it.isNotBlank() }
             ?: authStore.token.takeIf { it.isNotBlank() }
 
+    /** Recomendações pessoais exigem a identidade Firebase, sem fallback técnico. */
+    fun recommendationsBearer(): String? {
+        val expectedUid = firebaseUid ?: return null
+        if (!identity.signedIn || identity.uid != expectedUid) return null
+        val token = identity.bearerToken()
+        return token?.takeIf { identity.signedIn && identity.uid == expectedUid }
+    }
+
     fun setAuthToken(raw: String) {
         val clean = raw.trim()
         if (clean.any { it == '\r' || it == '\n' }) {

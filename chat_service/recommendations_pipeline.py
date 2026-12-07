@@ -6,8 +6,11 @@ Orientação de onboarding não exige excesso confirmado; alerta de sessão sim.
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import datetime
+from analyst_input import prepare_analyst_input
 from pathlib import Path
 import sys
+import json
 from uuid import uuid4
 
 from recommendations_contract import build_initial_recommendations_response
@@ -96,7 +99,7 @@ def build_onboarding_facts(validated: dict) -> dict:
                 "packageName": app["packageName"],
                 "foregroundTimeMs": app["foregroundTimeMs"],
             }
-            for app in apps[:10]
+            for app in apps[:10] if usage_quality == "ready"
         ]
     return {
         "scope": "onboarding_initial",
@@ -111,6 +114,10 @@ def build_onboarding_facts(validated: dict) -> dict:
             ANSWER_LABELS["impulse_frequency"][answers["impulse_frequency"]],
         ],
         "usage_quality": usage_quality,
+        # Preserva a janela histórica: um resumo semanal não é uso de hoje.
+        "usage_window": {
+            key: usage.get(key) for key in ("requestedStart", "requestedEnd", "collectedAt", "zoneId")
+        } if isinstance(usage, dict) else None,
         "top_apps": top_apps,
         "usage_snapshot_id": usage.get("id") if isinstance(usage, dict) else None,
     }
@@ -125,6 +132,12 @@ def analyst_synthesize_onboarding(facts: dict) -> dict:
         "Contexto: " + "; ".join(facts["context_notes"]) + ".",
     ]
     quality = facts["usage_quality"]
+    if quality == "ready":
+        window = facts["usage_window"] or {}
+        lines.append(
+            f"Janela histórica: {window.get('requestedStart')} até {window.get('requestedEnd')}; "
+            f"coletada em {window.get('collectedAt')}. Não descrever como uso atual ou diário."
+        )
     if quality == "ready" and facts["top_apps"]:
         apps = ", ".join(
             f'{app["appName"]} ({app["foregroundTimeMs"] // 60000} min observados)'
@@ -179,20 +192,12 @@ def _map_action_target(answers: dict, decision) -> tuple[str | None, dict | None
     ) == "goal":
         action_target = "GOALS"
     apply_config = None
-    if action_target == "GOALS":
-        apply_config = {
-            "type": "daily_goal",
-            "minutes": 120,
-            "objective": ANSWER_LABELS["priority"].get(
-                answers.get("priority", ""), "Cuidar do uso com intenção",
-            ),
-            "active": True,
-        }
+    # O questionário não define minutos: abrir Metas preserva a escolha do usuário.
     return action_target, proposed_tool, apply_config
 
 
 def review_action_proposal(decision, chunk_ids: list[str], *, orientation: bool) -> dict:
-    """Analista etapa 2: regras Python sobre citações e abstenção (sem fabricar card)."""
+    """Validação estrutural de citações; não equivale a revisão semântica do analista."""
     ids = set(chunk_ids)
     justificativa = (getattr(decision, "justificativa", None) or "").strip()
     estrategia = getattr(decision, "estrategia_selecionada", None)
@@ -216,8 +221,36 @@ def review_action_proposal(decision, chunk_ids: list[str], *, orientation: bool)
     return {
         "decisao": "aceita",
         "codigo": "proposta_aprovada",
-        "justificativa": "Proposta coerente com os trechos recuperados e o perfil declarado.",
+        "justificativa": "Referência encontrada na base recuperada; fidelidade semântica ainda não validada.",
     }
+
+
+def review_with_analyst(decision, facts, chunks, motor, *, orientation):
+    """Estrutura primeiro; depois uma chamada independente de revisão ao Analista."""
+    structural = review_action_proposal(decision, [c.id for c in chunks], orientation=orientation)
+    if structural["decisao"] != "aceita":
+        return structural
+    from agente.revisao_semantica import revisar_contexto_real
+
+    def responder(prompt, dados, schema):
+        # Reusa o provedor autorizado da Ação, sem compartilhar seu prompt/histórico.
+        result = motor.cliente.chat(
+            model=motor.modelo_llm,
+            messages=[{"role": "system", "content": prompt},
+                      {"role": "user", "content": json.dumps(dados, ensure_ascii=False)}],
+            format=schema, options={"temperature": 0, "num_ctx": 8192, "num_predict": 400},
+            **({"think": False} if motor.modelo_llm.startswith("qwen3:") else {}),
+        )
+        return json.loads(result["message"]["content"])
+
+    return revisar_contexto_real(
+        facts,
+        {"estrategia": (decision.estrategia_selecionada or "Sugestão dos agentes").strip()[:120],
+         "texto": decision.justificativa.strip()[:800],
+         "referencia": decision.chunk_referencia,
+         "ferramenta": getattr(decision, "ferramenta_solicitada", None)},
+        [{"id": c.id, "texto": c.texto} for c in chunks], responder=responder,
+    )
 
 
 def _suggestion_from_decision(decision, facts: dict, chunk_ids: list[str], avaliacao: dict) -> dict:
@@ -272,24 +305,19 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
                 "Não alegar excesso de sessão sem monitor ativo.",
             ],
         )
-        # Instruções específicas sem alterar permanentemente o motor compartilhado com /chat.
-        previous = getattr(motor, "instrucoes_adicionais", "")
-        motor.instrucoes_adicionais = (previous + "\n" + ONBOARDING_RULES).strip()
-        try:
-            chunks = retriever.recuperar(diagnostic)
-            if not chunks:
-                base["status"] = "unavailable"
-                base["reason_code"] = "rag_sem_resultados"
-                base["suggestions"] = []
-                return base
-            formatados = None
-            if hasattr(retriever, "formatar_para_prompt"):
-                formatados = retriever.formatar_para_prompt(chunks)
-            decision = motor.decidir(
-                diagnostic, chunks, ferramentas=[], chunks_formatados_texto=formatados,
-            )
-        finally:
-            motor.instrucoes_adicionais = previous
+        chunks = retriever.recuperar(diagnostic)
+        if not chunks:
+            base["status"] = "unavailable"
+            base["reason_code"] = "rag_sem_resultados"
+            base["suggestions"] = []
+            return base
+        formatados = None
+        if hasattr(retriever, "formatar_para_prompt"):
+            formatados = retriever.formatar_para_prompt(chunks)
+        decision = motor.decidir(
+            diagnostic, chunks, ferramentas=[], chunks_formatados_texto=formatados,
+            instrucoes_requisicao=ONBOARDING_RULES,
+        )
     except Exception as err:
         reason = getattr(err, "reason_code", None) or "service_error"
         base["status"] = "unavailable"
@@ -298,7 +326,7 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
         return base
 
     chunk_ids = [c.id for c in chunks]
-    avaliacao = review_action_proposal(decision, chunk_ids, orientation=True)
+    avaliacao = review_with_analyst(decision, facts, chunks, motor, orientation=True)
     if avaliacao["decisao"] != "aceita":
         base["status"] = "unavailable"
         base["reason_code"] = avaliacao["codigo"]
@@ -315,20 +343,23 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
     return base
 
 
-def build_session_facts(payload: dict) -> dict:
+def build_session_facts(payload: dict, *, now_ms: int) -> dict:
     """Fatos de sessão a partir do focus_context já validado pelo app."""
     context = payload["focus_context"]
-    configuration = context.get("configuration") or {}
+    validation = prepare_analyst_input(context, now_ms=now_ms)
     session = context.get("session") or {}
+    # A configuração atual pode ter mudado depois do início da sessão.
+    configuration = session.get("configuration") or {}
     outside = session.get("outside_ms")
     limit = configuration.get("limite_distracao")
     exceeded = False
     if type(outside) is int and type(limit) is int and limit >= 0:
-        exceeded = outside >= limit * 60_000
+        exceeded = outside > limit * 60_000
     return {
         "scope": "focus_session",
         "kind": "session_alert" if exceeded else "session_status",
-        "forward": bool(exceeded and context.get("usage_access") and not context.get("read_error")),
+        "forward": exceeded and validation["status"] == "available",
+        "reason": validation["reason"] or "session_without_excess",
         "objectives": [configuration["objetivo"]] if configuration.get("objetivo") else [],
         "constraints": [
             "Não alterar metas nem iniciar monitor automaticamente.",
@@ -367,13 +398,15 @@ def run_session_recommendations(payload, *, agent, subject_uid=None, generated_a
         envelope["reason_code"] = "rag_required"
         return envelope
 
-    facts = build_session_facts(payload)
+    facts = build_session_facts(
+        payload, now_ms=int(datetime.fromisoformat(generated_at_iso).timestamp() * 1000),
+    )
     if not facts["forward"]:
-        envelope["reason_code"] = "session_without_excess"
+        envelope["reason_code"] = facts["reason"]
         return envelope
 
     texto = (
-        "Alerta de sessão de foco com distração acumulada no limiar configurado pelo usuário. "
+        "Alerta de sessão de foco com distração acumulada acima do limiar configurado pelo usuário. "
         f"Objetivo: {facts['objectives'][0] if facts['objectives'] else 'não informado'}. "
         f"Fora do foco: {facts['session']['outside_ms']} ms; "
         f"limite: {facts['session']['limit_minutes']} min. "
@@ -388,39 +421,24 @@ def run_session_recommendations(payload, *, agent, subject_uid=None, generated_a
             objetivos_usuario=facts["objectives"],
             restricoes=facts["constraints"],
         )
-        previous = getattr(motor, "instrucoes_adicionais", "")
-        motor.instrucoes_adicionais = (
-            previous + "\nAlerta de sessão: proponha pausa ou retomada; ferramenta_solicitada=null."
-        ).strip()
-        try:
-            chunks = retriever.recuperar(diagnostic)
-            if not chunks:
-                envelope["reason_code"] = "rag_sem_resultados"
-                return envelope
-            formatados = retriever.formatar_para_prompt(chunks) if hasattr(retriever, "formatar_para_prompt") else None
-            decision = motor.decidir(diagnostic, chunks, ferramentas=[], chunks_formatados_texto=formatados)
-        finally:
-            motor.instrucoes_adicionais = previous
+        chunks = retriever.recuperar(diagnostic)
+        if not chunks:
+            envelope["reason_code"] = "rag_sem_resultados"
+            return envelope
+        formatados = retriever.formatar_para_prompt(chunks) if hasattr(retriever, "formatar_para_prompt") else None
+        decision = motor.decidir(diagnostic, chunks, ferramentas=[], chunks_formatados_texto=formatados,
+            instrucoes_requisicao="Alerta de sessão: proponha pausa ou retomada; ferramenta_solicitada=null.")
     except Exception as err:
         envelope["reason_code"] = str(getattr(err, "reason_code", "service_error"))[:120]
         return envelope
 
     chunk_ids = [c.id for c in chunks]
-    avaliacao = review_action_proposal(decision, chunk_ids, orientation=False)
+    avaliacao = review_with_analyst(decision, facts, chunks, motor, orientation=False)
     if avaliacao["decisao"] != "aceita":
         envelope["reason_code"] = avaliacao["codigo"]
         envelope["review"] = avaliacao
         return envelope
 
-    facts["answers"] = {
-        "priority": "study",
-        "support_type": "break",
-        "notification_preference": "cards",
-        "essential_use": "study",
-        "availability": "apps",
-        "interruption_period": "study_work",
-        "impulse_frequency": "sometimes",
-    }
     suggestion = _suggestion_from_decision(decision, facts, chunk_ids, avaliacao)
     envelope["status"] = "ok"
     envelope["reason_code"] = None

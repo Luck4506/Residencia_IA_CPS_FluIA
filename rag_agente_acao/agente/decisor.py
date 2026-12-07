@@ -33,7 +33,8 @@ class MotorDecisao:
         diagnostico: DiagnosticoEntrada,
         chunks: List[ChunkRecuperado],
         ferramentas: Optional[List[DefinicaoFerramenta]] = None,
-        chunks_formatados_texto: Optional[str] = None
+        chunks_formatados_texto: Optional[str] = None,
+        instrucoes_requisicao: str = "",
     ) -> DecisaoAgente:
         """
         Executa a análise do diagnóstico com base nos chunks e ferramentas disponíveis.
@@ -83,7 +84,8 @@ class MotorDecisao:
                 model=self.modelo_llm,
                 format=schema,
                 messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT_DECISAO + "\n" + self.instrucoes_adicionais},
+                    # Regras da requisição não alteram o motor usado por outros clientes.
+                    {"role": "system", "content": SYSTEM_PROMPT_DECISAO + "\n" + self.instrucoes_adicionais + "\n" + instrucoes_requisicao},
                     {"role": "user", "content": prompt_usuario}
                 ],
                 options={"temperature": self.temperatura, "num_ctx": 8192, "num_predict": 700},

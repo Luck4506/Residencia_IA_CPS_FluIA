@@ -1328,7 +1328,7 @@ private fun RecommendationsSection(
     onSaveDailyGoal: (com.fluia.fluiagent.goals.DailyGoal) -> Unit,
 ) {
     if (recommendations != null && profileScope != null) {
-        LaunchedEffect(profileScope, signedIn, recommendations.consentGranted) {
+        LaunchedEffect(profileScope, signedIn, recommendations.consentGranted, recommendations.busy) {
             recommendations.bindScope(profileScope)
             recommendations.maybeAutoRequestInitial(profileScope, signedIn)
         }

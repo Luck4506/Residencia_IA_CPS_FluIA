@@ -24,6 +24,10 @@ import com.fluia.fluiagent.profile.UserProfile
 import com.fluia.fluiagent.profile.profileStorageKey
 import com.fluia.fluiagent.tools.AndroidToolActions
 import com.fluia.fluiagent.ui.SuggestionActionTarget
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -197,14 +201,14 @@ class RecommendationsRepository(
     private val chatUrl: String = BuildConfig.CHAT_URL,
     private val tokenProvider: () -> String? = { null },
 ) {
-    fun requestInitial(payload: JSONObject): RecommendationsResult =
-        post(recommendationsUrl(chatUrl, "/recommendations/initial"), payload)
+    fun requestInitial(payload: JSONObject, bearer: String? = tokenProvider()): RecommendationsResult =
+        post(recommendationsUrl(chatUrl, "/recommendations/initial"), payload, bearer)
 
-    fun requestSession(payload: JSONObject): RecommendationsResult =
-        post(recommendationsUrl(chatUrl, "/recommendations/session"), payload)
+    fun requestSession(payload: JSONObject, bearer: String? = tokenProvider()): RecommendationsResult =
+        post(recommendationsUrl(chatUrl, "/recommendations/session"), payload, bearer)
 
-    private fun post(url: String, payload: JSONObject): RecommendationsResult {
-        val rawToken = tokenProvider()?.trim().orEmpty()
+    private fun post(url: String, payload: JSONObject, bearer: String?): RecommendationsResult {
+        val rawToken = bearer?.trim().orEmpty()
         if (rawToken.isNotEmpty()) {
             require(rawToken.none { it == '\r' || it == '\n' })
             check(canSendBearerHeader(url)) { "Transporte inseguro para credencial Bearer." }
@@ -348,6 +352,7 @@ fun parseUsageAppsFromSnapshotJson(resultJson: String?): List<Triple<String, Str
 class RecommendationsViewModel(
     application: Application,
     private val tokenProvider: () -> String?,
+    private val identityScope: () -> String?,
     private val repository: RecommendationsRepository = RecommendationsRepository(tokenProvider = tokenProvider),
 ) : AndroidViewModel(application) {
     var suggestions by mutableStateOf<List<RemoteSuggestion>>(emptyList())
@@ -364,21 +369,49 @@ class RecommendationsViewModel(
         private set
 
     private var scope: String? = null
+    private var generation = 0L
+    private var nextInitialAttemptAt = 0L
+    private var requestJob: Job? = null
+    private var scopeLoadJob: Job? = null
+    private val sessionAttempts = SessionRecommendationAttempts()
+
+    // Cancelar uma coroutine não recolhe dados já enviados. A geração impede aceitar
+    // a resposta antiga, e o bearer capturado impede enviar com outra conta.
+    private fun invalidateRequests() {
+        generation++
+        requestJob?.cancel()
+        scopeLoadJob?.cancel()
+        busy = false
+        pendingApply = null
+        error = null
+        statusMessage = null
+    }
+
+    private fun isCurrent(expectedScope: String, expectedGeneration: Long): Boolean =
+        generation == expectedGeneration && scope == expectedScope &&
+            identityScope() == expectedScope && consentGranted
     /** Evita spam automático ao reabrir Início; resetado quando o escopo muda. */
     private var autoInitialRequestedFor: String? = null
-    /** Uma análise de sessão por id de sessão de foco (excesso detectado pelo monitor). */
-    private var sessionRequestedForFocusId: String? = null
-
     fun bindScope(scope: String) {
         if (this.scope == scope) return
+        invalidateRequests()
         this.scope = scope
+        suggestions = emptyList()
+        consentGranted = false
+        sessionAttempts.reset()
+        nextInitialAttemptAt = 0L
         autoInitialRequestedFor = null
-        viewModelScope.launch {
+        val loadGeneration = generation
+        scopeLoadJob = viewModelScope.launch {
             val prefs = getApplication<Application>()
                 .getSharedPreferences("fluia_recommendations", Context.MODE_PRIVATE)
-            consentGranted = prefs.getBoolean("consent_$scope", false)
-            suggestions = withContext(Dispatchers.IO) {
+            val storedConsent = prefs.getBoolean("consent_$scope", false)
+            val loaded = withContext(Dispatchers.IO) {
                 runCatching { LocalRemoteSuggestionStore(getApplication(), scope).read() }.getOrDefault(emptyList())
+            }
+            if (generation == loadGeneration && this@RecommendationsViewModel.scope == scope) {
+                suggestions = loaded
+                consentGranted = storedConsent
             }
         }
     }
@@ -392,6 +425,8 @@ class RecommendationsViewModel(
             .putBoolean("consent_$current", granted)
             .apply()
         if (!granted) {
+            invalidateRequests()
+            sessionAttempts.reset()
             autoInitialRequestedFor = null
         }
     }
@@ -407,7 +442,6 @@ class RecommendationsViewModel(
             autoInitialRequestedFor = profileScope
             return
         }
-        autoInitialRequestedFor = profileScope
         requestInitialIfPossible(profileScope, signedIn, userInitiated = false)
     }
 
@@ -430,15 +464,29 @@ class RecommendationsViewModel(
             }
             return
         }
-        if (busy) return
+        if (busy || scope != profileScope || identityScope() != profileScope) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now < nextInitialAttemptAt) {
+            if (userInitiated) statusMessage = "Aguarde um minuto entre pedidos de sugestão."
+            return
+        }
+        val requestGeneration = generation
+        nextInitialAttemptAt = now + 60_000L
+        autoInitialRequestedFor = profileScope
         busy = true
         error = null
         statusMessage = if (userInitiated) null else "Buscando sugestão…"
-        viewModelScope.launch {
+        requestJob = viewModelScope.launch {
             try {
+                // Firebase pode renovar o token pela rede: nunca bloquear a thread da UI.
+                val bearer = withContext(Dispatchers.IO) { tokenProvider() }
+                if (!isCurrent(profileScope, requestGeneration)) return@launch
+                check(!bearer.isNullOrBlank()) { "Sua sessão expirou. Entre novamente." }
+                var requestedProfile: UserProfile? = null
                 val result = withContext(Dispatchers.IO) {
                     val profile = LocalProfileRepository(getApplication(), profileScope).read()
                         ?: error("Perfil local incompleto.")
+                    requestedProfile = profile
                     check(profile.completed) { "Conclua o questionário antes da análise." }
                     val usage = LocalOnboardingUsageRepository(getApplication(), profileScope).read()
                     val apps = parseUsageAppsFromSnapshotJson(usage?.resultJson)
@@ -453,7 +501,18 @@ class RecommendationsViewModel(
                         appsSummary = apps,
                         consent = true,
                     )
-                    repository.requestInitial(payload)
+                    currentCoroutineContext().ensureActive()
+                    repository.requestInitial(payload, bearer)
+                }
+                if (!isCurrent(profileScope, requestGeneration)) return@launch
+                val latestProfile = withContext(Dispatchers.IO) {
+                    LocalProfileRepository(getApplication(), profileScope).read()
+                }
+                if (!isCurrent(profileScope, requestGeneration)) return@launch
+                if (latestProfile != requestedProfile) {
+                    autoInitialRequestedFor = null
+                    statusMessage = "Perfil alterado. Peça uma nova sugestão."
+                    return@launch
                 }
                 if (result.status == "ok" && result.suggestions.isNotEmpty()) {
                     val merged = mergeSuggestions(suggestions, result.suggestions)
@@ -461,14 +520,19 @@ class RecommendationsViewModel(
                     withContext(Dispatchers.IO) {
                         LocalRemoteSuggestionStore(getApplication(), profileScope).save(merged)
                     }
-                    statusMessage = "Sugestão atualizada."
+                    if (isCurrent(profileScope, requestGeneration)) statusMessage = "Sugestão atualizada."
                 } else {
                     statusMessage = humanReason(result.reasonCode)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                this@RecommendationsViewModel.error = error.message ?: "Falha ao pedir sugestão."
+                if (isCurrent(profileScope, requestGeneration)) {
+                    this@RecommendationsViewModel.error = error.message ?: "Falha ao pedir sugestão."
+                    autoInitialRequestedFor = null
+                }
             } finally {
-                busy = false
+                if (generation == requestGeneration) busy = false
             }
         }
     }
@@ -484,27 +548,34 @@ class RecommendationsViewModel(
         userVisibleDiagnostics: Boolean = false,
     ) {
         if (!signedIn || !consentGranted || busy) return
-        if (focusSessionId != null && sessionRequestedForFocusId == focusSessionId) return
-        if (focusSessionId != null) sessionRequestedForFocusId = focusSessionId
+        val scopeKey = scope ?: return
+        if (identityScope() != scopeKey) return
+        val requestGeneration = generation
+        if (focusSessionId != null && !sessionAttempts.start(focusSessionId, android.os.SystemClock.elapsedRealtime())) return
         busy = true
         error = null
-        viewModelScope.launch {
+        requestJob = viewModelScope.launch {
             try {
+                val bearer = withContext(Dispatchers.IO) { tokenProvider() }
+                if (!isCurrent(scopeKey, requestGeneration)) return@launch
+                check(!bearer.isNullOrBlank()) { "Sua sessão expirou. Entre novamente." }
                 val result = withContext(Dispatchers.IO) {
                     val payload = JSONObject()
                         .put("requestId", UUID.randomUUID().toString())
                         .put("remoteAnalysisConsent", true)
                         .put("focus_context", JSONObject(focusContextJson))
-                    repository.requestSession(payload)
+                    currentCoroutineContext().ensureActive()
+                    repository.requestSession(payload, bearer)
                 }
+                if (!isCurrent(scopeKey, requestGeneration)) return@launch
                 if (result.status == "ok" && result.suggestions.isNotEmpty()) {
-                    val scopeKey = scope ?: "guest"
+                    if (focusSessionId != null) sessionAttempts.complete(focusSessionId)
                     val merged = mergeSuggestions(suggestions, result.suggestions)
                     suggestions = merged
                     withContext(Dispatchers.IO) {
                         LocalRemoteSuggestionStore(getApplication(), scopeKey).save(merged)
                     }
-                    statusMessage = "Sugestão a partir da sessão de foco."
+                    if (isCurrent(scopeKey, requestGeneration)) statusMessage = "Sugestão a partir da sessão de foco."
                 } else if (userVisibleDiagnostics) {
                     statusMessage = humanReason(result.reasonCode)
                 } else if (result.reasonCode == "session_without_excess") {
@@ -513,10 +584,12 @@ class RecommendationsViewModel(
                 } else {
                     statusMessage = humanReason(result.reasonCode)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                this@RecommendationsViewModel.error = error.message
+                if (isCurrent(scopeKey, requestGeneration)) this@RecommendationsViewModel.error = error.message
             } finally {
-                busy = false
+                if (generation == requestGeneration) busy = false
             }
         }
     }
@@ -524,8 +597,9 @@ class RecommendationsViewModel(
     fun dismiss(id: String) {
         val scopeKey = scope ?: return
         suggestions = suggestions.map { if (it.id == id) it.copy(dismissed = true) else it }
+        val items = suggestions
         viewModelScope.launch(Dispatchers.IO) {
-            LocalRemoteSuggestionStore(getApplication(), scopeKey).save(suggestions)
+            LocalRemoteSuggestionStore(getApplication(), scopeKey).save(items)
         }
     }
 
@@ -588,6 +662,8 @@ class RecommendationsViewModel(
             "O servidor ainda não publicou a pipeline dos agentes. Confira o deploy no Railway (health deve mostrar analyst_action_review)."
         "rag_required", "rag_sem_resultados" ->
             "A base RAG não pôde fundamentar uma sugestão agora."
+        "inactive_session", "stale_session", "no_events", "inconsistent_clock", "inconsistent_duration", "usage_unavailable" ->
+            "A sessão ainda não tem dados recentes e válidos para análise."
         "session_without_excess" ->
             "Sem excesso na sessão de foco; nenhuma sugestão de sessão agora."
         else -> "Análise indisponível ($code)."

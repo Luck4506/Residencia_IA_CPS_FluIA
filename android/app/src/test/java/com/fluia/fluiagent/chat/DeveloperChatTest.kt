@@ -17,6 +17,7 @@ class DeveloperChatTest {
     private class Identity : ChatIdentity {
         override val available = true
         override var signedIn = false
+        override var uid: String? = "synthetic-a"
         override val email: String? = "synthetic@example.invalid"
         var developer = false
         var fail = false
@@ -27,6 +28,19 @@ class DeveloperChatTest {
             if (fail) error("offline")
             return developer
         }
+    }
+
+    @Test fun `recomendacoes rejeitam token tecnico e identidade trocada`() = runTest {
+        val identity = Identity()
+        val vm = ChatViewModel(ioDispatcher = dispatcher, identity = identity)
+        vm.setAuthToken("technical-token")
+        assertNull(vm.recommendationsBearer())
+        vm.signIn("synthetic@example.invalid", "test")
+        advanceUntilIdle()
+        assertEquals("synthetic", vm.recommendationsBearer())
+        // Simula mudança no Firebase antes de a UI receber o novo estado.
+        identity.uid = "synthetic-b"
+        assertNull(vm.recommendationsBearer())
     }
 
     @Test fun `conta comum e bearer compartilhado nao liberam chat`() = runTest {

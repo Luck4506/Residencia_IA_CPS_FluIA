@@ -42,6 +42,18 @@ class GeminiTest(unittest.TestCase):
         self.assertIn('message', GeminiClient('test', Mock(return_value=response('{"id":null}'))).chat(
             model='gemini-2.5-flash-lite', messages=[], format=schema))
 
+    def test_review_booleans_are_strict(self):
+        schema = {"type": "object", "properties": {"ok": {"type": "boolean"}},
+                  "required": ["ok"], "additionalProperties": False}
+        for value in (True, False):
+            result = GeminiClient("test", Mock(return_value=response(json.dumps({"ok": value})))).chat(
+                model="gemini-test", messages=[], format=schema)
+            self.assertIs(value, json.loads(result["message"]["content"])["ok"])
+        for value in ("true", "false", 1, 0, None):
+            with self.subTest(value=value), self.assertRaises(RuntimeError):
+                GeminiClient("test", Mock(return_value=response(json.dumps({"ok": value})))).chat(
+                    model="gemini-test", messages=[], format=schema)
+
     def test_normalizes_const_fields_filled_by_gemini(self):
         schema = {
             'type': 'object',

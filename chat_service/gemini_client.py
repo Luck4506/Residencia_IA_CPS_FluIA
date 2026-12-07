@@ -83,7 +83,7 @@ def check_schema(value, schema):
         raise ValueError("Valor fora do catálogo")
     kinds = schema.get("type", [])
     kinds = [kinds] if isinstance(kinds, str) else kinds
-    types = {"object": dict, "string": str, "null": type(None)}
+    types = {"object": dict, "string": str, "null": type(None), "boolean": bool}
     if kinds and not any(type(value) is types.get(k) for k in kinds):
         raise ValueError("Tipo inválido")
     if isinstance(value, dict):

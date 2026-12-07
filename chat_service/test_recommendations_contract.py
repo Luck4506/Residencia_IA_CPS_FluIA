@@ -88,7 +88,11 @@ class RecommendationsContractTest(unittest.TestCase):
             def formatar_para_prompt(self, chunks):
                 return "01"
 
+        from test_recommendations_pipeline import FakeReviewClient
+
         class Motor:
+            cliente = FakeReviewClient()
+            modelo_llm = "test-model"
             instrucoes_adicionais = ""
             def decidir(self, *_a, **_k):
                 return SimpleNamespace(

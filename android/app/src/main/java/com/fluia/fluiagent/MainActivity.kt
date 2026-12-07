@@ -115,7 +115,8 @@ class MainActivity : ComponentActivity() {
                 @Suppress("UNCHECKED_CAST")
                 return RecommendationsViewModel(
                     application = application,
-                    tokenProvider = { chatViewModel.apiBearer() },
+                    tokenProvider = { chatViewModel.recommendationsBearer() },
+                    identityScope = { chatViewModel.firebaseUid?.takeIf { chatViewModel.firebaseSignedIn }?.let { "account:$it" } },
                 ) as T
             }
         })[RecommendationsViewModel::class.java]
@@ -155,7 +156,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 // Monitor cruzou o limite: um pedido por sessão, sem botão na Início.
-                LaunchedEffect(focusState.session?.id, focusState.session?.alerted) {
+                LaunchedEffect(focusState, chatViewModel.firebaseUid, chatViewModel.firebaseSignedIn,
+                    recommendationsModel.consentGranted, recommendationsModel.busy) {
                     val session = focusState.session ?: return@LaunchedEffect
                     if (!session.alerted) return@LaunchedEffect
                     if (!chatViewModel.firebaseSignedIn) return@LaunchedEffect

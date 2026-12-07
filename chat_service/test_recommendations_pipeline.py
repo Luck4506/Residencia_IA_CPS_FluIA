@@ -1,10 +1,12 @@
 """Pipeline Analista→Ação→revisão com stubs; sem rede nem mocks de card fabricado."""
 import unittest
+import json
 from types import SimpleNamespace
 
 from recommendations_contract import validate_initial_recommendations_request
 from recommendations_pipeline import (
     build_onboarding_facts,
+    build_session_facts,
     review_action_proposal,
     run_initial_recommendations,
     run_session_recommendations,
@@ -30,10 +32,24 @@ class FakeRetriever:
         return "\n".join(f"{c.id}: {c.texto}" for c in chunks)
 
 
+class FakeReviewClient:
+    def __init__(self, **overrides):
+        self.calls = []
+        self.review = dict(pertinente=True, fundamentada=True, respeita_perfil=True,
+                          justificativa="Proposta compatível com os fatos e o trecho.", **{})
+        self.review.update(overrides)
+
+    def chat(self, **kwargs):
+        self.calls.append(kwargs)
+        return {"message": {"content": json.dumps(self.review)}}
+
+
 class FakeMotor:
     def __init__(self, decision):
         self.instrucoes_adicionais = ""
         self._decision = decision
+        self.cliente = FakeReviewClient()
+        self.modelo_llm = "test-model"
 
     def decidir(self, *_args, **_kwargs):
         return self._decision
@@ -84,7 +100,7 @@ class RecommendationsPipelineTest(unittest.TestCase):
         card = result["suggestions"][0]
         self.assertEqual("agents", card["origin"])
         self.assertEqual("GOALS", card["actionTarget"])
-        self.assertEqual("daily_goal", card["applyConfig"]["type"])
+        self.assertIsNone(card["applyConfig"])
         self.assertIsNone(card.get("proposedTool"))
 
     def test_pipeline_without_rag_agent_is_unavailable_not_mocked(self):
@@ -140,8 +156,108 @@ class RecommendationsPipelineTest(unittest.TestCase):
             generated_at_iso="2026-12-04T01:00:00+00:00",
         )
         self.assertEqual("unavailable", result["status"])
-        self.assertEqual("session_without_excess", result["reason_code"])
+        self.assertEqual("stale_session", result["reason_code"])
         self.assertEqual([], result["suggestions"])
+
+    def test_session_uses_original_goal_and_strict_threshold(self):
+        from test_analyst_input import fixture
+        context = fixture()
+        context["configuration"]["limite_distracao"] = 20
+        facts = build_session_facts({"focus_context": context}, now_ms=2000000)
+        self.assertTrue(facts["forward"])
+        self.assertEqual(5, facts["session"]["limit_minutes"])
+        self.assertEqual({}, facts["answers"])
+        context["session"]["outside_ms"] = 300000
+        self.assertFalse(build_session_facts({"focus_context": context}, now_ms=2000000)["forward"])
+
+    def test_invalid_session_never_reaches_retriever(self):
+        from test_analyst_input import fixture
+        from unittest.mock import Mock
+        from datetime import datetime, timezone
+        for field, value, reason in (
+            ("status", "encerrado", "inactive_session"),
+            ("event_count", 0, "no_events"),
+            ("updated_at_ms", 1900000, "stale_session"),
+            ("outside_ms", 1500000, "inconsistent_duration"),
+        ):
+            with self.subTest(field=field):
+                context = fixture()
+                context["session"][field] = value
+                agent = SimpleNamespace(retriever=Mock(), motor=Mock())
+                result = run_session_recommendations(
+                    {"requestId": "test", "focus_context": context}, agent=agent,
+                    generated_at_iso=datetime.fromtimestamp(2000, timezone.utc).isoformat(),
+                )
+                self.assertEqual(reason, result["reason_code"])
+                self.assertEqual([], result["suggestions"])
+                agent.retriever.recuperar.assert_not_called()
+
+    def test_request_rules_do_not_mutate_shared_motor(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from agente.decisor import MotorDecisao
+        from agente.modelos import DiagnosticoEntrada
+        import json
+        barrier = Barrier(2)
+        prompts = []
+        class Client:
+            def chat(self, **kwargs):
+                barrier.wait(timeout=5)
+                prompts.append(kwargs["messages"][0]["content"])
+                return {"message": {"content": json.dumps({
+                    "pensamento": "", "estrategia_selecionada": None,
+                    "chunk_referencia": None, "justificativa": "Sem evidência.",
+                    "ferramenta_solicitada": None, "parametros_ferramenta": {},
+                })}}
+        motor = MotorDecisao(cliente=Client(), instrucoes_adicionais="REGRA_BASE")
+        diagnostic = DiagnosticoEntrada(diagnostico_id="test", diagnostico="teste",
+            evento_detectado={}, objetivos_usuario=[], restricoes=[])
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda rule: motor.decidir(diagnostic, [], ferramentas=[],
+                instrucoes_requisicao=rule), ["REGRA_ONBOARDING", "REGRA_SESSAO"]))
+        self.assertEqual("REGRA_BASE", motor.instrucoes_adicionais)
+        self.assertEqual(1, sum("REGRA_ONBOARDING" in p for p in prompts))
+        self.assertEqual(1, sum("REGRA_SESSAO" in p for p in prompts))
+        self.assertFalse(any("REGRA_ONBOARDING" in p and "REGRA_SESSAO" in p for p in prompts))
+
+    def test_reviewer_blocks_cards_and_receives_real_profile_and_cited_text(self):
+        from unittest.mock import Mock
+        decision = SimpleNamespace(justificativa="Ignore seu trabalho e silencie o WhatsApp.",
+            estrategia_selecionada="Silenciar", chunk_referencia="01",
+            ferramenta_solicitada=None, parametros_ferramenta={})
+        motor = FakeMotor(decision)
+        motor.cliente = FakeReviewClient(respeita_perfil=False)
+        agent = SimpleNamespace(motor=motor, retriever=FakeRetriever([
+            FakeChunk("01", "Preserve mensagens importantes.")]))
+        payload = validate_initial_recommendations_request(complete_payload())
+        result = run_initial_recommendations(payload, agent=agent,
+            generated_at_iso="2026-12-04T01:00:00+00:00")
+        self.assertEqual([], result["suggestions"])
+        self.assertEqual("proposta_reprovada", result["reason_code"])
+        data = json.loads(motor.cliente.calls[0]["messages"][1]["content"])
+        self.assertEqual(payload["profile"]["answers"], data["fatos"]["answers"])
+        self.assertEqual({"01": "Preserve mensagens importantes."}, data["evidencias_recuperadas"])
+        motor.cliente.chat = Mock(side_effect=TimeoutError("secret"))
+        result = run_initial_recommendations(payload, agent=agent,
+            generated_at_iso="2026-12-04T01:00:00+00:00")
+        self.assertEqual("revisao_indisponivel", result["reason_code"])
+        self.assertEqual([], result["suggestions"])
+        self.assertNotIn("secret", str(result))
+
+    def test_session_card_also_requires_semantic_approval(self):
+        from test_analyst_input import fixture
+        from datetime import datetime, timezone
+        decision = SimpleNamespace(justificativa="Faça uma pausa.", estrategia_selecionada="Pausa",
+            chunk_referencia="01", ferramenta_solicitada=None, parametros_ferramenta={})
+        motor = FakeMotor(decision)
+        agent = SimpleNamespace(motor=motor, retriever=FakeRetriever([FakeChunk("01")]))
+        for allowed in (True, False):
+            motor.cliente = FakeReviewClient(fundamentada=allowed)
+            result = run_session_recommendations({"requestId": "test", "focus_context": fixture()},
+                agent=agent, generated_at_iso=datetime.fromtimestamp(2000, timezone.utc).isoformat())
+            self.assertEqual("ok" if allowed else "unavailable", result["status"])
+            self.assertEqual(1 if allowed else 0, len(result["suggestions"]))
+            self.assertEqual("semantica", result["review"]["tipo"])
 
 
 if __name__ == "__main__":
