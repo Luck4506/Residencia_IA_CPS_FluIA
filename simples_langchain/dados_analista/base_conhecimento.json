@@ -1,0 +1,112 @@
+[
+  {
+    "id": "FLUIA-META-01",
+    "titulo": "Meta pessoal de uso diário de um app",
+    "termos": "limite diario app minutos meta orçamento tempo acumulado excedeu redes sociais tiktok instagram",
+    "texto": "Ensaio randomizado com 143 universitários da Universidade da Pensilvânia. Após uma semana de linha de base, limitar Facebook, Instagram e Snapchat a 10 minutos por plataforma por dia durante três semanas reduziu os escores de solidão e sintomas depressivos em comparação ao uso habitual. Ansiedade e medo de ficar de fora diminuíram nos dois grupos.",
+    "limites": "A dose faz parte do experimento. O ensaio não avaliou TikTok, não define um limite clínico e não mediu os mesmos desfechos que Collis e Eggers (2022) ou Wadsley e Ihssen (2023).",
+    "aplicacao_no_fluia": "Comparar os minutos observados com a meta pessoal registrada. Exceder a meta indica um desvio em relação ao objetivo, sem demonstrar dano ou dependência.",
+    "fonte": "Hunt et al. (2018)",
+    "url": "https://doi.org/10.1521/jscp.2018.37.10.751"
+  },
+  {
+    "id": "FLUIA-FOCO-01",
+    "titulo": "Interrupções e mensagens necessárias durante o estudo",
+    "termos": "interrupcoes estudo foco concentracao avisos notificacoes mensagens trabalho profissional excecoes",
+    "texto": "Dois estudos com universitários avaliaram um conjunto de ajustes para o smartphone, incluindo desligar notificações não essenciais. No estudo randomizado, o grupo que recebeu os ajustes reduziu o tempo de tela e melhorou a qualidade de sono em relação ao grupo que só monitorou o uso.",
+    "limites": "Os ajustes foram oferecidos juntos. O ensaio não isolou o efeito de silenciar notificações nem demonstrou que silenciar mensagens importantes ajuda a estudar.",
+    "aplicacao_no_fluia": "Levar em conta quais avisos a pessoa precisa receber durante suas tarefas.",
+    "fonte": "Olson et al. (2022, publicação online)",
+    "url": "https://doi.org/10.1007/s11469-022-00826-w"
+  },
+  {
+    "id": "FLUIA-USO-01",
+    "titulo": "Duração não revela a finalidade do uso",
+    "termos": "uso profissional trabalho necessario estudo whatsapp mensagens atividade finalidade contexto tempo",
+    "texto": "A metanálise de 141 estudos sobre uso ativo e passivo de redes sociais encontrou associações em geral pequenas ou desprezíveis com desfechos de bem-estar, com variações conforme o desfecho e o contexto.",
+    "limites": "É uma síntese secundária de medidas e populações variadas. As associações não identificam causalidade nem a finalidade de um acesso específico.",
+    "aplicacao_no_fluia": "Usar o contexto declarado pela pessoa. O nome do aplicativo e o tempo em primeiro plano não revelam a finalidade de cada minuto.",
+    "fonte": "Godard e Holtzman (2024)",
+    "url": "https://doi.org/10.1093/jcmc/zmad055"
+  },
+  {
+    "id": "FLUIA-ABERTURA-01",
+    "titulo": "Aberturas e duração são medidas diferentes",
+    "termos": "aberturas sessoes desbloqueios reabertura checagens repetidas impulso frequencia duracao",
+    "texto": "No estudo de campo do one sec, 280 usuários de iOS que continuaram por seis semanas abriram menos os apps escolhidos. A ferramenta mostrava uma breve pausa e dava a opção de desistir da abertura.",
+    "limites": "A comparação de campo usou a primeira semana como referência e incluiu quem permaneceu no estudo. A mudança nas aberturas não equivale à mesma mudança em minutos de uso ou bem-estar.",
+    "aplicacao_no_fluia": "Interpretar contagens de aberturas e duração em campos distintos, preservando o período de cada medição.",
+    "fonte": "Grüning et al. (2023)",
+    "url": "https://doi.org/10.1073/pnas.2213114120"
+  },
+  {
+    "id": "FLUIA-SONO-01",
+    "titulo": "Uso de telas na cama e duração do sono",
+    "termos": "noite noturno sono dormir cama horario madrugada encerramento",
+    "texto": "Coorte com 79 jovens de 11 a 14 anos acompanhados em quatro noites não consecutivas. Câmeras registraram telas e acelerômetros mediram o sono. Uso já na cama se associou a sono mais curto, sobretudo para atividades interativas; uso nas duas horas anteriores à ida para a cama não se associou à maioria dos desfechos.",
+    "limites": "Estudo observacional de adolescentes. O recorte antes de ir para a cama difere do recorte do ensaio piloto de He et al. (2020); os desenhos e populações também diferem.",
+    "aplicacao_no_fluia": "Distinguir horário do relógio, rotina informada e uso na cama. Telemetria de tela sozinha não mede sono.",
+    "fonte": "Brosnan et al. (2024)",
+    "url": "https://doi.org/10.1001/jamapediatrics.2024.2914"
+  },
+  {
+    "id": "FLUIA-AJUSTE-01",
+    "titulo": "Redução do tempo de tela total do smartphone",
+    "termos": "reduzir horas tela tempo celular uso adultos bem estar mudanca melhora retomada",
+    "texto": "Ensaio randomizado sem cegamento com 111 estudantes adultos saudáveis. O grupo orientado a limitar o total de tela do smartphone a duas horas por dia por três semanas melhorou escores de bem-estar, sintomas depressivos, sono e estresse em comparação ao controle. No seguimento, o uso voltou a se aproximar do nível inicial.",
+    "limites": "A intervenção abrangeu o aparelho, não apenas redes sociais. A amostra usava o smartphone ao menos três horas por dia no início. Os resultados de curto prazo não definem uma dose universal nem preveem resposta individual.",
+    "aplicacao_no_fluia": "Manter separados o total do celular e a meta de um aplicativo; usar somente metas escolhidas pela pessoa.",
+    "fonte": "Pieh et al. (2025)",
+    "url": "https://doi.org/10.1186/s12916-025-03944-z"
+  },
+  {
+    "id": "FLUIA-REDES-01",
+    "titulo": "Limite de redes sociais e substituição por mensagens",
+    "termos": "limite diario app redes sociais minutos bem estar satisfacao rendimento notas mensagens substituicao",
+    "texto": "Ensaio randomizado com universitários europeus acompanhados por três períodos letivos. No segundo período, o grupo de intervenção teve limite de 10 minutos diários para Facebook, Instagram e Snapchat em conjunto. Houve substituição por mensagens instantâneas sem queda no tempo total nos dispositivos. O estudo não detectou diferença significativa em satisfação com a vida, bem-estar mental ou desempenho acadêmico.",
+    "limites": "Resultado nulo para as medidas e a precisão do ensaio. A dose, a duração e os desfechos diferem dos de Hunt et al. (2018), que mediu solidão e sintomas depressivos.",
+    "aplicacao_no_fluia": "Considerar que reduzir o tempo em um app pode deslocar a atividade para outro. Minutos por app não demonstram, por si, mudança de bem-estar.",
+    "fonte": "Collis e Eggers (2022)",
+    "url": "https://doi.org/10.1371/journal.pone.0272416"
+  },
+  {
+    "id": "FLUIA-REDES-02",
+    "titulo": "Uma semana de redução e mudanças de humor em direções diferentes",
+    "termos": "limite diario app redes sociais humores humor afeto tedio abstinencia solidao tiktok",
+    "texto": "Em 51 universitários de 18 a 25 anos, um estudo com avaliações repetidas acompanhou uma tentativa de passar uma semana sem redes sociais. Nas análises de humor (35 participantes), afeto positivo foi menor após a intervenção do que na linha de base; análises exploratórias sugeriram menos afeto negativo e tédio durante a redução. Não houve diferença detectável na solidão entre fases.",
+    "limites": "Sem grupo de controle paralelo, com baixa adesão à abstinência completa e comparações em fases diferentes. Os resultados sobre afeto não equivalem aos desfechos de Hunt et al. (2018) ou Collis e Eggers (2022).",
+    "aplicacao_no_fluia": "Preservar usos que a pessoa valoriza e deixar em aberto uma resposta individual quando faltarem medidas de bem-estar.",
+    "fonte": "Wadsley e Ihssen (2023)",
+    "url": "https://doi.org/10.1371/journal.pone.0293467"
+  },
+  {
+    "id": "FLUIA-FOCO-02",
+    "titulo": "Notificações durante uma tarefa de atenção",
+    "termos": "interrupcoes estudo foco concentracao atencao sustentada notificacoes ligacoes mensagens laboratorio",
+    "texto": "Em laboratório, universitários foram sorteados para receber ligações, mensagens ou nenhum aviso enquanto faziam uma tarefa breve de atenção sustentada. O recebimento de avisos prejudicou o desempenho na tarefa mesmo sem manuseio do aparelho.",
+    "limites": "Mede desempenho imediato em uma tarefa de laboratório. Não mede notas, produtividade de longo prazo, benefício de silenciar todos os avisos nem a causa de uma abertura registrada pelo FluIA.",
+    "aplicacao_no_fluia": "Tratar aberturas próximas a avisos como observação temporal e preservar as mensagens importantes.",
+    "fonte": "Stothart et al. (2015)",
+    "url": "https://doi.org/10.1037/xhp0000100"
+  },
+  {
+    "id": "FLUIA-SONO-02",
+    "titulo": "Pausa do celular antes de dormir em universitários",
+    "termos": "noite noturno sono dormir cama horario celular latencia ensaio",
+    "texto": "Ensaio piloto randomizado com 38 universitários com má qualidade de sono e hábito de usar o celular nessa parte do dia. Evitar o celular nos 30 minutos antes de dormir por quatro semanas reduziu a latência informada e melhorou a qualidade de sono em relação ao controle ao fim do estudo.",
+    "limites": "Amostra pequena e motivada a mudar; sono medido por diário e questionário. A população, o dispositivo e a janela diferem dos de Harris et al. (2015), que não encontrou melhora.",
+    "aplicacao_no_fluia": "Distinguir o horário pessoal de dormir de um horário fixo do relógio. Os 30 minutos descrevem o protocolo do piloto.",
+    "fonte": "He et al. (2020)",
+    "url": "https://doi.org/10.1371/journal.pone.0228756"
+  },
+  {
+    "id": "FLUIA-SONO-03",
+    "titulo": "Restrição de mídia após as 22h e resultado nulo no sono",
+    "termos": "noite noturno sono dormir cama horario tela atletas resultado nulo diario",
+    "texto": "Ensaio randomizado com 85 atletas do ensino médio na Noruega. Restringir mídias eletrônicas após as 22h durante quatro semanas não produziu melhora detectável nos hábitos de sono medidos por diário, nem nos desfechos de desempenho ou humor.",
+    "limites": "Adolescentes atletas com bons hábitos de sono iniciais. A restrição atingia mídias eletrônicas num horário fixo, enquanto He et al. (2020) testou o celular antes do horário pessoal de dormir em universitários com sono ruim.",
+    "aplicacao_no_fluia": "Evitar presumir benefício de impor um horário fixo; a rotina e o contexto inicial importam para interpretar o resultado.",
+    "fonte": "Harris et al. (2015)",
+    "url": "https://doi.org/10.1016/j.sleh.2015.09.011"
+  }
+]

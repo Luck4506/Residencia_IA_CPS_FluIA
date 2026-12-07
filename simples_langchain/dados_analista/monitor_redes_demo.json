@@ -1,0 +1,85 @@
+{
+  "alerta_id": "monitor-tiktok-redes-demo",
+  "fuso": "America/Sao_Paulo",
+  "alerta": {
+    "usuario_id": "usuario-demo-tiktok",
+    "script_origem": "monitor_android_mock",
+    "motivo": "Possível excesso em relação à meta diária para o TikTok.",
+    "horario_alerta": "2026-10-29T16:00:00-03:00",
+    "periodo_uso": {
+      "inicio": "2026-10-29T14:00:00-03:00",
+      "fim": "2026-10-29T16:00:00-03:00"
+    },
+    "evento_aplicativo": {
+      "tipo": "limite_diario_app",
+      "pacote": "com.zhiliaoapp.musically"
+    }
+  },
+  "relatorio_uso": {
+    "status": "success",
+    "schemaVersion": "1",
+    "source": "SIMULATED",
+    "userId": "usuario-demo-tiktok",
+    "requestedPeriod": {
+      "start": "2026-10-29T17:00:00Z",
+      "end": "2026-10-29T19:00:00Z"
+    },
+    "collectedAt": "2026-10-29T19:00:00Z",
+    "apps": [
+      {
+        "packageName": "com.zhiliaoapp.musically",
+        "appName": "TikTok",
+        "foregroundTimeMs": 3480000,
+        "category": null
+      }
+    ],
+    "precision": "simulated_exact_window"
+  },
+  "dados_redes": {
+    "pielot": {
+      "historico": [
+        {
+          "data": "2026-10-22",
+          "uso_total_minutos": 155
+        },
+        {
+          "data": "2026-10-23",
+          "uso_total_minutos": 148
+        },
+        {
+          "data": "2026-10-24",
+          "uso_total_minutos": 183
+        },
+        {
+          "data": "2026-10-25",
+          "uso_total_minutos": 176
+        },
+        {
+          "data": "2026-10-26",
+          "uso_total_minutos": 195
+        },
+        {
+          "data": "2026-10-27",
+          "uso_total_minutos": 161
+        },
+        {
+          "data": "2026-10-28",
+          "uso_total_minutos": 174
+        }
+      ]
+    },
+    "sobrecarga": {
+      "sono_horas": 6,
+      "divida_sono_3d": 1.5,
+      "estresse": 3,
+      "humor": 3,
+      "tempo_distracao_min": 97,
+      "ratio_distracao": 0.56,
+      "media_sessao_min": 7,
+      "taxa_fragmentacao_h": 6,
+      "uso_noturno_min": 24,
+      "maior_pausa_min": 30,
+      "janela_foco_ativa": 0
+    }
+  }
+}

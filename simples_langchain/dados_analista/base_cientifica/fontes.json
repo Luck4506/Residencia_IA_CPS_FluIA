@@ -1,0 +1,296 @@
+[
+  {
+    "chave": "collis-eggers-2022",
+    "titulo": "Effects of restricting social media usage on wellbeing and performance: A randomized control trial among students",
+    "fonte": "Collis e Eggers (2022)",
+    "doi": "10.1371/journal.pone.0272416",
+    "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0272416",
+    "url_pdf": "https://journals.plos.org/plosone/article/file?id=10.1371%2Fjournal.pone.0272416&type=printable",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "a30ff995d292712a5a731ed11b1454f07c18d31f3befcd86de2bcb6a6be9ef85",
+    "temas": [
+      "redes_sociais"
+    ],
+    "populacao": "Universitários acompanhados ao longo de três períodos letivos.",
+    "desenho": "Ensaio randomizado com rastreamento digital e restrição a três plataformas no segundo período.",
+    "limites": "A dose pertence ao protocolo. O ensaio tem poder limitado para efeitos menores e não avaliou TikTok.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "To address this research gap",
+        "fim": "Introduction"
+      },
+      {
+        "pagina": 18,
+        "inicio": "Discussion",
+        "fim": "The European Commission approved"
+      }
+    ]
+  },
+  {
+    "chave": "wadsley-ihssen-2023",
+    "titulo": "Restricting social networking site use for one week produces varied effects on mood but does not increase explicit or implicit desires to use SNSs: Findings from an ecological momentary assessment study",
+    "fonte": "Wadsley e Ihssen (2023)",
+    "doi": "10.1371/journal.pone.0293467",
+    "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0293467",
+    "url_pdf": "https://journals.plos.org/plosone/article/file?id=10.1371%2Fjournal.pone.0293467&type=printable",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "6cb49dd228bcc65ff342aeddc8d70189bf1c5af87970bfe802c6a10533855124",
+    "temas": [
+      "redes_sociais"
+    ],
+    "populacao": "51 universitários de 18 a 25 anos. As análises de afeto incluíram 35 participantes.",
+    "desenho": "Avaliação ecológica momentânea antes, durante e depois de uma semana de tentativa de abstinência.",
+    "limites": "Sem controle paralelo e com baixa adesão à abstinência completa. Menos afeto negativo e tédio são sinais de análises exploratórias. Afeto e solidão são desfechos distintos.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "Using a battery",
+        "fim": "These could arise"
+      },
+      {
+        "pagina": 14,
+        "inicio": "Discussion",
+        "fim": "Table 3."
+      }
+    ]
+  },
+  {
+    "chave": "upshaw-2022",
+    "titulo": "The hidden cost of a smartphone: The effects of smartphone notifications on cognitive control from a behavioral and electrophysiological perspective",
+    "fonte": "Upshaw et al. (2022)",
+    "doi": "10.1371/journal.pone.0277220",
+    "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0277220",
+    "url_pdf": "https://journals.plos.org/plosone/article/file?id=10.1371%2Fjournal.pone.0277220&type=printable",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "2529627146ee00f6a725c4601bda1cfbbdfafbef8c0a5ddc0eddcc39ca31d6ca",
+    "temas": [
+      "foco"
+    ],
+    "populacao": "Universitários em tarefa visual de laboratório.",
+    "desenho": "Experimento de laboratório com estímulos sonoros de notificações e sons de controle durante tarefa visual.",
+    "limites": "Efeito comportamental pequeno e imediato. O experimento não mede notas, desempenho prolongado nem a causa de uma abertura observada no FluIA.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "The current study examined",
+        "fim": "Introduction"
+      },
+      {
+        "pagina": 9,
+        "inicio": "Behavioral findings",
+        "fim": "Individual differences in proneness"
+      }
+    ]
+  },
+  {
+    "chave": "he-2020",
+    "titulo": "Effect of restricting bedtime mobile phone use on sleep, arousal, mood, and working memory: A randomized pilot trial",
+    "fonte": "He et al. (2020)",
+    "doi": "10.1371/journal.pone.0228756",
+    "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0228756",
+    "url_pdf": "https://journals.plos.org/plosone/article/file?id=10.1371%2Fjournal.pone.0228756&type=printable",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "9faf43d56ef460517a2c059508931aa5da348952ea781f4866c0a334691d6c73",
+    "temas": [
+      "sono"
+    ],
+    "populacao": "38 universitários com sono ruim e uso habitual do celular perto da hora de dormir.",
+    "desenho": "Ensaio piloto randomizado de quatro semanas com restrição nos 30 minutos antes da hora pessoal de dormir.",
+    "limites": "Amostra pequena e motivada. Sono medido principalmente por diário e questionário. A dose descreve o piloto e não define um horário geral.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "Abstract",
+        "fim": "PLOS ONE"
+      },
+      {
+        "pagina": 5,
+        "inicio": "3.1. Sleep",
+        "fim": "3.2. Pre-sleep"
+      }
+    ]
+  },
+  {
+    "chave": "brosnan-2025",
+    "titulo": "From dusk to dawn: examining how adolescents engage with digital media using objective measures of screen time in a repeated measures study",
+    "fonte": "Brosnan et al. (2025)",
+    "doi": "10.1186/s12966-024-01698-0",
+    "url": "https://link.springer.com/article/10.1186/s12966-024-01698-0",
+    "url_pdf": "https://ijbnpa.biomedcentral.com/counter/pdf/10.1186/s12966-024-01698-0",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "a24f1534a057adfac2c1d2275a0dcc8cd66fff38f0b8822b7205083f1624b36e",
+    "temas": [
+      "sono"
+    ],
+    "populacao": "83 adolescentes de 11 a 14 anos na Nova Zelândia, em 344 noites registradas.",
+    "desenho": "Estudo observacional descritivo com câmeras, medidas repetidas e codificação de atividade e dispositivo.",
+    "limites": "Descreve exposição em horários diferentes, sem estimar efeito sobre o sono neste artigo. A amostra e as medições com múltiplos dispositivos limitam a generalização para adultos e para um único app.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "Abstract",
+        "fim": "From dusk to dawn"
+      },
+      {
+        "pagina": 6,
+        "inicio": "Screen time after shuteye time",
+        "fim": "We assessed for reactivity"
+      }
+    ]
+  },
+  {
+    "chave": "vu-tagliabue-2025",
+    "titulo": "Active nudging towards digital well-being: reducing excessive screen time on mobile phones and potential improvement for sleep quality",
+    "fonte": "Vu e Tagliabue (2025)",
+    "doi": "10.3389/fpsyt.2025.1602997",
+    "url": "https://www.frontiersin.org/journals/psychiatry/articles/10.3389/fpsyt.2025.1602997/full",
+    "url_pdf": "https://public-pages-files-2025.frontiersin.org/journals/psychiatry/articles/10.3389/fpsyt.2025.1602997/pdf",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "74dae4e557ce5afc2144e656caa7181e03af3dde312502f08a619a984247a83c",
+    "temas": [
+      "tempo_total",
+      "sono"
+    ],
+    "populacao": "17 participantes analisados, recrutados por conveniência e usuários de iPhone.",
+    "desenho": "Estudo exploratório de sete dias com alocação aleatória entre monitoramento e ajustes ativos.",
+    "limites": "Amostra pequena, intervenção breve e sono por autorrelato. O resultado principal trata de tela total. A associação com sono é secundária e não prova efeito individual.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "Methods: In this exploratory study",
+        "fim": "KEYWORDS"
+      },
+      {
+        "pagina": 7,
+        "inicio": "A Wilcoxon signed-rank test",
+        "fim": "To gain an overview"
+      }
+    ]
+  },
+  {
+    "chave": "van-laethem-2018",
+    "titulo": "Daily Fluctuations in Smartphone Use, Psychological Detachment, and Work Engagement: The Role of Workplace Telepressure",
+    "fonte": "Van Laethem, van Vianen e Derks (2018)",
+    "doi": "10.3389/fpsyg.2018.01808",
+    "url": "https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2018.01808/full",
+    "url_pdf": "https://public-pages-files-2025.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2018.01808/pdf",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "22dfba70d01f4a90495d5d6288d0d446f1a9398c82470c80bd119ac8baa58cd7",
+    "temas": [
+      "trabalho"
+    ],
+    "populacao": "116 trabalhadores com uso profissional do smartphone durante cinco dias úteis.",
+    "desenho": "Estudo observacional com diários diários e análise multinível.",
+    "limites": "Medidas autorrelatadas e sem intervenção. Engajamento no expediente e desligamento psicológico no tempo livre são desfechos diferentes. As associações não identificam a finalidade de um acesso específico.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "A total of 116 employees",
+        "fim": "Keywords:"
+      },
+      {
+        "pagina": 7,
+        "inicio": "smartphone use after work was negatively related",
+        "fim": "DISCUSSION"
+      }
+    ]
+  },
+  {
+    "chave": "griffioen-2021",
+    "titulo": "Everyone does it—differently: A window into emerging adults’ smartphone use",
+    "fonte": "Griffioen et al. (2021)",
+    "doi": "10.1057/s41599-021-00863-1",
+    "url": "https://www.nature.com/articles/s41599-021-00863-1",
+    "url_pdf": "https://www.nature.com/articles/s41599-021-00863-1.pdf",
+    "licenca": "CC BY 4.0",
+    "url_licenca": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "00c6c62ab3e8781ce1f1f73011cc5a26233e4273737c40197b951d5e428518ff",
+    "temas": [
+      "finalidade",
+      "aberturas"
+    ],
+    "populacao": "114 adultos jovens, de uma amostra predominantemente feminina.",
+    "desenho": "Observação breve do uso com gravação de tela e entrevistas sobre atividades e motivações.",
+    "limites": "Dez minutos em situação específica e sem intervenção. Trocas de app e duração são medidas distintas; as motivações vieram da entrevista.",
+    "recortes": [
+      {
+        "pagina": 1,
+        "inicio": "Concerns regarding",
+        "fim": "https://doi.org/"
+      },
+      {
+        "pagina": 5,
+        "inicio": "Additionally, we found a great deal of variation",
+        "fim": "The corresponding"
+      }
+    ]
+  },
+  {
+    "chave": "young-2011",
+    "titulo": "CBT-IA: The First Treatment Model for Internet Addiction",
+    "fonte": "Kimberly S. Young (2011)",
+    "doi": "10.1891/0889-8391.25.4.304",
+    "url": "https://doi.org/10.1891/0889-8391.25.4.304",
+    "url_pdf": "https://netaddiction.com/wp-content/uploads/2012/10/JCP.CBT-IA.pdf",
+    "licenca": "© 2011 Springer Publishing Company. Licença aberta não verificada.",
+    "url_licenca": null,
+    "temas": [
+      "cbt_ia",
+      "redes_sociais"
+    ],
+    "populacao": "Discussão voltada ao contexto clínico de uso compulsivo da internet. O artigo não acompanha uma amostra de intervenção.",
+    "desenho": "Apresentação conceitual do modelo CBT-IA.",
+    "limites": "A proposta conceitual não mede eficácia. No FluIA, serve para contextualizar autorregulação. Metas vêm da pessoa e a telemetria descreve uso observado.",
+    "natureza": "modelo_conceitual",
+    "papel": "principal",
+    "publicacao": "Journal of Cognitive Psychotherapy 25(4)",
+    "paginas_publicacao": "304–312",
+    "sintese": "Young organiza a CBT-IA em três componentes: mudança de hábitos de uso, revisão de interpretações que mantêm o comportamento e atenção a fatores associados com redução de danos. O acompanhamento da rotina faz parte da discussão sobre mudança de hábitos.",
+    "consultas": [
+      "CBT-IA",
+      "Young 2011",
+      "autorregulação digital",
+      "autorregulação internet",
+      "autorregulação redes",
+      "mudança hábitos digitais"
+    ]
+  },
+  {
+    "chave": "young-2013",
+    "titulo": "Treatment outcomes using CBT-IA with Internet-addicted patients",
+    "fonte": "Kimberly S. Young (2013)",
+    "doi": "10.1556/JBA.2.2013.4.3",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4154573/",
+    "url_pdf": "https://real.mtak.hu/55394/1/jba.2.2013.4.3.pdf",
+    "licenca": "Creative Commons Attribution (aviso do artigo no PMC)",
+    "url_licenca": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4154573/",
+    "temas": [
+      "cbt_ia"
+    ],
+    "populacao": "128 adultos selecionados entre pessoas que procuraram atendimento em um único centro especializado.",
+    "desenho": "Estudo clínico de grupo único com medidas antes e depois de sessões semanais e acompanhamento até seis meses.",
+    "limites": "Estudo sem grupo de comparação, com amostra selecionada e desfechos medidos por questionários e avaliações de pessoas próximas. As mudanças não estabelecem causalidade nem são generalizáveis ao público do FluIA.",
+    "natureza": "estudo_clinico",
+    "papel": "complementar",
+    "publicacao": "Journal of Behavioral Addictions 2(4)",
+    "paginas_publicacao": "209–215",
+    "sintese": "Em uma amostra clínica acompanhada após a CBT-IA, os participantes relataram melhora no manejo de sintomas. O estudo descreve manutenção de parte da melhora durante o acompanhamento em até seis meses.",
+    "consultas": [
+      "Young 2013",
+      "CBT-IA resultados",
+      "CBT-IA desfechos",
+      "CBT-IA outcomes",
+      "CBT-IA eficácia",
+      "CBT-IA seguimento",
+      "CBT-IA acompanhamento"
+    ]
+  }
+]
