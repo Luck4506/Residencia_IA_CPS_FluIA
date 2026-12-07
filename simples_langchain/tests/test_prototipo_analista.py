@@ -253,3 +253,24 @@ def test_avaliar_le_proposta_json_de_arquivo(monkeypatch, capsys, tmp_path, mock
 
     assert prototipo_analista.main() == 0
     assert json.loads(capsys.readouterr().out)['decisao'] == 'aceita'
+
+
+def test_revisao_real_nao_carrega_perfil_ou_ctbia_mock(monkeypatch):
+    def proibido(*args):
+        raise AssertionError("Revisão real não deve ler mocks")
+    monkeypatch.setattr(prototipo_analista, "contexto_para_modelo", proibido)
+    monkeypatch.setattr(prototipo_analista, "ler_json", proibido)
+    def responder(prompt, dados, esquema):
+        assert "ctbia" not in dados
+        assert dados["fatos"]["constraints"] == ["WhatsApp necessário ao trabalho"]
+        assert dados["evidencias_recuperadas"]["01"] == "Preserve comunicações importantes."
+        return esquema(pertinente=False, fundamentada=False, respeita_perfil=False,
+                       justificativa="Silenciar todo o expediente contraria a necessidade de trabalho.")
+    resultado = AgenteAnalista(responder).avaliar_contexto_real(
+        {"forward": True, "objectives": ["Trabalhar"],
+         "constraints": ["WhatsApp necessário ao trabalho"]},
+        {"texto": "Silencie o WhatsApp durante todo o expediente.", "referencia": "01"},
+        [{"id": "01", "texto": "Preserve comunicações importantes."}],
+    )
+    assert resultado["decisao"] == "recusada"
+    assert resultado["tipo"] == "semantica"
