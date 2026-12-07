@@ -343,7 +343,13 @@ def build_agent(provider, model, without_rag):
         from rag_agent import load_agent
         agent = load_agent(model, client=client,
                            tools_enabled=False if provider == "gemini" else None)
-    agent.health.update(provider=provider, model=model)
+    health = {"provider": provider, "model": model}
+    if provider == "gemini":
+        from gemini_client import fallback_model_for
+        secondary = fallback_model_for(model)
+        if secondary:
+            health["model_fallback"] = secondary
+    agent.health.update(health)
     return agent
 
 

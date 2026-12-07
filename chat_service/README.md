@@ -138,7 +138,8 @@ Configuração manual no Railway, após disponibilizar este código na branch do
 | Réplicas | 1 |
 | `GEMINI_API_KEY` | chave já cadastrada, somente no servidor |
 | `FLUIA_LLM_PROVIDER` | `gemini` |
-| `FLUIA_LLM_MODEL` | `gemini-3.1-flash-lite` (validado em 02/12/2026; ver nota de modelos) |
+| `FLUIA_LLM_MODEL` | `gemini-3.1-flash-lite` (default; ver nota de modelos e fallback) |
+| `FLUIA_LLM_FALLBACK_MODEL` | opcional; default implícito `gemini-3.5-flash-lite` só quando o primário é `gemini-3.1-flash-lite`. Vazio desativa. |
 | `FLUIA_CHAT_TOKEN` | segredo aleatório com pelo menos 32 caracteres |
 | `FLUIA_CORS_ORIGINS` | opcional; origens HTTPS explícitas separadas por vírgula (nunca `*`) |
 
@@ -182,6 +183,27 @@ RAG hospedado já foram implementados. Persistência de conversas não é requis
   adaptador anterior (incl. `thinkingConfig.thinkingBudget=0`). Não afirmar que o
   ID “não existe”; o padrão validado e o default do código passaram a
   `gemini-3.1-flash-lite`. Troca de modelo: variável `FLUIA_LLM_MODEL` no Railway.
+
+### Fallback de capacidade 3.1 → 3.5 — 07/12/2026
+
+Em homologação, `gemini-3.1-flash-lite` passou a responder com frequência
+`http_503:UNAVAILABLE` (“high demand”). `gemini-2.5-flash-lite` não ficou
+disponível para novas contas nesta chave. Diagnóstico direto à API Google
+confirmou o 503 no modelo; o FluIA só propagava o `reason_code`.
+
+Comportamento atual do adaptador (`gemini_client.py`):
+
+1. Mantém uma repetição HTTP 502/503/504 no **mesmo** modelo.
+2. Se o modelo pedido for `gemini-3.1-flash-lite` e a falha continuar sendo de
+   capacidade (502/503/504), tenta **uma vez** `gemini-3.5-flash-lite`.
+3. Não troca provedor, não pula RAG/revisão e não faz fallback em 401/403/429
+   nem em resposta inválida.
+4. Em stderr: `fluia_gemini fallback primary=… secondary=… reason=…` (sem chave
+   nem corpo upstream). `/health` pode expor `model_fallback` quando aplicável.
+5. `FLUIA_LLM_FALLBACK_MODEL` sobrescreve o secundário; string vazia desativa.
+
+Isso é mitigação operacional transitória, não garantia de disponibilidade do
+Google. Se o 3.5 também falhar, o app continua recebendo `http_503:UNAVAILABLE`.
 
 ### Auth individual (passo 6) — Firebase, sem persistência de chat
 

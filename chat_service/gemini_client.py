@@ -1,11 +1,23 @@
-"""Adaptador Gemini REST. Sem SDK, logging de conteúdo ou fallback de provedor."""
+"""Adaptador Gemini REST. Sem SDK, logging de conteúdo ou troca de provedor.
+
+Fallback de modelo (mesma API Google): se o primário for gemini-3.1-flash-lite e
+a capacidade retornar 502/503/504, tenta uma vez gemini-3.5-flash-lite.
+Sobrescreva com FLUIA_LLM_FALLBACK_MODEL; vazio desativa o fallback.
+"""
 import json
 import os
 import re
 import ssl
+import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler
+
+# Capacidade do 3.1 Flash Lite tem sido instável (07/12/2026); 2.5 não está
+# disponível para novas contas nesta homologação. Fallback excepcional no mesmo provedor.
+DEFAULT_MODEL_FALLBACKS = {
+    "gemini-3.1-flash-lite": "gemini-3.5-flash-lite",
+}
 
 
 SAFE_RPC_CODES = frozenset({
@@ -127,6 +139,36 @@ def _open_with_transient_retry(transport, request, *, timeout):
         return transport(request, timeout=remaining)
 
 
+def _validate_model_id(model):
+    model = (model or "").strip()
+    if not re.fullmatch(r"gemini-[a-z0-9.-]+", model):
+        raise ValueError("Identificador Gemini inválido")
+    return model
+
+
+def fallback_model_for(primary):
+    """Modelo secundário para falha de capacidade; None se desativado ou inválido."""
+    primary = (primary or "").strip()
+    raw = os.environ.get("FLUIA_LLM_FALLBACK_MODEL")
+    if raw is not None:
+        candidate = raw.strip()
+        if not candidate or candidate == primary:
+            return None
+    else:
+        candidate = DEFAULT_MODEL_FALLBACKS.get(primary)
+        if not candidate or candidate == primary:
+            return None
+    try:
+        return _validate_model_id(candidate)
+    except ValueError:
+        return None
+
+
+def _is_capacity_error(error):
+    code = getattr(error, "reason_code", "") or ""
+    return code.startswith("http_502") or code.startswith("http_503") or code.startswith("http_504")
+
+
 class GeminiClient:
     def __init__(self, api_key=None, transport=None):
         raw_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
@@ -136,9 +178,21 @@ class GeminiClient:
         self._open = transport or _default_opener().open
 
     def chat(self, *, model, messages, format=None, options=None, **_):
-        model = (model or "").strip()
-        if not re.fullmatch(r"gemini-[a-z0-9.-]+", model):
-            raise ValueError("Identificador Gemini inválido")
+        model = _validate_model_id(model)
+        try:
+            return self._chat_once(model=model, messages=messages, format=format, options=options)
+        except GeminiError as err:
+            secondary = fallback_model_for(model)
+            if secondary is None or not _is_capacity_error(err):
+                raise
+            print(
+                f"fluia_gemini fallback primary={model} secondary={secondary} reason={err.reason_code}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return self._chat_once(model=secondary, messages=messages, format=format, options=options)
+
+    def _chat_once(self, *, model, messages, format=None, options=None):
         options = options or {}
         config = {"temperature": options.get("temperature", 0.2),
                   "maxOutputTokens": min(options.get("num_predict", 1024), 1500)}

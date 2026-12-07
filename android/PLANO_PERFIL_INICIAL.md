@@ -104,3 +104,11 @@ são reavaliados automaticamente. A revisão semântica depende também do deplo
 - Testes sintéticos cobrem recuperação 503→sucesso, limite de duas chamadas, falha persistente sanitizada, embeddings, ausência de repetição em quota/autenticação e término/reset do contador. Sem chamada real à LLM nesta validação.
 
 Validação local deste ajuste: 84 testes JVM e 84 testes Python passaram; APK debug compilado; lint com 0 erros e 27 avisos. Publicação na `androidAPI` para nova build.
+
+## Fallback Gemini 3.1 → 3.5 — 07/12/2026
+
+Diagnóstico no Railway confirmou `http_503:UNAVAILABLE` com mensagem de high demand
+no `gemini-3.1-flash-lite`. `gemini-2.5-flash-lite` indisponível para novas contas na
+chave usada. Mitigação no adaptador: após o retry HTTP no mesmo modelo, se o
+primário for 3.1 e a falha for 502/503/504, tenta uma vez `gemini-3.5-flash-lite`.
+Documentado em `chat_service/README.md`. Não altera o APK.

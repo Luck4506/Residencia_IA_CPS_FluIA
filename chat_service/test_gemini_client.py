@@ -123,6 +123,58 @@ class GeminiTest(unittest.TestCase):
         self.assertNotIn("secret", str(ctx.exception))
 
     @patch("gemini_client.time.sleep")
+    def test_capacity_fallback_from_31_to_35(self, sleep):
+        from urllib.error import HTTPError
+        primary_errors = [
+            HTTPError("https://example.invalid", 503, "unavailable", {},
+                      io.BytesIO(b'{"error":{"status":"UNAVAILABLE"}}'))
+            for _ in range(2)
+        ]
+        transport = Mock(side_effect=[*primary_errors, response("via-3.5")])
+        result = GeminiClient("test", transport).generate("gemini-3.1-flash-lite", [])
+        self.assertEqual("via-3.5", result)
+        self.assertEqual(3, transport.call_count)
+        primary_url = transport.call_args_list[0].args[0].full_url
+        fallback_url = transport.call_args_list[2].args[0].full_url
+        self.assertIn("/models/gemini-3.1-flash-lite:", primary_url)
+        self.assertIn("/models/gemini-3.5-flash-lite:", fallback_url)
+
+    @patch("gemini_client.time.sleep")
+    def test_capacity_fallback_skipped_for_other_models_and_auth(self, sleep):
+        from urllib.error import HTTPError
+        transport = Mock(side_effect=[
+            HTTPError("https://example.invalid", 503, "unavailable", {},
+                      io.BytesIO(b'{"error":{"status":"UNAVAILABLE"}}')),
+            HTTPError("https://example.invalid", 503, "unavailable", {},
+                      io.BytesIO(b'{"error":{"status":"UNAVAILABLE"}}')),
+        ])
+        with self.assertRaises(RuntimeError) as ctx:
+            GeminiClient("test", transport).generate("gemini-test", [])
+        self.assertEqual(2, transport.call_count)
+        self.assertEqual("http_503:UNAVAILABLE", ctx.exception.reason_code)
+
+        auth = HTTPError("https://example.invalid", 401, "auth", {}, io.BytesIO(b"{}"))
+        auth_transport = Mock(side_effect=auth)
+        with self.assertRaises(RuntimeError):
+            GeminiClient("test", auth_transport).generate("gemini-3.1-flash-lite", [])
+        self.assertEqual(1, auth_transport.call_count)
+
+    @patch.dict("os.environ", {"FLUIA_LLM_FALLBACK_MODEL": ""})
+    @patch("gemini_client.time.sleep")
+    def test_empty_env_disables_model_fallback(self, sleep):
+        from urllib.error import HTTPError
+        errors = [
+            HTTPError("https://example.invalid", 503, "unavailable", {},
+                      io.BytesIO(b'{"error":{"status":"UNAVAILABLE"}}'))
+            for _ in range(2)
+        ]
+        transport = Mock(side_effect=errors)
+        with self.assertRaises(RuntimeError) as ctx:
+            GeminiClient("test", transport).generate("gemini-3.1-flash-lite", [])
+        self.assertEqual(2, transport.call_count)
+        self.assertEqual("http_503:UNAVAILABLE", ctx.exception.reason_code)
+
+    @patch("gemini_client.time.sleep")
     def test_quota_auth_and_timeout_do_not_retry(self, sleep):
         from urllib.error import HTTPError
         for error in [HTTPError("https://example.invalid", code, "error", {}, io.BytesIO(b"{}"))
