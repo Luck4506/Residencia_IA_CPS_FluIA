@@ -13,6 +13,7 @@ COPY chat_service/server.py \
      chat_service/focus_context.py \
      chat_service/analyst_input.py \
      chat_service/gemini_client.py \
+     chat_service/ops_log.py \
      chat_service/firebase_auth.py \
      chat_service/recommendations_contract.py \
      chat_service/recommendations_pipeline.py \

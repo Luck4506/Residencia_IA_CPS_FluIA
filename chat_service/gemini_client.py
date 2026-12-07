@@ -8,10 +8,11 @@ import json
 import os
 import re
 import ssl
-import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler
+
+from ops_log import emit as ops_emit
 
 # Capacidade do 3.1 Flash Lite tem sido instável (07/12/2026); 2.5 não está
 # disponível para novas contas nesta homologação. Fallback excepcional no mesmo provedor.
@@ -119,7 +120,7 @@ def _default_opener():
     return build_opener(NoRedirect(), HTTPSHandler(context=context))
 
 
-def _open_with_transient_retry(transport, request, *, timeout):
+def _open_with_transient_retry(transport, request, *, timeout, op="http", model="-"):
     """Uma repetição para indisponibilidade HTTP, no mesmo provedor e orçamento.
 
     Não repete autenticação/quota (401/403/429), resposta inválida ou timeout de
@@ -131,7 +132,16 @@ def _open_with_transient_retry(transport, request, *, timeout):
     except HTTPError as error:
         if error.code not in (502, 503, 504) or time.monotonic() - started >= timeout - 2:
             raise
-        error.close()
+        reason = _classify_http_error(error)
+        ops_emit(
+            "gemini",
+            op=op,
+            model=model,
+            outcome="retry",
+            attempt=1,
+            reason=reason,
+            ms=int((time.monotonic() - started) * 1000),
+        )
         time.sleep(1)
         remaining = timeout - (time.monotonic() - started)
         if remaining <= 0:
@@ -185,15 +195,20 @@ class GeminiClient:
             secondary = fallback_model_for(model)
             if secondary is None or not _is_capacity_error(err):
                 raise
-            print(
-                f"fluia_gemini fallback primary={model} secondary={secondary} reason={err.reason_code}",
-                file=sys.stderr,
-                flush=True,
+            ops_emit(
+                "gemini",
+                op="generate",
+                model=model,
+                outcome="fallback",
+                secondary=secondary,
+                reason=err.reason_code,
             )
             return self._chat_once(model=secondary, messages=messages, format=format, options=options)
 
     def _chat_once(self, *, model, messages, format=None, options=None):
         options = options or {}
+        started = time.monotonic()
+        structured = 1 if format is not None else 0
         config = {"temperature": options.get("temperature", 0.2),
                   "maxOutputTokens": min(options.get("num_predict", 1024), 1500)}
         # Não forçar thinkingConfig: em 02/12/2026, generateContent de
@@ -213,7 +228,9 @@ class GeminiClient:
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json", "x-goog-api-key": self._key})
         try:
-            with _open_with_transient_retry(self._open, request, timeout=90) as response:
+            with _open_with_transient_retry(
+                self._open, request, timeout=90, op="generate", model=model,
+            ) as response:
                 raw = response.read(1048577)
                 if len(raw) > 1048576:
                     raise GeminiError("response_too_large")
@@ -243,25 +260,65 @@ class GeminiClient:
                     check_schema(parsed, format)
                 except (ValueError, TypeError):
                     raise GeminiError("schema_invalid")
-        except GeminiError:
+        except GeminiError as err:
+            ops_emit(
+                "gemini",
+                op="generate",
+                model=model,
+                outcome="error",
+                reason=err.reason_code,
+                structured=structured,
+                ms=int((time.monotonic() - started) * 1000),
+            )
             raise
         except HTTPError as http_err:
-            raise GeminiError(_classify_http_error(http_err)) from None
+            reason = _classify_http_error(http_err)
+            ops_emit(
+                "gemini",
+                op="generate",
+                model=model,
+                outcome="error",
+                reason=reason,
+                structured=structured,
+                ms=int((time.monotonic() - started) * 1000),
+            )
+            raise GeminiError(reason) from None
         except ssl.SSLError:
+            ops_emit("gemini", op="generate", model=model, outcome="error", reason="tls_error",
+                     structured=structured, ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("tls_error") from None
         except TimeoutError:
+            ops_emit("gemini", op="generate", model=model, outcome="error", reason="timeout",
+                     structured=structured, ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("timeout") from None
         except URLError as url_err:
             if isinstance(url_err.reason, ssl.SSLError):
-                raise GeminiError("tls_error") from None
-            if isinstance(url_err.reason, TimeoutError):
-                raise GeminiError("timeout") from None
-            raise GeminiError("network_error") from None
+                reason = "tls_error"
+            elif isinstance(url_err.reason, TimeoutError):
+                reason = "timeout"
+            else:
+                reason = "network_error"
+            ops_emit("gemini", op="generate", model=model, outcome="error", reason=reason,
+                     structured=structured, ms=int((time.monotonic() - started) * 1000))
+            raise GeminiError(reason) from None
         except json.JSONDecodeError:
+            ops_emit("gemini", op="generate", model=model, outcome="error", reason="invalid_json",
+                     structured=structured, ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("invalid_json") from None
         except Exception:
             # Nunca propagar resposta HTTP, URL ou erro que possa conter segredo/conteúdo.
+            ops_emit("gemini", op="generate", model=model, outcome="error", reason="upstream_error",
+                     structured=structured, ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("upstream_error") from None
+        ops_emit(
+            "gemini",
+            op="generate",
+            model=model,
+            outcome="ok",
+            structured=structured,
+            ms=int((time.monotonic() - started) * 1000),
+            chars=len(text),
+        )
         return {"message": {"content": text}}
 
     def generate(self, model, messages):
@@ -272,6 +329,7 @@ class GeminiClient:
         """Gera embedding via Gemini REST. Sem logar o texto."""
         text = (text or "").strip()
         model = (model or "").strip()
+        started = time.monotonic()
         if not text or len(text) > 16000:
             raise ValueError("Texto de embedding inválido.")
         if not re.fullmatch(r"[a-z0-9.-]+", model):
@@ -291,7 +349,9 @@ class GeminiClient:
             headers={"Content-Type": "application/json", "x-goog-api-key": self._key},
         )
         try:
-            with _open_with_transient_retry(self._open, request, timeout=60) as response:
+            with _open_with_transient_retry(
+                self._open, request, timeout=60, op="embed", model=model,
+            ) as response:
                 raw = response.read(1048577)
                 if len(raw) > 1048576:
                     raise GeminiError("response_too_large")
@@ -299,22 +359,48 @@ class GeminiClient:
             values = ((data.get("embedding") or {}) if isinstance(data, dict) else {}).get("values")
             if not isinstance(values, list) or not values or not all(isinstance(v, (int, float)) for v in values):
                 raise GeminiError("empty_response")
-            return [float(v) for v in values]
-        except GeminiError:
+            result = [float(v) for v in values]
+        except GeminiError as err:
+            ops_emit("gemini", op="embed", model=model, outcome="error", reason=err.reason_code,
+                     ms=int((time.monotonic() - started) * 1000))
             raise
         except HTTPError as http_err:
-            raise GeminiError(_classify_http_error(http_err)) from None
+            reason = _classify_http_error(http_err)
+            ops_emit("gemini", op="embed", model=model, outcome="error", reason=reason,
+                     ms=int((time.monotonic() - started) * 1000))
+            raise GeminiError(reason) from None
         except ssl.SSLError:
+            ops_emit("gemini", op="embed", model=model, outcome="error", reason="tls_error",
+                     ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("tls_error") from None
         except TimeoutError:
+            ops_emit("gemini", op="embed", model=model, outcome="error", reason="timeout",
+                     ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("timeout") from None
         except URLError as url_err:
             if isinstance(url_err.reason, ssl.SSLError):
-                raise GeminiError("tls_error") from None
-            if isinstance(url_err.reason, TimeoutError):
-                raise GeminiError("timeout") from None
-            raise GeminiError("network_error") from None
+                reason = "tls_error"
+            elif isinstance(url_err.reason, TimeoutError):
+                reason = "timeout"
+            else:
+                reason = "network_error"
+            ops_emit("gemini", op="embed", model=model, outcome="error", reason=reason,
+                     ms=int((time.monotonic() - started) * 1000))
+            raise GeminiError(reason) from None
         except json.JSONDecodeError:
+            ops_emit("gemini", op="embed", model=model, outcome="error", reason="invalid_json",
+                     ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("invalid_json") from None
         except Exception:
+            ops_emit("gemini", op="embed", model=model, outcome="error", reason="upstream_error",
+                     ms=int((time.monotonic() - started) * 1000))
             raise GeminiError("upstream_error") from None
+        ops_emit(
+            "gemini",
+            op="embed",
+            model=model,
+            outcome="ok",
+            dims=len(result),
+            ms=int((time.monotonic() - started) * 1000),
+        )
+        return result

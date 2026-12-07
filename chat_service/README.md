@@ -184,6 +184,24 @@ RAG hospedado já foram implementados. Persistência de conversas não é requis
   ID “não existe”; o padrão validado e o default do código passaram a
   `gemini-3.1-flash-lite`. Troca de modelo: variável `FLUIA_LLM_MODEL` no Railway.
 
+### Logs operacionais sanitizados — 07/12/2026
+
+O deploy Railway antes só mostrava boot/healthcheck: falhas de recomendação
+voltavam HTTP 200 com `reason_code` e **não** geravam linha em stderr.
+
+Agora o stderr recebe linhas `fluia_*` (módulo `ops_log.py`), sem chave, Bearer,
+prompt, perfil, uso ou UID:
+
+| Prefixo | Quando |
+| --- | --- |
+| `fluia_gemini` | generate/embed: `outcome=ok\|error\|retry\|fallback`, `model`, `reason`, `ms` |
+| `fluia_rec` | `/recommendations/*`: `status`, `reason`, `suggestions`, `subject`, `ms` |
+| `fluia_chat` | `/chat`: sucesso ou 503 sanitizado |
+| `fluia_http` | 400/401/429 de contrato/auth/orçamento |
+
+No painel Logs do Railway, filtre por `fluia_gemini` ou `fluia_rec` após pedir
+sugestão. Valores inseguros viram `-`.
+
 ### Fallback de capacidade 3.1 → 3.5 — 07/12/2026
 
 Em homologação, `gemini-3.1-flash-lite` passou a responder com frequência

@@ -25,6 +25,7 @@ from recommendations_pipeline import (
     run_initial_recommendations,
     run_session_recommendations,
 )
+from ops_log import emit as ops_emit
 
 SYSTEM = """Você é o FluIA, agente de ação sobre bem-estar digital. Responda em português.
 Ajude a pessoa a refletir sobre seus objetivos e escolher passos práticos, preservando sua autonomia.
@@ -254,9 +255,11 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                 self.respond(404, {"error": "Rota inexistente."})
                 return
             if not authorize_request(self.headers.get("Authorization"), access_token, firebase_verifier):
+                ops_emit("http", path=self.path, status=401, reason="unauthorized")
                 self.respond(401, {"error": "Acesso não autorizado."})
                 return
             if budget is not None and not budget.allow():
+                ops_emit("http", path=self.path, status=429, reason="rate_limited")
                 self.respond(429, {"error": "Limite temporário de requisições atingido."})
                 return
             if self.path in ("/recommendations/initial", "/recommendations/session"):
@@ -267,9 +270,11 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                     else:
                         validated = validate_session_recommendations_request(payload)
                 except (ValueError, UnicodeError, TimeoutError, json.JSONDecodeError):
+                    ops_emit("http", path=self.path, status=400, reason="invalid_request")
                     self.respond(400, {"error": "Requisição inválida."})
                     return
                 if not slots.acquire(blocking=False):
+                    ops_emit("http", path=self.path, status=429, reason="busy")
                     self.respond(429, {"error": "Serviço ocupado; tente novamente mais tarde."})
                     return
                 generated = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -292,8 +297,8 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                 except Exception as err:
                     reason = getattr(err, "reason_code", "service_error")
                     elapsed_ms = int((time.monotonic() - start) * 1000)
-                    print(f"fluia_chat status=503 reason={reason} ms={elapsed_ms}",
-                          file=sys.stderr, flush=True)
+                    ops_emit("rec", path=self.path, http=503, status="error",
+                             reason=reason, ms=elapsed_ms)
                     self.respond(503, {
                         "error": "Serviço de IA indisponível; confira configuração, quota e base RAG.",
                         "reason_code": reason,
@@ -301,15 +306,29 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                     return
                 finally:
                     slots.release()
+                elapsed_ms = int((time.monotonic() - start) * 1000)
+                suggestions = result.get("suggestions") if isinstance(result, dict) else None
+                ops_emit(
+                    "rec",
+                    path=self.path,
+                    http=200,
+                    status=(result.get("status") if isinstance(result, dict) else None) or "-",
+                    reason=(result.get("reason_code") if isinstance(result, dict) else None) or "-",
+                    suggestions=len(suggestions) if isinstance(suggestions, list) else 0,
+                    subject=1 if isinstance(result, dict) and result.get("subjectPresent") else 0,
+                    ms=elapsed_ms,
+                )
                 self.respond(200, result)
                 return
             try:
                 payload = self.read_json_payload()
                 validate(payload)
             except (ValueError, UnicodeError, TimeoutError, json.JSONDecodeError):
+                ops_emit("http", path=self.path, status=400, reason="invalid_request")
                 self.respond(400, {"error": "Requisição inválida."})
                 return
             if not slots.acquire(blocking=False):
+                ops_emit("http", path=self.path, status=429, reason="busy")
                 self.respond(429, {"error": "Serviço ocupado; tente novamente mais tarde."})
                 return
             start = time.monotonic()
@@ -318,14 +337,15 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
             except Exception as err:
                 reason = getattr(err, "reason_code", "service_error")
                 elapsed_ms = int((time.monotonic() - start) * 1000)
-                print(f"fluia_chat status=503 reason={reason} ms={elapsed_ms}",
-                      file=sys.stderr, flush=True)
+                ops_emit("chat", http=503, status="error", reason=reason, ms=elapsed_ms)
                 # Falha explícita: não simula resposta nem troca RAG por outro modo.
                 self.respond(503, {"error": "Serviço de IA indisponível; confira configuração, quota e base RAG.",
                                    "reason_code": reason})
                 return
             finally:
                 slots.release()
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            ops_emit("chat", http=200, status="ok", ms=elapsed_ms)
             self.respond(200, result)
     return Handler
 
