@@ -33,4 +33,18 @@ class RemoteSuggestionsTest {
         assertEquals("enviar_notificacao", roundTrip.proposedTool?.name)
         assertEquals(120, roundTrip.applyConfig?.minutes)
     }
+    @Test
+    fun `chunk tres antigo usa configuracao mesmo que tenha tool de aviso`() {
+        val old = RemoteSuggestion(id = "s3", title = "Alertas", body = "Ajuste notificações",
+            motivo = "", refs = listOf("CHUNK 03"), chunkIds = listOf("CHUNK 03"), origin = "agents",
+            proposedTool = ProposedTool("enviar_notificacao", mapOf("prioridade" to "media")))
+        assertTrue(old.configuresNotifications())
+        assertFalse(old.copy(chunkIds = listOf("CHUNK 02")).configuresNotifications())
+        val updated = old.copy(chunkIds = emptyList(), actionTarget = SuggestionActionTarget.NOTIFICATION_SETTINGS,
+            proposedTool = null)
+        val decoded = RemoteSuggestionJson.decodeList(RemoteSuggestionJson.encodeList(listOf(updated))).single()
+        assertTrue(decoded.configuresNotifications())
+        assertEquals(updated, decoded)
+    }
+
 }

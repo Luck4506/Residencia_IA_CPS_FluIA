@@ -220,6 +220,8 @@ def handler_for(agent, access_token=None, budget=None, cors_origins=frozenset(),
                     modes.append("firebase")
                 self.respond(200, {"status": "ok", "service": "fluia_chat",
                                   "auth_modes": modes,
+                                  "recommendation_diagnostics": 1,
+                                  "deployment_commit": os.environ.get("RAILWAY_GIT_COMMIT_SHA", "unknown")[:40],
                                   "recommendations_initial": "analyst_action_review",
                                   "recommendations_session": "analyst_action_review",
                                   **getattr(agent, "health", {"rag": False})})

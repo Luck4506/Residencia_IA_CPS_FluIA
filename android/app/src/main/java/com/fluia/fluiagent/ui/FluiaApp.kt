@@ -1,6 +1,9 @@
 package com.fluia.fluiagent.ui
 
 import android.Manifest
+import android.content.Intent
+import android.provider.Settings
+import com.fluia.fluiagent.recommendations.configuresNotifications
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import com.fluia.fluiagent.chat.DeveloperTapGate
@@ -1312,7 +1315,7 @@ private fun FluiaWordmark(showDemoMark: Boolean, onOpenDeveloper: () -> Unit) {
 private fun suggestionAction(suggestion: FluiaSuggestion, openGoals: () -> Unit): (() -> Unit)? =
     when (suggestion.actionTarget) {
         SuggestionActionTarget.GOALS -> openGoals
-        null -> null
+        SuggestionActionTarget.NOTIFICATION_SETTINGS, null -> null
     }
 
 @Composable
@@ -1420,6 +1423,41 @@ private fun AgentSuggestionCard(
     onNotify: () -> Unit,
     onAskApply: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var showNotificationGuide by remember(suggestion.id) { mutableStateOf(false) }
+    var settingsError by remember(suggestion.id) { mutableStateOf<String?>(null) }
+    val configuresNotifications = suggestion.configuresNotifications()
+    if (showNotificationGuide) {
+        AlertDialog(
+            onDismissRequest = { showNotificationGuide = false },
+            title = { Text("Reduzir interrupções") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("1. Escolha quais apps e contatos precisam continuar chamando sua atenção.")
+                    Text("2. Nos ajustes do Android, procure Notificações, escolha um app e revise seus alertas ou categorias. Silencie apenas o que não for essencial.")
+                    Text("3. Para períodos de foco, procure Modos, Foco ou Não perturbe e revise as exceções. Os nomes variam conforme o aparelho.")
+                    Text("O FluIA não muda as notificações de outros apps automaticamente. Você pode começar definindo sua meta aqui.")
+                    settingsError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Column {
+                    TextButton(onClick = {
+                        // O atalho não existe em todas as versões/fabricantes: tenta os ajustes gerais.
+                        val action = if (Build.VERSION.SDK_INT >= 33) Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS
+                            else Settings.ACTION_SETTINGS
+                        val opened = runCatching { context.startActivity(Intent(action)) }.isSuccess ||
+                            runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }.isSuccess
+                        if (!opened) settingsError = "Abra os Ajustes do aparelho e procure Notificações."
+                    }) { Text("Abrir ajustes do Android") }
+                    TextButton(onClick = { showNotificationGuide = false; onOpenGoals() }) {
+                        Text("Definir meta no FluIA")
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { showNotificationGuide = false }) { Text("Voltar") } },
+        )
+    }
     Surface(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -1442,8 +1480,13 @@ private fun AgentSuggestionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (suggestion.actionTarget == SuggestionActionTarget.GOALS) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (configuresNotifications) {
+                    Button(onClick = { showNotificationGuide = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Configurar notificações")
+                    }
+                }
+                if (!configuresNotifications && suggestion.actionTarget == SuggestionActionTarget.GOALS) {
                     Button(onClick = onOpenGoals, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Abrir metas")
                     }
@@ -1453,9 +1496,9 @@ private fun AgentSuggestionCard(
                         Text("Aplicar meta")
                     }
                 }
-                if (suggestion.proposedTool?.name == "enviar_notificacao") {
+                if (!configuresNotifications && suggestion.proposedTool?.name == "enviar_notificacao") {
                     Button(onClick = onNotify, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Receber aviso")
+                        Text("Simular aviso")
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {

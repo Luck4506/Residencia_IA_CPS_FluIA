@@ -78,6 +78,11 @@ data class RecommendationsResult(
     val suggestions: List<RemoteSuggestion>,
 )
 
+/** Também corrige cards já salvos pela versão que confundia configurar alertas com enviá-los. */
+internal fun RemoteSuggestion.configuresNotifications(): Boolean =
+    actionTarget == SuggestionActionTarget.NOTIFICATION_SETTINGS ||
+        chunkIds.any { it.trim().uppercase() in setOf("CHUNK 03", "CHUNK 3", "03", "3") }
+
 internal fun recommendationsUrl(chatUrl: String, path: String): String {
     val trimmed = chatUrl.trim().trimEnd('/')
     val base = when {
@@ -654,11 +659,11 @@ class RecommendationsViewModel(
         statusMessage = try {
             val actions = AndroidToolActions(getApplication())
             actions.notify(
-                tool.parameters["mensagem"] ?: suggestion.body,
-                tool.parameters["prioridade"] ?: "media",
+                "Simulação: ${tool.parameters["mensagem"] ?: suggestion.body}",
+                "alta",
                 tool.parameters["aplicativo"],
             )
-            "Notificação publicada neste aparelho (visualização não confirmada)."
+            "Aviso de teste enviado em alta prioridade. O Android decide se exibe o pop-up conforme suas configurações."
         } catch (error: Exception) {
             error.message ?: "Não foi possível executar a ação local."
         }

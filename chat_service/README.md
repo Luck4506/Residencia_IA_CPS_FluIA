@@ -268,3 +268,36 @@ determinístico. Avaliação de geração/fidelidade permanece pendente.
 
 Avaliação corrigida e limitações: [mlops/README.md](mlops/README.md). Os resultados
 antigos com vetor fixo não validam a recuperação semântica.
+
+### Diagnosticar recomendações indisponíveis (07/12/2026)
+
+No Railway, abra o serviço → deployment ativo → **Deploy Logs** (ou
+**Observability → Logs**). Procure `fluia_recommendation` e repita uma solicitação no
+app. Logs de build só mostram a compilação; não mostram a chamada ao Gemini.
+
+O backend registra JSON por etapa:
+
+- `retrieval`: recuperação RAG, incluindo embedding da consulta;
+- `generation`: geração da proposta;
+- `review`: inferência da revisão semântica.
+
+As etapas compartilham `diagnostic_id` aleatório gerado no servidor (também devolvido
+como `diagnosticId` no JSON). Campos: etapa, modelo, resultado, duração e código de
+erro sanitizado. Não são registrados perfil, conta, apps usados, prompts, respostas,
+chaves ou corpo do erro do provedor. `unknown` no modelo significa indisponível no
+objeto de configuração, não que houve troca automática de modelo.
+
+Exemplo fictício: `stage=retrieval`, `outcome=error`, `reason=http_503:UNAVAILABLE`
+indica indisponibilidade no provedor durante a recuperação; trocar o modelo de geração
+não corrigiria necessariamente o embedding. `stage=generation` ou `review` localiza a
+falha na inferência correspondente. `outcome=ok` significa que a chamada retornou,
+não que uma proposta foi aprovada: consulte `review`/`reason_code` na resposta para
+recusa por falta de evidência/perfil. Uma falha de inferência pode aparecer num HTTP
+200 do nosso endpoint com `status=unavailable`; não filtre apenas HTTP 503 do Railway.
+
+`/health` expõe `recommendation_diagnostics: 1` e `deployment_commit` (variável
+`RAILWAY_GIT_COMMIT_SHA`, ou `unknown` localmente). Health confirma serviço ativo,
+não consulta Gemini. Verifique a revisão implantada antes de procurar logs novos.
+Ainda não houve diagnóstico de uma falha real posterior à instrumentação; reproduza
+no app e preserve horário, etapa e código para investigação. Não troque provedor/modelo
+ou aumente repetições sem identificar a etapa e a causa.

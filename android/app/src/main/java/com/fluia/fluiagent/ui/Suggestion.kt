@@ -3,7 +3,7 @@ package com.fluia.fluiagent.ui
 import com.fluia.fluiagent.chat.ChatMessage
 
 /** Destino interno quando a sugestão aponta para um ajuste configurável no app. */
-enum class SuggestionActionTarget { GOALS }
+enum class SuggestionActionTarget { GOALS, NOTIFICATION_SETTINGS }
 
 /**
  * Sugestão opcional a partir de uma observação de uso e da meta escolhida.

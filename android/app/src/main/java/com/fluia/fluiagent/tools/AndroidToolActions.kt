@@ -40,6 +40,11 @@ class AndroidToolActions(context: Context, private val clock: Clock = Clock.syst
         val notification = NotificationCompat.Builder(appContext, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("FluIA · agente de ação")
             .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(when (priority) {
+                "alta" -> NotificationCompat.PRIORITY_HIGH
+                "baixa" -> NotificationCompat.PRIORITY_LOW
+                else -> NotificationCompat.PRIORITY_DEFAULT
+            })
             .setSubText(app).setContentIntent(open).setAutoCancel(true).build()
         manager.notify(id, notification)
         // Aceita pelo sistema não comprova que o usuário viu (DND/canais podem silenciar).

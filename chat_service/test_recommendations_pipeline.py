@@ -259,6 +259,50 @@ class RecommendationsPipelineTest(unittest.TestCase):
             self.assertEqual(1 if allowed else 0, len(result["suggestions"]))
             self.assertEqual("semantica", result["review"]["tipo"])
 
+    def test_chunk_three_configures_notifications_without_sending_notice(self):
+        from recommendations_pipeline import _map_action_target
+        decision = SimpleNamespace(estrategia_selecionada="Reduzir notificações",
+            justificativa="Ajuste notificações não essenciais.", chunk_referencia="CHUNK 03",
+            ferramenta_solicitada=None, parametros_ferramenta={})
+        self.assertEqual(("NOTIFICATION_SETTINGS", None, None),
+                         _map_action_target({"notification_preference": "notifications"}, decision))
+        decision.chunk_referencia = "CHUNK 02"
+        self.assertIsNone(_map_action_target({"notification_preference": "notifications"}, decision)[1])
+
+    def test_stage_log_identifies_failure_without_exposing_profile(self):
+        from contextlib import redirect_stderr
+        from unittest.mock import Mock
+        from gemini_client import GeminiError
+        import io
+        agent = SimpleNamespace(retriever=Mock(), motor=Mock(),
+                                health={"embedding_model": "gemini-embedding-001"})
+        agent.retriever.recuperar.side_effect = GeminiError("http_503:UNAVAILABLE")
+        validated = validate_initial_recommendations_request(complete_payload())
+        validated["profile"]["id"] = "private-profile"
+        capture = io.StringIO()
+        with redirect_stderr(capture):
+            result = run_initial_recommendations(validated, agent=agent, subject_uid="private-account",
+                generated_at_iso="2026-12-07T12:00:00+00:00")
+        entry = json.loads(capture.getvalue())
+        self.assertEqual("retrieval", entry["stage"])
+        self.assertEqual("http_503:UNAVAILABLE", entry["reason"])
+        self.assertEqual(result["diagnosticId"], entry["diagnostic_id"])
+        self.assertNotIn("private-", capture.getvalue())
+        self.assertNotIn("answers", capture.getvalue())
+
+    def test_unknown_exception_reason_is_not_logged(self):
+        from recommendations_pipeline import _logged_call
+        from contextlib import redirect_stderr
+        from unittest.mock import Mock
+        import io
+        error = RuntimeError("private-prompt")
+        error.reason_code = "private-token"
+        capture = io.StringIO()
+        with redirect_stderr(capture), self.assertRaises(RuntimeError):
+            _logged_call("synthetic", "review", "private-model", Mock(side_effect=error))
+        self.assertNotIn("private-", capture.getvalue())
+        self.assertEqual("service_error", json.loads(capture.getvalue())["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

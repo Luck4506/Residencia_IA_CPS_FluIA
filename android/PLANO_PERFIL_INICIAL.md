@@ -112,3 +112,17 @@ no `gemini-3.1-flash-lite`. `gemini-2.5-flash-lite` indisponível para novas con
 chave usada. Mitigação no adaptador: após o retry HTTP no mesmo modelo, se o
 primário for 3.1 e a falha for 502/503/504, tenta uma vez `gemini-3.5-flash-lite`.
 Documentado em `chat_service/README.md`. Não altera o APK.
+
+## Ações coerentes com a sugestão e diagnóstico — 07/12/2026
+
+- [x] CHUNK 03 verificado no pack: desativar notificações não essenciais, preservando as importantes. A ação é `NOTIFICATION_SETTINGS`, não enviar aviso.
+- [x] Removida inferência de tool pela palavra “notificação” e preferência por avisos. Essa preferência não autoriza transformar qualquer recomendação em envio imediato.
+- [x] Cards CHUNK 03 antigos e novos abrem “Configurar notificações”: guia breve, atalho para ajustes Android (com fallback) e atalho para metas do FluIA. Nenhuma configuração de terceiros é alterada automaticamente.
+- [x] Ação de teste, quando presente em outros cards, chama-se “Simular aviso”, identifica o texto como simulação e usa alta importância. Respeita configurações do canal e Não perturbe; pop-up não é garantido.
+- [x] Backend instrumentado por etapa com identificador técnico, sem conteúdo pessoal. Consulte a seção de diagnóstico em `chat_service/README.md`.
+- [ ] Próxima prioridade proposta: sugestão → configuração guiada de objetivo/duração → seleção clicável de apps e contatos essenciais → confirmação explícita → início da sessão. Reaproveitar metas/monitor existentes e distinguir meta diária de sessão.
+- [ ] Integrar essa configuração à conversa; esta entrega apenas encaminha às telas/ajustes existentes. Não há seleção de apps nem agendamento automático de silêncio de outros apps neste incremento.
+- [ ] Definir como orientar Modos/Foco/Não perturbe em aparelhos diferentes, sem tratar todos os apps fora da lista como dispensáveis por padrão. Contatos de emergência/trabalho/família precisam de decisão do usuário.
+- [ ] iOS: estudo de viabilidade separado para Screen Time/FamilyControls/DeviceActivity e seus entitlements; não presumir equivalência à coleta/exportação Android. TestFlight é candidato à distribuição de beta privado para o grupo, não implementação iniciada.
+
+Validação deste incremento: 85 testes JVM e 92 testes Python passaram; build debug e lint sem erros. Testes sintéticos, sem inferência real nem confirmação de pop-up em aparelho.

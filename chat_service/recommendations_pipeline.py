@@ -11,6 +11,8 @@ from analyst_input import prepare_analyst_input
 from pathlib import Path
 import sys
 import json
+import re
+import time
 from uuid import uuid4
 
 from recommendations_contract import build_initial_recommendations_response
@@ -18,6 +20,32 @@ from recommendations_contract import build_initial_recommendations_response
 _ROOT = Path(__file__).resolve().parents[1] / "rag_agente_acao"
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
+
+def _logged_call(diagnostic_id, stage, model, operation):
+    """Log técnico por etapa; nunca inclui argumentos, perfil, prompt ou resposta."""
+    started = time.monotonic()
+    fields = {"event": "fluia_recommendation", "diagnostic_id": diagnostic_id,
+              "stage": stage, "model": model if isinstance(model, str) and
+              re.fullmatch(r"(?:gemini-|qwen|llama)[a-zA-Z0-9.:/_-]{1,80}", model) else "unknown"}
+    try:
+        result = operation()
+    except Exception as error:
+        from gemini_client import SAFE_RPC_CODES
+        reason = getattr(error, "reason_code", "service_error")
+        safe = {"timeout", "network_error", "tls_error", "schema_invalid", "invalid_json",
+                "empty_response", "no_candidates", "response_too_large", "upstream_error"}
+        safe.update(f"http_{code}" for code in (400, 401, 403, 404, 429, 500, 502, 503, 504))
+        safe.update(f"http_{code}:{rpc}" for code in (400, 401, 403, 404, 429, 500, 502, 503, 504)
+                    for rpc in SAFE_RPC_CODES)
+        fields.update(outcome="error", reason=reason if isinstance(reason, str) and reason in safe else "service_error")
+        raise
+    else:
+        fields.update(outcome="ok")
+        return result
+    finally:
+        fields["duration_ms"] = int((time.monotonic() - started) * 1000)
+        print(json.dumps(fields), file=sys.stderr, flush=True)
+
 
 ANSWER_LABELS = {
     "interruption_period": {
@@ -176,9 +204,7 @@ def _map_action_target(answers: dict, decision) -> tuple[str | None, dict | None
         )
     ).casefold()
     proposed_tool = None
-    if tool == "enviar_notificacao" or (
-        answers.get("notification_preference") == "notifications" and "notific" in text
-    ):
+    if tool == "enviar_notificacao":
         proposed_tool = {
             "name": "enviar_notificacao",
             "parameters": {
@@ -186,6 +212,10 @@ def _map_action_target(answers: dict, decision) -> tuple[str | None, dict | None
                 "prioridade": params.get("prioridade") or "media",
             },
         }
+    # CHUNK 03 desta base trata de configurar alertas, não de enviar outro aviso.
+    reference = (getattr(decision, "chunk_referencia", None) or "").strip().upper()
+    if reference in {"CHUNK 03", "CHUNK 3", "03", "3"}:
+        return "NOTIFICATION_SETTINGS", None, None
     action_target = None
     if any(token in text for token in ("meta", "objetivo diário", "limite diário")) or answers.get(
         "support_type"
@@ -225,7 +255,7 @@ def review_action_proposal(decision, chunk_ids: list[str], *, orientation: bool)
     }
 
 
-def review_with_analyst(decision, facts, chunks, motor, *, orientation):
+def review_with_analyst(decision, facts, chunks, motor, *, orientation, diagnostic_id=None):
     """Estrutura primeiro; depois uma chamada independente de revisão ao Analista."""
     structural = review_action_proposal(decision, [c.id for c in chunks], orientation=orientation)
     if structural["decisao"] != "aceita":
@@ -234,13 +264,13 @@ def review_with_analyst(decision, facts, chunks, motor, *, orientation):
 
     def responder(prompt, dados, schema):
         # Reusa o provedor autorizado da Ação, sem compartilhar seu prompt/histórico.
-        result = motor.cliente.chat(
+        result = _logged_call(diagnostic_id, "review", motor.modelo_llm, lambda: motor.cliente.chat(
             model=motor.modelo_llm,
             messages=[{"role": "system", "content": prompt},
                       {"role": "user", "content": json.dumps(dados, ensure_ascii=False)}],
             format=schema, options={"temperature": 0, "num_ctx": 8192, "num_predict": 400},
             **({"think": False} if motor.modelo_llm.startswith("qwen3:") else {}),
-        )
+        ))
         return json.loads(result["message"]["content"])
 
     return revisar_contexto_real(
@@ -279,6 +309,8 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
     )
     # Remove reason legado do contrato estático.
     base.pop("reason_code", None)
+    trace = uuid4().hex
+    base["diagnosticId"] = trace
     retriever = getattr(agent, "retriever", None)
     motor = getattr(agent, "motor", None)
     if retriever is None or motor is None:
@@ -305,7 +337,8 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
                 "Não alegar excesso de sessão sem monitor ativo.",
             ],
         )
-        chunks = retriever.recuperar(diagnostic)
+        chunks = _logged_call(trace, "retrieval", getattr(agent, "health", {}).get("embedding_model"),
+                              lambda: retriever.recuperar(diagnostic))
         if not chunks:
             base["status"] = "unavailable"
             base["reason_code"] = "rag_sem_resultados"
@@ -314,10 +347,10 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
         formatados = None
         if hasattr(retriever, "formatar_para_prompt"):
             formatados = retriever.formatar_para_prompt(chunks)
-        decision = motor.decidir(
+        decision = _logged_call(trace, "generation", getattr(motor, "modelo_llm", None), lambda: motor.decidir(
             diagnostic, chunks, ferramentas=[], chunks_formatados_texto=formatados,
             instrucoes_requisicao=ONBOARDING_RULES,
-        )
+        ))
     except Exception as err:
         reason = getattr(err, "reason_code", None) or "service_error"
         base["status"] = "unavailable"
@@ -326,7 +359,7 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
         return base
 
     chunk_ids = [c.id for c in chunks]
-    avaliacao = review_with_analyst(decision, facts, chunks, motor, orientation=True)
+    avaliacao = review_with_analyst(decision, facts, chunks, motor, orientation=True, diagnostic_id=trace)
     if avaliacao["decisao"] != "aceita":
         base["status"] = "unavailable"
         base["reason_code"] = avaliacao["codigo"]
@@ -381,8 +414,10 @@ def build_session_facts(payload: dict, *, now_ms: int) -> dict:
 def run_session_recommendations(payload, *, agent, subject_uid=None, generated_at_iso: str) -> dict:
     """Alerta de sessão: só encaminha proposta quando o limite de distração foi cruzado."""
     request_id = payload["requestId"]
+    trace = uuid4().hex
     envelope = {
         "requestId": request_id,
+        "diagnosticId": trace,
         "profileId": None,
         "usageSnapshotId": None,
         "subjectPresent": bool(subject_uid),
@@ -421,19 +456,21 @@ def run_session_recommendations(payload, *, agent, subject_uid=None, generated_a
             objetivos_usuario=facts["objectives"],
             restricoes=facts["constraints"],
         )
-        chunks = retriever.recuperar(diagnostic)
+        chunks = _logged_call(trace, "retrieval", getattr(agent, "health", {}).get("embedding_model"),
+                              lambda: retriever.recuperar(diagnostic))
         if not chunks:
             envelope["reason_code"] = "rag_sem_resultados"
             return envelope
         formatados = retriever.formatar_para_prompt(chunks) if hasattr(retriever, "formatar_para_prompt") else None
-        decision = motor.decidir(diagnostic, chunks, ferramentas=[], chunks_formatados_texto=formatados,
-            instrucoes_requisicao="Alerta de sessão: proponha pausa ou retomada; ferramenta_solicitada=null.")
+        decision = _logged_call(trace, "generation", getattr(motor, "modelo_llm", None), lambda: motor.decidir(
+            diagnostic, chunks, ferramentas=[], chunks_formatados_texto=formatados,
+            instrucoes_requisicao="Alerta de sessão: proponha pausa ou retomada; ferramenta_solicitada=null."))
     except Exception as err:
         envelope["reason_code"] = str(getattr(err, "reason_code", "service_error"))[:120]
         return envelope
 
     chunk_ids = [c.id for c in chunks]
-    avaliacao = review_with_analyst(decision, facts, chunks, motor, orientation=False)
+    avaliacao = review_with_analyst(decision, facts, chunks, motor, orientation=False, diagnostic_id=trace)
     if avaliacao["decisao"] != "aceita":
         envelope["reason_code"] = avaliacao["codigo"]
         envelope["review"] = avaliacao
