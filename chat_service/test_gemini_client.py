@@ -97,6 +97,51 @@ class GeminiTest(unittest.TestCase):
         self.assertEqual('http_429:RESOURCE_EXHAUSTED', ctx.exception.reason_code)
         self.assertNotIn('segredo', str(ctx.exception) + ctx.exception.reason_code)
 
+    @patch("gemini_client.time.sleep")
+    def test_transient_503_retries_once_and_recovers(self, sleep):
+        from urllib.error import HTTPError
+        first = HTTPError("https://example.invalid", 503, "unavailable", {},
+                          io.BytesIO(b'{"error":{"status":"UNAVAILABLE"}}'))
+        transport = Mock(side_effect=[first, response("Recuperado")])
+        result = GeminiClient("test", transport).generate("gemini-test", [])
+        self.assertEqual("Recuperado", result)
+        self.assertEqual(2, transport.call_count)
+        self.assertIs(transport.call_args_list[0].args[0], transport.call_args_list[1].args[0])
+        self.assertLessEqual(transport.call_args_list[1].kwargs["timeout"], 90)
+        sleep.assert_called_once_with(1)
+
+    @patch("gemini_client.time.sleep")
+    def test_persistent_503_is_bounded_and_sanitized(self, sleep):
+        from urllib.error import HTTPError
+        errors = [HTTPError("https://example.invalid", 503, "secret", {},
+                  io.BytesIO(b'{"error":{"status":"UNAVAILABLE","message":"secret"}}')) for _ in range(2)]
+        transport = Mock(side_effect=errors)
+        with self.assertRaises(RuntimeError) as ctx:
+            GeminiClient("test", transport).generate("gemini-test", [])
+        self.assertEqual(2, transport.call_count)
+        self.assertEqual("http_503:UNAVAILABLE", ctx.exception.reason_code)
+        self.assertNotIn("secret", str(ctx.exception))
+
+    @patch("gemini_client.time.sleep")
+    def test_quota_auth_and_timeout_do_not_retry(self, sleep):
+        from urllib.error import HTTPError
+        for error in [HTTPError("https://example.invalid", code, "error", {}, io.BytesIO(b"{}"))
+                      for code in (400, 401, 403, 429)] + [TimeoutError()]:
+            transport = Mock(side_effect=error)
+            with self.assertRaises(RuntimeError):
+                GeminiClient("test", transport).generate("gemini-test", [])
+            self.assertEqual(1, transport.call_count)
+        sleep.assert_not_called()
+
+    @patch("gemini_client.time.sleep")
+    def test_embedding_also_recovers_from_503(self, sleep):
+        from urllib.error import HTTPError
+        error = HTTPError("https://example.invalid", 503, "error", {}, io.BytesIO(b"{}"))
+        transport = Mock(side_effect=[error, io.BytesIO(b'{"embedding":{"values":[0.1,0.2]}}')])
+        result = GeminiClient("test", transport).embed("texto sintetico", output_dimensionality=2)
+        self.assertEqual([0.1, 0.2], result)
+        self.assertEqual(2, transport.call_count)
+
     def test_requires_key_and_valid_model_and_disables_redirect(self):
         with self.assertRaises(ValueError):
             GeminiClient('')

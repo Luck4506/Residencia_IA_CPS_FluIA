@@ -1349,9 +1349,19 @@ private fun RecommendationsSection(
             }
             Button(
                 onClick = { recommendations.requestInitialIfPossible(profileScope, signedIn) },
-                enabled = !recommendations.busy && signedIn && recommendations.consentGranted,
+                enabled = !recommendations.busy && recommendations.cooldownSeconds == 0 && signedIn && recommendations.consentGranted,
+                colors = ButtonDefaults.buttonColors(
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(if (recommendations.busy) "Buscando…" else "Pedir sugestão") }
+            ) {
+                Text(when {
+                    recommendations.busy -> "Buscando…"
+                    recommendations.cooldownSeconds > 0 -> "Pedir sugestão (${recommendations.cooldownSeconds}s)"
+                    else -> "Pedir sugestão"
+                })
+            }
             recommendations.statusMessage?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall)
             }

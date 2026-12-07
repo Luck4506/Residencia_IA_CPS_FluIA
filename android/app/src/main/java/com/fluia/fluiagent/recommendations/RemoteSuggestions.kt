@@ -26,6 +26,7 @@ import com.fluia.fluiagent.tools.AndroidToolActions
 import com.fluia.fluiagent.ui.SuggestionActionTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
@@ -370,7 +371,23 @@ class RecommendationsViewModel(
 
     private var scope: String? = null
     private var generation = 0L
-    private var nextInitialAttemptAt = 0L
+    var cooldownSeconds by mutableStateOf(0)
+        private set
+    private val cooldown = SuggestionCooldown { android.os.SystemClock.elapsedRealtime() }
+    private var cooldownJob: Job? = null
+
+    /** Só uma sugestão recebida e salva inicia o intervalo; falha permite tentativa manual. */
+    private fun startSuccessCooldown() {
+        cooldown.recordSuccess()
+        cooldownSeconds = cooldown.remainingSeconds()
+        cooldownJob?.cancel()
+        cooldownJob = viewModelScope.launch {
+            while (cooldownSeconds > 0) {
+                delay(250)
+                cooldownSeconds = cooldown.remainingSeconds()
+            }
+        }
+    }
     private var requestJob: Job? = null
     private var scopeLoadJob: Job? = null
     private val sessionAttempts = SessionRecommendationAttempts()
@@ -399,7 +416,9 @@ class RecommendationsViewModel(
         suggestions = emptyList()
         consentGranted = false
         sessionAttempts.reset()
-        nextInitialAttemptAt = 0L
+        cooldownJob?.cancel()
+        cooldown.reset()
+        cooldownSeconds = 0
         autoInitialRequestedFor = null
         val loadGeneration = generation
         scopeLoadJob = viewModelScope.launch {
@@ -465,13 +484,11 @@ class RecommendationsViewModel(
             return
         }
         if (busy || scope != profileScope || identityScope() != profileScope) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now < nextInitialAttemptAt) {
-            if (userInitiated) statusMessage = "Aguarde um minuto entre pedidos de sugestão."
+        if (cooldown.remainingSeconds() > 0) {
+            if (userInitiated) statusMessage = "Aguarde ${cooldown.remainingSeconds()}s para pedir outra sugestão."
             return
         }
         val requestGeneration = generation
-        nextInitialAttemptAt = now + 60_000L
         autoInitialRequestedFor = profileScope
         busy = true
         error = null
@@ -510,7 +527,6 @@ class RecommendationsViewModel(
                 }
                 if (!isCurrent(profileScope, requestGeneration)) return@launch
                 if (latestProfile != requestedProfile) {
-                    autoInitialRequestedFor = null
                     statusMessage = "Perfil alterado. Peça uma nova sugestão."
                     return@launch
                 }
@@ -520,7 +536,10 @@ class RecommendationsViewModel(
                     withContext(Dispatchers.IO) {
                         LocalRemoteSuggestionStore(getApplication(), profileScope).save(merged)
                     }
-                    if (isCurrent(profileScope, requestGeneration)) statusMessage = "Sugestão atualizada."
+                    if (isCurrent(profileScope, requestGeneration)) {
+                        startSuccessCooldown()
+                        statusMessage = "Sugestão atualizada."
+                    }
                 } else {
                     statusMessage = humanReason(result.reasonCode)
                 }
@@ -529,7 +548,6 @@ class RecommendationsViewModel(
             } catch (error: Exception) {
                 if (isCurrent(profileScope, requestGeneration)) {
                     this@RecommendationsViewModel.error = error.message ?: "Falha ao pedir sugestão."
-                    autoInitialRequestedFor = null
                 }
             } finally {
                 if (generation == requestGeneration) busy = false
@@ -664,6 +682,10 @@ class RecommendationsViewModel(
             "A base RAG não pôde fundamentar uma sugestão agora."
         "inactive_session", "stale_session", "no_events", "inconsistent_clock", "inconsistent_duration", "usage_unavailable" ->
             "A sessão ainda não tem dados recentes e válidos para análise."
+        "http_503:UNAVAILABLE", "http_503", "http_502", "http_504" ->
+            "O serviço de IA está temporariamente indisponível. Você pode tentar novamente agora."
+        "revisao_indisponivel" ->
+            "Não foi possível concluir a revisão da sugestão. Você pode tentar novamente agora."
         "session_without_excess" ->
             "Sem excesso na sessão de foco; nenhuma sugestão de sessão agora."
         else -> "Análise indisponível ($code)."

@@ -3,6 +3,7 @@ import json
 import os
 import re
 import ssl
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler
 
@@ -106,6 +107,26 @@ def _default_opener():
     return build_opener(NoRedirect(), HTTPSHandler(context=context))
 
 
+def _open_with_transient_retry(transport, request, *, timeout):
+    """Uma repetição para indisponibilidade HTTP, no mesmo provedor e orçamento.
+
+    Não repete autenticação/quota (401/403/429), resposta inválida ou timeout de
+    processamento incerto. A segunda abertura usa apenas o tempo restante.
+    """
+    started = time.monotonic()
+    try:
+        return transport(request, timeout=timeout)
+    except HTTPError as error:
+        if error.code not in (502, 503, 504) or time.monotonic() - started >= timeout - 2:
+            raise
+        error.close()
+        time.sleep(1)
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            raise TimeoutError()
+        return transport(request, timeout=remaining)
+
+
 class GeminiClient:
     def __init__(self, api_key=None, transport=None):
         raw_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
@@ -138,7 +159,7 @@ class GeminiClient:
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json", "x-goog-api-key": self._key})
         try:
-            with self._open(request, timeout=90) as response:
+            with _open_with_transient_retry(self._open, request, timeout=90) as response:
                 raw = response.read(1048577)
                 if len(raw) > 1048576:
                     raise GeminiError("response_too_large")
@@ -216,7 +237,7 @@ class GeminiClient:
             headers={"Content-Type": "application/json", "x-goog-api-key": self._key},
         )
         try:
-            with self._open(request, timeout=60) as response:
+            with _open_with_transient_retry(self._open, request, timeout=60) as response:
                 raw = response.read(1048577)
                 if len(raw) > 1048576:
                     raise GeminiError("response_too_large")

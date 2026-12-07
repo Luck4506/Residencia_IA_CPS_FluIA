@@ -35,7 +35,7 @@ O Cursor contribuiu com a coleta, testes e contrato do backend. A consolidação
 - [x] Com a Activity aberta, eventos do monitor podem disparar análise ao ultrapassar o limite. Sucesso encerra tentativas; falhas permitem até três tentativas, separadas por um minuto. Botão manual na área técnica.
 - [x] Consentimento de análise remota na tela de Permissões (mesmo `PermissionStatusCard` das demais autorizações), não na Início.
 - [x] Início auto-carrega sugestão com login+consentimento; botão renomeado para “Pedir sugestão”.
-- [x] “Pedir sugestão” permanece disponível com intervalo mínimo local de um minuto entre solicitações. O backend mantém seu rate-limit.
+- [x] “Pedir sugestão” permanece disponível com intervalo local de um minuto após sugestão recebida e salva com sucesso; falhas permitem nova tentativa manual imediata. O backend mantém seu rate-limit.
 - [ ] Resolver autenticação de convidado para análise remota; não colocar segredo compartilhado no APK.
 - [ ] Banco remoto/vinculação persistente de perfil a login: etapa posterior, por decisão do time.
 
@@ -93,3 +93,14 @@ Validações locais anteriores deste conjunto: 82 testes JVM, 80 testes Python, 
 debug e lint sem erros (27 avisos). A CI deve confirmar a build do commit publicado.
 No app, solicitar uma nova sugestão para avaliar o novo fluxo; cards persistidos não
 são reavaliados automaticamente. A revisão semântica depende também do deploy do backend.
+
+## Falha transitória e botão de nova sugestão — 07/12/2026
+
+- O erro relatado foi `http_503:UNAVAILABLE`, gerado pelo Gemini e propagado pelo pipeline. `/health` respondeu normalmente durante a investigação; isso não comprova disponibilidade de inferência no provedor.
+- Backend repete uma vez respostas HTTP 502/503/504, após um segundo e usando o orçamento restante da abertura de conexão. Aplica-se à recuperação por embeddings, geração e revisão. Não muda provedor/modelo, não pula RAG/revisão e não repete quota/autenticação/timeouts.
+- O intervalo de 60 segundos agora só começa após sugestão recebida e salva com sucesso. Falhas HTTP, `unavailable`, perfil alterado e erro de persistência não impõem o intervalo. Repetição manual fica disponível; não há loop automático provocado pela recomposição da tela.
+- Durante o intervalo, botão desabilitado em cor neutra com `Pedir sugestão (60s)` e contagem regressiva. Ao zerar, volta a habilitar. Relógio monotônico preserva o tempo decorrido em segundo plano; trocar de conta limpa o estado.
+- 503 persistente continua possível por indisponibilidade externa. A interface explica o problema e permite tentar novamente; não inventa sugestão nem afirma que o provedor foi recuperado.
+- Testes sintéticos cobrem recuperação 503→sucesso, limite de duas chamadas, falha persistente sanitizada, embeddings, ausência de repetição em quota/autenticação e término/reset do contador. Sem chamada real à LLM nesta validação.
+
+Validação local deste ajuste: 84 testes JVM e 84 testes Python passaram; APK debug compilado; lint com 0 erros e 27 avisos. Publicação na `androidAPI` para nova build.
