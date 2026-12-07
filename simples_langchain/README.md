@@ -73,3 +73,70 @@ Para a futura API, o monitor poderá entregar o mesmo objeto a `analisar_entrada
 Veja a [ordem da demonstração e o mapa do código](ROTEIRO_APRESENTACAO.md).
 
 Referências para os campos e a precisão da coleta. [Integração do Android no FluIA](https://github.com/Luck4506/Residencia_IA_CPS_FluIA/blob/androidAPI/android/INTEGRACAO_AGENTES.md) · [UsageStatsManager](https://developer.android.com/reference/android/app/usage/UsageStatsManager)
+
+## Revisão de cards com contexto real (07/12/2026)
+
+`AgenteAnalista.avaliar_contexto_real(fatos, proposta, chunks)` disponibiliza os mesmos
+três critérios da revisão existente para o onboarding/sessão do app, sem carregar
+`perfis.json` nem CTBIA simulado. O fluxo antigo de demonstração continua disponível.
+O núcleo reutilizável fica em `rag_agente_acao/agente/revisao_semantica.py`, sem novas
+dependências: recebe uma função de inferência, compatível com Ollama ou Gemini.
+
+```python
+revisao = analista.avaliar_contexto_real(
+    fatos={
+        "forward": True,  # O consumidor já validou contexto, consentimento e atualidade.
+        "scope": "onboarding_initial",
+        "objectives": ["Organizar o trabalho"],
+        "constraints": ["Preciso receber mensagens profissionais no WhatsApp"],
+    },
+    proposta={
+        "estrategia": "Organizar pausas",
+        "texto": "Faça pausas em horários que preservem suas comunicações de trabalho.",
+        "referencia": "01",
+        "ferramenta": None,
+    },
+    chunks=[{"id": "01", "texto": "Trecho realmente recuperado nesta rodada..."}],
+)
+# Só publique a proposta original quando revisao['decisao'] == 'aceita'.
+```
+
+O texto ilustrativo acima deve ser substituído por evidência recuperada real.
+`fatos` pode incluir `kind`, `answers`, `context_notes`, `usage_quality`,
+`usage_window` (início/fim/coleta/fuso), `top_apps`, `session` e `configuration`.
+O consumidor preserva unidades e escopo; não deve inventar um perfil para preencher
+campos ausentes. Identificadores de conta/perfil e pensamento da Ação não são enviados.
+
+A saída contém `decisao`, `codigo`, `justificativa`, `tipo`, `criterios` e, quando
+avaliada, `chunks_acao_citados`. Todos os critérios precisam ser booleanos `true`:
+pertinência, fundamentação no texto e respeito ao perfil. Citação desconhecida,
+texto ausente, IDs ambíguos e ferramenta neste contrato de cards são recusados antes
+da LLM. Timeout/falha/JSON inválido recusam a publicação; não há aprovação automática
+nem repetição ilimitada. A revisão não executa ferramentas nem altera metas.
+
+É uma chamada adicional ao provedor já autorizado, com impacto em latência/quota.
+O adapter do backend Android faz uma rodada de revisão, sem loop de reformulação;
+uma proposta reprovada resulta em `unavailable`, sem card. Ele mantém as verificações
+prévias de autenticação, consentimento, sessão ativa, eventos e atualização temporal.
+Este módulo não substitui essas verificações e não implanta o backend por si só.
+
+### Validar sem rede nem dados pessoais
+
+Na raiz, com as dependências do protótipo e pytest instaladas:
+
+```bash
+PYTHONPATH=.:simples_langchain python -m pytest simples_langchain/tests -q
+python -m unittest discover -s simples_langchain/tests -p test_revisao_contexto_real.py -v
+```
+
+Os testes usam respostas simuladas para verificar contratos e bloqueio de publicação.
+O caso de injeção confere separação entre instruções e dados; não prova resistência
+do modelo. Antes de alegar qualidade semântica, avaliar com modelo real e revisão
+humana: evidência pertinente/irrelevante, contradição com uso profissional, números
+inventados, histórico semanal confundido com sessão e instruções maliciosas no RAG.
+Manter casos finais separados dos usados para ajustar o prompt. Uma aprovação por
+LLM é um parecer falível, não comprovação científica nem diagnóstico clínico.
+
+Verificação local de 07/12/2026: Python 3.14.7, pytest 9.2.0, Pydantic 2.14.4,
+Ollama client 0.6.5; **47 testes e 17 subtestes passaram**. Nenhuma chamada real de
+inferência/recuperação, coleta Android ou envio de dados pessoais foi executado.

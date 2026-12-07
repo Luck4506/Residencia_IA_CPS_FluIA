@@ -168,6 +168,23 @@ class AgenteAnalista:
         # Na execução normal usa o Ollama. Os testes podem fornecer respostas simuladas.
         self.responder = responder
 
+    def avaliar_contexto_real(self, fatos: dict, proposta: dict, chunks: list[dict]) -> dict:
+        """Revisa cards do app sem ler perfis ou CTBIA simulados da demonstração.
+
+        O consumidor valida autenticação, consentimento e atualidade antes daqui.
+        O mesmo contrato pode usar Ollama ou o adaptador Gemini do backend.
+        """
+        raiz = str(Path(__file__).resolve().parents[1])
+        if raiz not in sys.path:
+            sys.path.insert(0, raiz)
+        from rag_agente_acao.agente.revisao_semantica import revisar_contexto_real
+
+        def responder(prompt, dados, schema):
+            # Mantém a validação Pydantic e o transporte já usados pelo Analista.
+            return self.responder(prompt, dados, Avaliacao).model_dump()
+
+        return revisar_contexto_real(fatos, proposta, chunks, responder=responder)
+
     def criar_diagnostico(self, alerta: object) -> dict:
         """Retorna o diagnóstico em `diagnostico.texto`, pronto para o Agente de Ação."""
         resultado = receber_alerta(alerta)
