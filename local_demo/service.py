@@ -1,0 +1,258 @@
+"""Serviços da variante local, com projeções específicas para a interface Android."""
+
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from agente_analista.integracao_android import HoraLocal, conferir_fuso
+from agente_acao.integracao_analista import propor_com_rag
+from agente_analista.agente import AgenteAnalista
+from agente_analista.perfil.cadastro import CadastroPerfil, PacoteAndroid, PacotesAndroid, Minutos, SilencioLocal
+from agente_analista.perfil.checkins import RespostasCheckin, resumir_checkins, resumo_exibivel
+from agente_analista.perfil.contrato import ConsentimentosPerfil
+from agente_analista.fluxo import executar_fluxo
+from agente_acao.orientacoes import revisar_orientacao
+
+from .monitor import PedidoMonitor, TIPO_MONITOR, TentativasMonitor
+from .occurrence import PedidoAnalise, ocorrencia
+
+
+class DadosLocais(BaseModel):
+    model_config = ConfigDict(strict=True, extra='forbid', hide_input_in_errors=True)
+
+
+class Preferencias(DadosLocais):
+    preservar_mensagens: bool
+    manter_apps: bool
+    reducao_gradual: bool
+
+    def campos(self) -> list[str]:
+        return [
+            chave for chave, ativa in (
+                ('preservar_mensagens_importantes', self.preservar_mensagens),
+                ('manter_apps_acessiveis', self.manter_apps),
+                ('reducao_gradual', self.reducao_gradual),
+            ) if ativa
+        ]
+
+
+class Configuracao(Preferencias):
+    pacote: PacoteAndroid | None
+    limite: Minutos | None
+    estudo: bool
+    silencio: SilencioLocal | None = None
+    analisar: bool
+    monitor_automatico: bool = False
+    monitor_intervalo_min: int = Field(default=15, ge=5, le=60)
+    acao: bool
+    checkins: bool
+    personalizar: bool
+    repassar_checkins: bool
+    historico: bool
+    historico_medicoes: bool = False
+    horario_habitual_dormir: HoraLocal | None = None
+    aplicativos_estudo_declarados: PacotesAndroid = Field(default_factory=list)
+    aplicativos_de_trabalho: PacotesAndroid = Field(default_factory=list)
+    repassar_historico: bool
+    pielot: bool
+    sobrecarga: bool
+
+
+class Checkin(DadosLocais):
+    fuso: str
+    respostas: RespostasCheckin
+
+
+def configurar(base, usuario: str, dados: Configuracao) -> None:
+    if (
+        (dados.limite is not None or dados.estudo) and dados.pacote is None
+        or (dados.acao or dados.monitor_automatico) and not dados.analisar
+        or (dados.pielot or dados.sobrecarga) and not dados.analisar
+        or dados.personalizar and not dados.checkins
+        or dados.repassar_checkins and not (dados.personalizar and dados.acao)
+        or dados.historico_medicoes and not dados.historico
+        or dados.repassar_historico and not (dados.historico and dados.acao)
+    ):
+        raise ValueError('Configuração ou consentimentos incompatíveis.')
+
+    cadastro = CadastroPerfil(
+        usuario_id=usuario, preferencias=dados.campos(), silencio=dados.silencio,
+        monitor_intervalo_min=dados.monitor_intervalo_min,
+        horario_habitual_dormir=dados.horario_habitual_dormir,
+        aplicativos_estudo_declarados=dados.aplicativos_estudo_declarados,
+        aplicativos_de_trabalho=dados.aplicativos_de_trabalho,
+        aplicativos_meta=[dados.pacote] if dados.limite is not None else [],
+        limite_diario_minutos=dados.limite, reduzir_interrupcoes_estudo=dados.estudo,
+        aplicativos_estudo=[dados.pacote] if dados.estudo else [],
+        consentimentos=ConsentimentosPerfil(
+            analisar_uso_android=dados.analisar, consultar_acao=dados.acao,
+            monitorar_uso_android=dados.monitor_automatico,
+            prever_pielot=dados.pielot, estimar_sobrecarga=dados.sobrecarga,
+        ),
+    )
+
+    def atualizar_consentimentos(atual: CadastroPerfil) -> None:
+        atual.consentimento_checkins = dados.checkins
+        if not dados.checkins:
+            atual.checkins.clear()
+        atual.definir_personalizacao(dados.personalizar)
+        atual.definir_repasse(dados.repassar_checkins)
+        atual.monitor.definir_historico(dados.historico)
+        atual.monitor.definir_medicoes(dados.historico_medicoes)
+        atual.monitor.definir_repasse(dados.repassar_historico)
+
+    base.gravar(cadastro, atualizar_consentimentos=atualizar_consentimentos)
+
+
+def estado(base, usuario: str, fuso: str) -> dict:
+    conferir_fuso(fuso)
+    cadastro = base.ler(usuario)
+    if cadastro is None:
+        return {'cadastrado': False}
+    padrao = resumir_checkins(cadastro.checkins, datetime.now(ZoneInfo(fuso))) if cadastro.consentimento_checkins else {}
+    itens = sorted(cadastro.monitor.eventos.values(), key=lambda item: item.alerta.ocorrido_em, reverse=True)
+    return {
+        'cadastrado': True,
+        'configuracao': {
+            'preservar_mensagens': 'preservar_mensagens_importantes' in cadastro.preferencias,
+            'manter_apps': 'manter_apps_acessiveis' in cadastro.preferencias,
+            'reducao_gradual': 'reducao_gradual' in cadastro.preferencias,
+            'pacote': next(iter(cadastro.aplicativos_estudo or cadastro.aplicativos_meta), None),
+            'limite': cadastro.limite_diario_minutos,
+            'estudo': cadastro.reduzir_interrupcoes_estudo,
+            'silencio': cadastro.silencio.model_dump(mode='json') if cadastro.silencio else None,
+            'analisar': cadastro.consentimentos.analisar_uso_android,
+            'monitor_automatico': cadastro.consentimentos.monitorar_uso_android,
+            'monitor_intervalo_min': cadastro.monitor_intervalo_min,
+            'acao': cadastro.consentimentos.consultar_acao,
+            'checkins': cadastro.consentimento_checkins,
+            'personalizar': cadastro.personalizacao_checkins,
+            'repassar_checkins': cadastro.repasse_checkins,
+            'historico': cadastro.monitor.autorizado,
+            'historico_medicoes': cadastro.monitor.medicoes_autorizadas,
+            'horario_habitual_dormir': cadastro.horario_habitual_dormir,
+            'aplicativos_estudo_declarados': cadastro.aplicativos_estudo_declarados,
+            'aplicativos_de_trabalho': cadastro.aplicativos_de_trabalho,
+            'repassar_historico': cadastro.monitor.repasse_autorizado,
+            'pielot': cadastro.consentimentos.prever_pielot,
+            'sobrecarga': cadastro.consentimentos.estimar_sobrecarga,
+        },
+        'checkins': [item.model_dump(mode='json') for item in cadastro.checkins],
+        'padrao': resumo_exibivel(padrao, incluir_orientacao=False) if padrao else {},
+        'medicoes': [
+            {'dia': dia.dia, 'janelas': dia.janelas,
+             'minutos_estimados': sum(app.primeiro_plano_ms for app in dia.apps.values()) / 60_000}
+            for dia in sorted(cadastro.monitor.medicoes.values(), key=lambda item: item.ultimo_fim, reverse=True)[:7]
+        ],
+        'historico': [
+            {
+                'data': item.alerta.ocorrido_em.isoformat(),
+                'tipo': item.alerta.tipo,
+                'revisao': item.revisao,
+                'parecer': item.parecer,
+                'estado_proposta': item.estado_proposta,
+                'execucao': item.execucao,
+                'encaminhamento': item.encaminhamento,
+                'confirmado': item.confirmado,
+                'adesao': item.adesao,
+            } for item in itens
+        ],
+    }
+
+
+def analisar(
+    base, usuario: str, pedido: PedidoAnalise, *,
+    analista: AgenteAnalista, propor=propor_com_rag, simulado: bool = False,
+) -> dict:
+    perfil = base.ler(usuario)
+    if perfil is None or not perfil.consentimentos.analisar_uso_android:
+        raise PermissionError('O perfil precisa autorizar a análise de uso.')
+    agora = lambda: datetime.now(timezone.utc)
+    entrada = ocorrencia(pedido, perfil, agora(), simulado=simulado)
+    return concluir_analise(base, entrada, agora, analista, propor, simulado=simulado)
+
+
+def analisar_monitor(
+    base, usuario: str, pedido: PedidoMonitor, *, tentativas: TentativasMonitor,
+    analista: AgenteAnalista, propor=propor_com_rag, simulado: bool = False,
+    teste_monitor: bool = False, dados_redes_teste: dict | None = None,
+) -> dict:
+    perfil = base.ler(usuario)
+    if perfil is None or not (
+        perfil.consentimentos.analisar_uso_android and perfil.consentimentos.monitorar_uso_android
+    ):
+        raise PermissionError('O perfil precisa autorizar monitor e análise.')
+    agora = lambda: datetime.now(timezone.utc)
+    instante = agora()
+    entrada = pedido.para_ocorrencia(
+        usuario, instante, minutos=perfil.monitor_intervalo_min, teste=teste_monitor, simulado=simulado,
+    )
+    motivo = None
+    if perfil.silencio and perfil.silencio.vigente(instante):
+        motivo = 'bloqueado_por_limitacao_do_usuario'
+    elif not tentativas.reservar(usuario, entrada, instante) or not base.registrar_medicao(usuario, entrada):
+        motivo = 'alerta_ja_registrado'
+
+    if motivo:
+        return {
+            'protocol_version': 3, 'requestId': pedido.requestId, 'status': 'no_suggestion',
+            'reason_code': motivo, 'suggestions': [], 'simulado': simulado, 'teste_monitor': teste_monitor,
+        }
+
+    if teste_monitor and dados_redes_teste is not None:
+        entrada.dados_redes = dados_redes_teste
+    resposta = concluir_analise(base, entrada, agora, analista, propor, simulado=simulado)
+    return {**resposta, 'teste_monitor': teste_monitor}
+
+
+def concluir_analise(base, entrada, agora, analista, propor, *, simulado: bool) -> dict:
+    tipo = entrada.alerta.evento_aplicativo.tipo
+    automatica = tipo == TIPO_MONITOR
+    resultado = executar_fluxo(
+        entrada, agora=agora, analista=analista, propor=propor, perfis=base,
+        revisar=lambda analise, proposta, trechos: revisar_orientacao(analista, analise, proposta, trechos),
+    )
+    if resultado.get('status') == 'rejeitado':
+        raise ValueError('Ocorrência incompatível com o histórico.')
+
+    diagnostico = resultado['diagnostico']
+    revisao = resultado.get('avaliacao', {})
+    proposta = resultado.get('proposta', {}).get('orientacao')
+    sugestoes = []
+    if revisao.get('decisao') == 'aceita' and proposta is not None:
+        sugestoes.append({
+            'id': entrada.alerta_id, 'title': 'Orientação para sua rotina' if automatica else 'Orientação para sua meta',
+            'body': proposta['texto'],
+            'motivo': (
+                'Orientação revisada para a observação e as preferências autorizadas.'
+                if automatica else 'Orientação revisada para a meta declarada e a ocorrência observada.'
+            ),
+            'refs': [proposta['referencia']], 'chunkIds': [proposta['referencia']],
+            'origin': 'android_local', 'kind': tipo,
+        })
+
+    motivo = diagnostico['encaminhamento']
+    uso = resultado['uso_android']['status']
+    if resultado.get('erro_acao') or motivo in {'falha_na_sintese', 'falha_historico_monitor'} or (
+        revisao.get('codigo') in {'revisao_indisponivel', 'revisao_invalida'}
+    ):
+        estado_analise = 'error'
+    elif sugestoes:
+        estado_analise = 'ok'
+        motivo = 'aprovada'
+    else:
+        estado_analise = 'no_suggestion'
+        if revisao.get('decisao') == 'recusada':
+            motivo = 'recusada'
+        elif uso != 'disponivel':
+            motivo = uso
+        elif motivo == 'encerrar_sem_proposta' and tipo == 'limite_diario_app':
+            motivo = 'agregado_inconclusivo'
+
+    return {
+        'protocol_version': 3, 'requestId': entrada.alerta_id, 'status': estado_analise,
+        'reason_code': motivo, 'suggestions': sugestoes, 'simulado': simulado,
+        'sinais': {nome: sinal['status'] for nome, sinal in diagnostico['previsoes'].items()},
+        'busca_analista': diagnostico['estrategia_busca'],
+    }

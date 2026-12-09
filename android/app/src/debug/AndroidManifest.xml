@@ -1,4 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- A exceção HTTP local não integra o APK de release. -->
-    <application android:networkSecurityConfig="@xml/local_chat_network" />
+    <application android:networkSecurityConfig="${fluiaNetworkConfig}">
+        <service
+            android:name=".localdemo.monitor.LocalUsageMonitorService"
+            android:enabled="${fluiaMonitorEnabled}"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started on-device foreground usage observation for a local wellbeing review." />
+        </service>
+    </application>
 </manifest>

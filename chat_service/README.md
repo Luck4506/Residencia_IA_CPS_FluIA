@@ -12,7 +12,7 @@ python chat_service/prepare_rag.py
 ```
 
 A preparação baixa o embedding multilíngue MiniLM e indexa a base Markdown importada
-em `rag_agente_acao/data/base_conhecimento/` (ignorada pelo Git). Não baixa modelos
+em `agente_acao/rag/base_conhecimento/` (ignorada pelo Git). Não baixa modelos
 Ollama nem consulta dados do aparelho. A coleção é `bem_estar_digital`; reexecute a
 preparação se a base mudar. Cada máquina precisa preparar seu índice.
 
@@ -43,7 +43,7 @@ ou release ainda precisa de configuração própria.
 
 Usamos os módulos da branch **Agente_Acao@cb66212**, de Vicente, presentes neste
 checkout: não é necessário manter outra worktree nem passar `--rag-root`.
-Origem e adaptações estão em `rag_agente_acao/ORIGEM.md`.
+Origem e adaptações estão em `agente_acao/ORIGEM.md`.
 
 A busca usa a pergunta atual e o objetivo da sessão. A decisão recebe também o
 histórico limitado e o resumo factual. Perguntas diretas como “Como estou?” usam
@@ -255,7 +255,7 @@ Torch+Chroma+MiniLM (~1,6 GB no venv local) é desproporcional ao Railway Hobb
 A adaptação: **pack versionado** com embeddings Gemini (`gemini-embedding-001`,
 768 dims) + BM25 + RRF em runtime leve (`requirements-hosted.txt`).
 
-- Pack: `rag_agente_acao/data/hosted_pack/` (gerado por `prepare_hosted_pack.py`)
+- Pack: `agente_acao/rag/pacote_hospedado/` (gerado por `prepare_hosted_pack.py`)
 - Dockerfile padrão sobe **com RAG** (`FLUIA_RETRIEVAL_BACKEND=hosted`)
 - Rollback de transporte puro: `Dockerfile.without-rag`
 - `/health` expõe `rag`, `retrieval_backend`, `embedding_model`, `chunks`, `source_sha256`

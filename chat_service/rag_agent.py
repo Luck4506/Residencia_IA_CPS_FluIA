@@ -7,10 +7,13 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[1] / "rag_agente_acao"
-sys.path.insert(0, str(ROOT))
-from agente.modelos import DiagnosticoEntrada
-from agente.ferramentas import CATALOGO_FERRAMENTAS
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agente_acao.rag.caminhos import CORPUS, PACOTE_HOSPEDADO, localizar_indice_local
+from agente_acao.modelos import DiagnosticoEntrada
+from agente_acao.ferramentas import CATALOGO_FERRAMENTAS
 from android_tools import executar_ferramenta, TOOLS
 from focus_context import focus_summary, is_status_question
 
@@ -49,8 +52,8 @@ brevemente a limitação ou faça uma pergunta pertinente em justificativa.
 def _backend():
     """local = Chroma+MiniLM; hosted = pack Gemini (Railway). auto escolhe pack se existir."""
     choice = os.environ.get("FLUIA_RETRIEVAL_BACKEND", "auto").strip().lower()
-    pack = ROOT / "data/hosted_pack/manifest.json"
-    chroma = ROOT / "data/base_conhecimento/chroma.sqlite3"
+    pack = PACOTE_HOSPEDADO / "manifest.json"
+    chroma = localizar_indice_local() / "chroma.sqlite3"
     if choice in ("local", "hosted"):
         return choice
     if pack.exists():
@@ -61,11 +64,11 @@ def _backend():
 
 
 def load_agent(model, client=None, tools_enabled=None):
-    from agente.decisor import MotorDecisao
+    from agente_acao.decisor import MotorDecisao
     backend = _backend()
-    source = ROOT / "data/raw/Base de Conhecimento - Estratégias Bem-Estar Digital.md"
+    source = CORPUS
     if backend == "hosted":
-        from hosted_retrieval import HostedHybridRetriever, HostedRecuperadorAgente
+        from agente_acao.rag.recuperacao_hospedada import HostedHybridRetriever, HostedRecuperadorAgente
         if client is None:
             raise RuntimeError("RAG hospedado exige cliente Gemini para embeddings de consulta.")
         hybrid = HostedHybridRetriever(embedder=client, top_k=3)
@@ -91,12 +94,12 @@ def load_agent(model, client=None, tools_enabled=None):
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     os.environ["ANONYMIZED_TELEMETRY"] = "False"
-    if not (ROOT / "data/base_conhecimento/chroma.sqlite3").exists():
+    if not (localizar_indice_local() / "chroma.sqlite3").exists():
         raise RuntimeError("Base ausente. Execute python chat_service/prepare_rag.py no ambiente do serviço.")
-    manifest = json.loads((ROOT / "data/base_conhecimento/manifest.json").read_text())
+    manifest = json.loads((localizar_indice_local() / "manifest.json").read_text())
     if manifest.get("source_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
         raise RuntimeError("A base mudou. Reexecute prepare_rag.py antes de iniciar o serviço.")
-    from agente.recuperador import RecuperadorAgente
+    from agente_acao.rag.recuperador import RecuperadorAgente
     retriever = RecuperadorAgente(top_k=3)
     if not retriever.busca_hibrida.consultor.colecao.count():
         raise RuntimeError("Base RAG vazia. Execute prepare_rag.py.")

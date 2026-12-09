@@ -58,7 +58,7 @@ A ponte agora usa a recuperação híbrida e o motor de decisão de **Agente_Aca
 com ferramentas reais do Android quando a ponte técnica estiver ativada. RAG é o modo
 padrão; não há fallback para dados simulados. Prepare o ambiente/índice e reinicie o
 servidor conforme [chat_service/README.md](chat_service/README.md). A origem dos módulos
-está em [rag_agente_acao/ORIGEM.md](rag_agente_acao/ORIGEM.md). A meta diária da interface
+está em [agente_acao/ORIGEM.md](agente_acao/ORIGEM.md). A meta diária da interface
 e a sessão de foco continuam separadas; analista e rede neural ainda não estão ligados.
 
 ## Interface Android — 26/11/2026

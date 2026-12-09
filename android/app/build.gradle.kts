@@ -5,6 +5,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Variante explícita de debug. O APK local tem armazenamento e ID próprios.
+val localDemo = providers.gradleProperty("fluiaLocalDemo").orNull == "true"
+val monitorCheck = providers.gradleProperty("fluiaMonitorCheck").orNull == "true"
+require(!monitorCheck || localDemo) { "fluiaMonitorCheck requer fluiaLocalDemo=true." }
+
 // Configuração de build, nunca credenciais. O padrão preserva o emulador local.
 val chatEndpoint = providers.gradleProperty("fluiaChatUrl")
     .getOrElse("http://10.0.2.2:8765/chat")
@@ -17,7 +22,7 @@ require(chatUri.host != null && chatUri.userInfo == null &&
 }
 
 // Firebase Auth é opcional: só ativa com google-services.json local (gitignored).
-val firebaseAuthEnabled = file("google-services.json").exists()
+val firebaseAuthEnabled = !localDemo && file("google-services.json").exists()
 if (firebaseAuthEnabled) {
     apply(plugin = "com.google.gms.google-services")
 }
@@ -37,6 +42,18 @@ android {
 
     defaultConfig {
         applicationId = "com.fluia.fluiagent"
+        buildConfigField("boolean", "LOCAL_DEMO", "$localDemo")
+        buildConfigField("boolean", "LOCAL_MONITOR_CHECK", "$monitorCheck")
+        buildConfigField("int", "LOCAL_DEMO_PORT", if (monitorCheck) "18766" else "8766")
+        manifestPlaceholders["fluiaAppLabel"] = when {
+            monitorCheck -> "FluIA Monitor Teste"
+            localDemo -> "FluIA Local"
+            else -> "@string/app_name"
+        }
+        manifestPlaceholders["fluiaMonitorEnabled"] = localDemo.toString()
+        manifestPlaceholders["fluiaAllowBackup"] = (!localDemo).toString()
+        manifestPlaceholders["fluiaNetworkConfig"] =
+            if (localDemo) "@xml/android_local_network" else "@xml/local_chat_network"
         buildConfigField("String", "CHAT_URL", "\"$chatEndpoint\"")
         buildConfigField("boolean", "FIREBASE_AUTH_ENABLED", "$firebaseAuthEnabled")
         minSdk = 26
@@ -57,6 +74,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (localDemo) applicationIdSuffix = if (monitorCheck) ".local.monitorcheck" else ".local"
+        }
         release {
             optimization {
                 enable = true
@@ -77,6 +97,12 @@ android {
         sourceSets.named("main") {
             kotlin.srcDir("src/firebaseEnabled/kotlin")
         }
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        if (localDemo) variant.enable = false
     }
 }
 

@@ -1,3 +1,8 @@
-"""
-Módulo do Agente de Ação.
-"""
+"""Namespace legado para chamadas que usam o PYTHONPATH anterior."""
+
+import sys
+from pathlib import Path
+
+raiz = str(Path(__file__).resolve().parents[2])
+if raiz not in sys.path:
+    sys.path.insert(0, raiz)

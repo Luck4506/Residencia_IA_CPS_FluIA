@@ -248,22 +248,7 @@ class RecommendationsRepository(
                 }
             }
             val json = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
-            requireChatProtocol(json)
-            val suggestionsJson = json.optJSONArray("suggestions") ?: JSONArray()
-            val suggestions = buildList {
-                for (i in 0 until suggestionsJson.length()) {
-                    val item = suggestionsJson.getJSONObject(i)
-                    val encoded = JSONObject().put("schemaVersion", 1)
-                        .put("items", JSONArray().put(item.put("dismissed", false)))
-                    addAll(RemoteSuggestionJson.decodeList(encoded.toString()))
-                }
-            }
-            return RecommendationsResult(
-                requestId = json.getString("requestId"),
-                status = json.getString("status"),
-                reasonCode = json.optString("reason_code").takeIf { it.isNotBlank() && it != "null" },
-                suggestions = suggestions,
-            )
+            return decodeRecommendationsResponse(json)
         } catch (known: ChatUnauthorizedException) {
             throw known
         } catch (known: ChatRateLimitException) {
@@ -284,6 +269,25 @@ class RecommendationsRepository(
             connection.disconnect()
         }
     }
+}
+
+internal fun decodeRecommendationsResponse(json: JSONObject): RecommendationsResult {
+    requireChatProtocol(json)
+    val suggestionsJson = json.optJSONArray("suggestions") ?: JSONArray()
+    val suggestions = buildList {
+        for (i in 0 until suggestionsJson.length()) {
+            val item = suggestionsJson.getJSONObject(i)
+            val encoded = JSONObject().put("schemaVersion", 1)
+                .put("items", JSONArray().put(item.put("dismissed", false)))
+            addAll(RemoteSuggestionJson.decodeList(encoded.toString()))
+        }
+    }
+    return RecommendationsResult(
+        requestId = json.getString("requestId"),
+        status = json.getString("status"),
+        reasonCode = json.optString("reason_code").takeIf { it.isNotBlank() && it != "null" },
+        suggestions = suggestions,
+    )
 }
 
 fun buildInitialRecommendationsPayload(

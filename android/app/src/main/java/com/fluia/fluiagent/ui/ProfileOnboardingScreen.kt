@@ -38,6 +38,9 @@ fun ProfileOnboardingScreen(
     accessStatus: UsageAccessStatus = UsageAccessStatus.DENIED,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    beforeDelete: (suspend (String) -> Unit)? = null,
+    collectOnboardingUsage: Boolean = true,
+    onFinished: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val repository = remember(scope) { LocalProfileRepository(context, scope) }
@@ -85,7 +88,7 @@ fun ProfileOnboardingScreen(
 
     // Coleta uma vez por escopo enquanto o usuário responde; não bloqueia o questionário.
     LaunchedEffect(scope, accessStatus, profile?.id) {
-        if (profile == null) return@LaunchedEffect
+        if (profile == null || !collectOnboardingUsage) return@LaunchedEffect
         collectingUsage = true
         try {
             usageSnapshot = withContext(Dispatchers.IO) { collector.collectIfNeeded() }
@@ -110,7 +113,7 @@ fun ProfileOnboardingScreen(
             try {
                 withContext(Dispatchers.IO) { repository.save(next) }
                 profile = next
-                if (finish) onDone() else if (cursor < profileQuestions.size) cursor++
+                if (finish) (onFinished ?: onDone)() else if (cursor < profileQuestions.size) cursor++
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -155,7 +158,7 @@ fun ProfileOnboardingScreen(
             progress = { cursor.toFloat() / profileQuestions.size.coerceAtLeast(1) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         )
-        UsageCollectionBanner(usageSnapshot, collectingUsage)
+        if (collectOnboardingUsage) UsageCollectionBanner(usageSnapshot, collectingUsage)
         Column(
             Modifier.weight(1f).verticalScroll(questionScroll).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -184,7 +187,8 @@ fun ProfileOnboardingScreen(
                     ) { Text(option.label, Modifier.padding(vertical = 6.dp)) }
                 }
             } else {
-                ProfileBubble(completionMessage(usageSnapshot, collectingUsage))
+                ProfileBubble(if (collectOnboardingUsage) completionMessage(usageSnapshot, collectingUsage)
+                    else "Suas respostas ficam no aparelho. Você pode autorizar a análise local em Privacidade.")
                 Button(
                     onClick = { save(currentProfile.finish(), finish = true) },
                     enabled = !busy && !collectingUsage,
@@ -209,7 +213,8 @@ fun ProfileOnboardingScreen(
             onDismissRequest = { if (!busy) confirmDelete = false },
             title = { Text("Excluir estas respostas?") },
             text = {
-                Text("Apaga as respostas salvas neste aparelho. Esta ação não pode ser desfeita.")
+                Text(if (beforeDelete == null) "Apaga as respostas salvas neste aparelho. Esta ação não pode ser desfeita."
+                    else "Apaga o perfil, os check-ins e o histórico desta instalação. Se você usou a análise, mantenha o servidor local conectado.")
             },
             confirmButton = {
                 TextButton(
@@ -218,7 +223,10 @@ fun ProfileOnboardingScreen(
                         busy = true
                         coroutine.launch {
                             try {
-                                withContext(Dispatchers.IO) { repository.delete() }
+                                withContext(Dispatchers.IO) {
+                                    currentProfile?.let { beforeDelete?.invoke(it.id) }
+                                    repository.delete()
+                                }
                                 profile = UserProfile()
                                 cursor = 0
                                 error = null

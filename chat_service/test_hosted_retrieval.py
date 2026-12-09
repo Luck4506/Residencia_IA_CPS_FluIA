@@ -1,7 +1,7 @@
 import math
 import unittest
-from hosted_retrieval import HostedHybridRetriever, HostedRecuperadorAgente, cosine
-from agente.modelos import DiagnosticoEntrada
+from agente_acao.rag.recuperacao_hospedada import HostedHybridRetriever, HostedRecuperadorAgente, cosine
+from agente_acao.modelos import DiagnosticoEntrada
 
 
 class FakeEmbedder:

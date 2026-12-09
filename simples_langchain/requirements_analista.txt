@@ -1,0 +1,1 @@
+-r ../agente_analista/requirements.txt

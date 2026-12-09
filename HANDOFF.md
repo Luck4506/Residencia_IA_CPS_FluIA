@@ -82,7 +82,7 @@ não deve reinterpretar retroativamente os dados já observados.
 | Contexto factual | [`focus_context.py`](chat_service/focus_context.py): valida o snapshot e calcula resumo determinístico; não infere saúde ou atenção. |
 | Orquestração | [`rag_agent.py`](chat_service/rag_agent.py): monta consulta, limita histórico, recupera trechos, chama decisão e valida referências/ferramentas. |
 | Retrieval hospedado | [`hosted_retrieval.py`](chat_service/hosted_retrieval.py): similaridade cosseno + BM25; RRF combina posições dos rankings; retorna três trechos. |
-| Decisão | [`decisor.py`](rag_agente_acao/agente/decisor.py): `MotorDecisao` produz resposta estruturada com estratégia, justificativa e referência. |
+| Decisão | [`decisor.py`](agente_acao/decisor.py): `MotorDecisao` produz resposta estruturada com estratégia, justificativa e referência. |
 | Serviços externos | [`gemini_client.py`](chat_service/gemini_client.py) e [`firebase_auth.py`](chat_service/firebase_auth.py): geração/embeddings e verificação de identidade. |
 
 **Por que um pack hospedado?** Os vetores dos documentos são preparados antes do

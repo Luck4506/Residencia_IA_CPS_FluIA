@@ -195,8 +195,8 @@ class RecommendationsPipelineTest(unittest.TestCase):
     def test_request_rules_do_not_mutate_shared_motor(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
-        from agente.decisor import MotorDecisao
-        from agente.modelos import DiagnosticoEntrada
+        from agente_acao.decisor import MotorDecisao
+        from agente_acao.modelos import DiagnosticoEntrada
         import json
         barrier = Barrier(2)
         prompts = []

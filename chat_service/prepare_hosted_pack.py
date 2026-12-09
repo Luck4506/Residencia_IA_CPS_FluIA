@@ -13,9 +13,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "chat_service"))
-sys.path.insert(0, str(ROOT / "rag_agente_acao"))
+sys.path.insert(0, str(ROOT))
 
-from util.ingestao import extrair_metadados, separar_chunks  # noqa: E402
+from agente_acao.rag.caminhos import CORPUS, PACOTE_HOSPEDADO
+from agente_acao.rag.ingestao import extrair_metadados, separar_chunks
 
 
 def normalize_markdown(text):
@@ -41,8 +42,8 @@ def main():
     load_dotenv(ROOT / ".env")
     from gemini_client import GeminiClient
 
-    source = ROOT / "rag_agente_acao/data/raw/Base de Conhecimento - Estratégias Bem-Estar Digital.md"
-    pack_dir = ROOT / "rag_agente_acao/data/hosted_pack"
+    source = CORPUS
+    pack_dir = PACOTE_HOSPEDADO
     model = os.environ.get("FLUIA_EMBEDDING_MODEL", "gemini-embedding-001").strip()
     text = source.read_text()
     chunks = separar_chunks(normalize_markdown(text))

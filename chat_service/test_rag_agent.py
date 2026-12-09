@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import Mock
 from rag_agent import RagAgent
-from agente.modelos import ChunkRecuperado, DecisaoAgente
+from agente_acao.modelos import ChunkRecuperado, DecisaoAgente
 from prepare_rag import normalize_markdown
 
 
@@ -82,10 +82,10 @@ class RagAgentTest(unittest.TestCase):
 
     def test_motor_schema_excludes_unavailable_tools(self):
         try:
-            from agente.decisor import MotorDecisao
+            from agente_acao.decisor import MotorDecisao
         except ModuleNotFoundError:
             self.skipTest("Execute no ambiente do serviço para verificar o cliente Ollama")
-        from agente.modelos import DiagnosticoEntrada
+        from agente_acao.modelos import DiagnosticoEntrada
         client = Mock()
         client.chat.return_value = {"message": {"content": '{"pensamento":"","justificativa":"Exemplo sintético"}'}}
         motor = MotorDecisao(cliente=client)

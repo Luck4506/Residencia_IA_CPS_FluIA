@@ -16,6 +16,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.fluia.fluiagent.chat.ChatViewModel
+import com.fluia.fluiagent.localdemo.LocalDemoViewModel
+import com.fluia.fluiagent.localdemo.monitor.LocalMonitor
 import com.fluia.fluiagent.focus.FocusMonitorBootstrap
 import com.fluia.fluiagent.focus.FocusStore
 import com.fluia.fluiagent.focus.focusChatContext
@@ -97,6 +99,9 @@ class MainActivity : ComponentActivity() {
         })[UsageViewModel::class.java]
         refreshAccess()
         val appContext = applicationContext
+        val localDemo = if (BuildConfig.LOCAL_DEMO) {
+            ViewModelProvider(this)[LocalDemoViewModel::class.java]
+        } else null
         val toolsViewModel = ViewModelProvider(this)[ToolsViewModel::class.java]
         val dailyGoalModel = ViewModelProvider(this)[DailyGoalViewModel::class.java]
         val chatViewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
@@ -133,7 +138,10 @@ class MainActivity : ComponentActivity() {
                 // continua separada e exige uma consulta explícita.
                 LaunchedEffect(resumeTick) {
                     chatViewModel.refreshDeveloperRole()
-                    FocusMonitorBootstrap.startOnAppOpen(this@MainActivity)
+                    if (localDemo == null) FocusMonitorBootstrap.startOnAppOpen(this@MainActivity)
+                    else if (accessStatus != UsageAccessStatus.GRANTED) {
+                        LocalMonitor.stop(this@MainActivity, "Acesso ao uso indisponível. Autorize e inicie novamente.")
+                    }
                 }
                 val screenState = rememberSaveableStateHolder()
                 var showUsage by rememberSaveable { mutableStateOf(false) }
@@ -143,7 +151,7 @@ class MainActivity : ComponentActivity() {
                 var welcomeCompleted by remember { mutableStateOf(WelcomeStore.isCompleted(this@MainActivity)) }
                 var sessionEntered by remember {
                     mutableStateOf(
-                        SessionEntryStore.hasEntered(this@MainActivity) || chatViewModel.firebaseSignedIn,
+                        localDemo != null || SessionEntryStore.hasEntered(this@MainActivity) || chatViewModel.firebaseSignedIn,
                     )
                 }
                 var guestSession by remember { mutableStateOf(SessionEntryStore.isGuest(this@MainActivity)) }
@@ -258,7 +266,8 @@ class MainActivity : ComponentActivity() {
                                     guestSession = false
                                 },
                                 askLocalNetwork = askLocalNetwork,
-                                recommendations = recommendationsModel,
+                                recommendations = recommendationsModel.takeIf { localDemo == null },
+                                localDemo = localDemo,
                             )
                         }
                     } else Column(
@@ -276,49 +285,53 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { showUsage = false }) { Text("Voltar ao FluIA") }
                         }
                         Text(if (realMode) "Dados do aparelho" else "Demonstração", style = MaterialTheme.typography.titleSmall)
-                        Row {
-                            TextButton(onClick = { setRealMode(false) }) { Text(if (!realMode) "✓ Demonstração" else "Demonstração") }
-                            TextButton(onClick = { setRealMode(true) }) { Text(if (realMode) "✓ Dados do aparelho" else "Dados do aparelho") }
-                        }
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text("Pedir rede local no onboarding", Modifier.weight(1f))
-                            Switch(checked = askLocalNetwork, onCheckedChange = { askLocalNetwork = it })
-                        }
-                        Text(
-                            "Chat HTTPS: o uso normal autentica com login Firebase na tela inicial. " +
-                                "O token compartilhado abaixo é só fallback de homologação/diagnóstico " +
-                                "(em memória nesta sessão; não vai no APK nem substitui contas individuais).",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        AuthAccessPanel(chatViewModel)
-                        if (chatViewModel.developerRole && chatViewModel.firebaseSignedIn) {
+                        if (localDemo == null) {
                             Row {
-                                Text("Chat experimental de desenvolvedores", Modifier.weight(1f))
-                                Switch(checked = chatViewModel.developerChatEnabled,
-                                    onCheckedChange = chatViewModel::updateDeveloperChatEnabled)
+                                TextButton(onClick = { setRealMode(false) }) { Text(if (!realMode) "✓ Demonstração" else "Demonstração") }
+                                TextButton(onClick = { setRealMode(true) }) { Text(if (realMode) "✓ Dados do aparelho" else "Dados do aparelho") }
+                            }
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text("Pedir rede local no onboarding", Modifier.weight(1f))
+                                Switch(checked = askLocalNetwork, onCheckedChange = { askLocalNetwork = it })
+                            }
+                            Text(
+                                "Chat HTTPS: o uso normal autentica com login Firebase na tela inicial. " +
+                                    "O token compartilhado abaixo é só fallback de homologação/diagnóstico " +
+                                    "(em memória nesta sessão; não vai no APK nem substitui contas individuais).",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            AuthAccessPanel(chatViewModel)
+                            if (chatViewModel.developerRole && chatViewModel.firebaseSignedIn) {
+                                Row {
+                                    Text("Chat experimental de desenvolvedores", Modifier.weight(1f))
+                                    Switch(checked = chatViewModel.developerChatEnabled,
+                                        onCheckedChange = chatViewModel::updateDeveloperChatEnabled)
+                                }
                             }
                         }
                         FocusPanel()
-                        Text(
-                            "Debug: análise de sessão (usuário só recebe isso via monitor ao cruzar o limite).",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Button(
-                            onClick = ::debugRequestSessionAnalysis,
-                            enabled = !recommendationsModel.busy &&
-                                recommendationsModel.consentGranted &&
-                                chatViewModel.firebaseSignedIn,
-                        ) {
+                        if (localDemo == null) {
                             Text(
-                                if (recommendationsModel.busy) "Analisando sessão…"
-                                else "Debug: analisar sessão agora",
+                                "Debug: análise de sessão (usuário só recebe isso via monitor ao cruzar o limite).",
+                                style = MaterialTheme.typography.bodySmall,
                             )
-                        }
-                        recommendationsModel.statusMessage?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall)
-                        }
-                        recommendationsModel.error?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = ::debugRequestSessionAnalysis,
+                                enabled = !recommendationsModel.busy &&
+                                    recommendationsModel.consentGranted &&
+                                    chatViewModel.firebaseSignedIn,
+                            ) {
+                                Text(
+                                    if (recommendationsModel.busy) "Analisando sessão…"
+                                    else "Debug: analisar sessão agora",
+                                )
+                            }
+                            recommendationsModel.statusMessage?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall)
+                            }
+                            recommendationsModel.error?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         TextButton(onClick = { showTools = !showTools }) {
                             Text(if (showTools) "Ver estatísticas de uso" else "Abrir ferramentas do agente")

@@ -1,5 +1,1 @@
-pymupdf
-sentence-transformers
-chromadb
-ollama
-rank_bm25
+-r ../agente_acao/requirements.txt

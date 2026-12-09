@@ -34,6 +34,9 @@ fun AllowedAppsPicker(
     onSelectedChange: (Set<String>) -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    title: String = "Apps permitidos no foco",
+    description: String = "Marque os apps da sessão. A prévia mostra até 3; abra a lista para ajustar todos.",
+    suggestDefaults: Boolean = true,
 ) {
     val context = LocalContext.current
     var apps by remember { mutableStateOf<List<LauncherApp>>(emptyList()) }
@@ -45,9 +48,9 @@ fun AllowedAppsPicker(
         loading = true
         val loaded = withContext(Dispatchers.IO) { loadLauncherApps(context) }
         apps = loaded
-        if (selected.isEmpty() && loaded.isNotEmpty()) {
+        if (suggestDefaults && selected.isEmpty() && loaded.isNotEmpty()) {
             onSelectedChange(defaultAllowedPackages(loaded, emptySet()))
-        } else if (selected.isNotEmpty() && loaded.isNotEmpty()) {
+        } else if (suggestDefaults && selected.isNotEmpty() && loaded.isNotEmpty()) {
             val synced = defaultAllowedPackages(loaded, selected)
             if (synced != selected) onSelectedChange(synced)
         }
@@ -60,9 +63,9 @@ fun AllowedAppsPicker(
     val preview = selectedApps.take(3)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Apps permitidos no foco", style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
-            "Marque os apps da sessão. A prévia mostra até 3; abra a lista para ajustar todos.",
+            description,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -112,7 +115,7 @@ fun AllowedAppsPicker(
         }
         AlertDialog(
             onDismissRequest = { showAll = false },
-            title = { Text("Apps permitidos") },
+            title = { Text(if (suggestDefaults) "Apps permitidos" else title) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     OutlinedTextField(

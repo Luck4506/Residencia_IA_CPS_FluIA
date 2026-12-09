@@ -28,6 +28,7 @@ __pycache__/
 *.pyc
 
 # Índice RAG reconstruído localmente; não versionar cache/telemetria.
+/agente_acao/rag/base_conhecimento/
 /rag_agente_acao/data/base_conhecimento/
 
 # Pack hospedado (textos + embeddings) é versionado; saídas de avaliação local não.

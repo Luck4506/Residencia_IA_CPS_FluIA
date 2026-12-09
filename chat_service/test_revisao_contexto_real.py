@@ -3,7 +3,7 @@ import copy
 import unittest
 from unittest.mock import Mock
 import recommendations_pipeline  # Configura o caminho do módulo compartilhado.
-from agente.revisao_semantica import revisar_contexto_real
+from agente_acao.revisao_semantica import revisar_contexto_real
 
 
 def caso():

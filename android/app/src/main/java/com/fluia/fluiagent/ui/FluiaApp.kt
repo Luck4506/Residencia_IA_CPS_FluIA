@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.provider.Settings
 import com.fluia.fluiagent.recommendations.configuresNotifications
+import com.fluia.fluiagent.localdemo.LocalDemoViewModel
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import com.fluia.fluiagent.chat.DeveloperTapGate
@@ -129,6 +130,7 @@ fun FluiaApp(
     onReturnToLogin: () -> Unit = {},
     askLocalNetwork: Boolean = false,
     recommendations: com.fluia.fluiagent.recommendations.RecommendationsViewModel? = null,
+    localDemo: LocalDemoViewModel? = null,
 ) {
     // Estado do protótipo restaurável em rotação, sem armazenar perfil pessoal em disco.
     var page by rememberSaveable { mutableStateOf(if (!sessionEntered) "login" else if (initialPage == "main") "profile" else initialPage) }
@@ -148,6 +150,9 @@ fun FluiaApp(
     val contentScroll = rememberScrollState()
     val context = LocalContext.current
     LaunchedEffect(page, tab, realMode) { contentScroll.scrollTo(0) }
+    LaunchedEffect(page) {
+        if (page == "main" || page == "profile_context") localDemo?.refresh()
+    }
     // A troca de modo nasce na tela secreta. Aqui só descartamos a consulta anterior.
     LaunchedEffect(realMode) {
         if (appliedMode != realMode) {
@@ -223,17 +228,20 @@ fun FluiaApp(
     fun back() {
         when (page) {
             "welcome" -> {
-                onReturnToLogin()
-                page = "login"
+                if (localDemo == null) {
+                    onReturnToLogin()
+                    page = "login"
+                } else page = "profile"
             }
             "objectives" -> page = "welcome"
             "transparency" -> page = "objectives"
             "permission" -> page = permissionReturn
+            "profile_context" -> page = if (editProfile) "privacy" else "main"
             "login" -> Unit
             else -> page = "main"
         }
     }
-    BackHandler(page != "login" && (page != "main" || tab != 0)) {
+    BackHandler(page != "login" && (localDemo == null || page != "welcome") && (page != "main" || tab != 0)) {
         if (page == "main") tab = 0 else back()
     }
     LaunchedEffect(sessionEntered, model.firebaseSignedIn) {
@@ -256,6 +264,9 @@ fun FluiaApp(
                 skipCompleted = !editProfile,
                 accessStatus = accessStatus,
                 onDone = { page = "main" },
+                beforeDelete = localDemo?.let { demo -> { id -> demo.deleteProfile(id) } },
+                collectOnboardingUsage = localDemo == null,
+                onFinished = localDemo?.let { { page = "profile_context" } },
                 modifier = modifier,
             )
         }
@@ -278,6 +289,7 @@ fun FluiaApp(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 when {
+                    page == "welcome" && localDemo != null -> Spacer(Modifier.width(48.dp))
                     page in introPages -> SoftBackButton(onClick = { back() })
                     page == "main" -> FluiaWordmark(
                         showDemoMark = !realMode,
@@ -343,6 +355,7 @@ fun FluiaApp(
                             welcomeCompleted = welcomeCompleted,
                             remoteAnalysisConsent = recommendations?.consentGranted == true,
                             signedIn = model.firebaseSignedIn,
+                            localDemo = localDemo != null,
                             onRemoteAnalysisConsentChange = { recommendations?.setConsent(it) },
                             onOpenUsageSettings = {
                                 awaitingUsageReturn = true
@@ -413,6 +426,7 @@ fun FluiaApp(
                             compact = true,
                             remoteAnalysisConsent = recommendations?.consentGranted == true,
                             signedIn = model.firebaseSignedIn,
+                            localDemo = localDemo != null,
                             onRemoteAnalysisConsentChange = { recommendations?.setConsent(it) },
                             onOpenUsageSettings = onManageAccess,
                             onRefreshAccess = onRefreshAccess,
@@ -444,7 +458,7 @@ fun FluiaApp(
                                         } else {
                                             null
                                         },
-                                        suggestionSlot = if (tab == 0) {
+                                        suggestionSlot = if (tab == 0 && localDemo == null) {
                                             {
                                                 RecommendationsSection(
                                                     recommendations = recommendations,
@@ -460,9 +474,20 @@ fun FluiaApp(
                                             }
                                         } else null,
                                     )
+                                    if (localDemo != null && tab == 0) LocalAnalysisSection(
+                                        localDemo, accessStatus,
+                                        onCheckin = { page = "checkin" },
+                                        onProfile = { editProfile = false; page = "profile" },
+                                        onGoals = { tab = 2 },
+                                        onPrivacy = { page = "privacy" },
+                                    )
+                                    if (localDemo != null && tab == 1) LocalHistorySection(localDemo)
                                 }
-                                2 -> RealGoalsContent(dailyGoal, goalBusy, goalError, onSaveDailyGoal,
-                                    onDelete = { confirmClearGoal = true })
+                                2 -> {
+                                    if (localDemo != null) LocalGoalSection(localDemo)
+                                    RealGoalsContent(dailyGoal, goalBusy, goalError, onSaveDailyGoal,
+                                        onDelete = { confirmClearGoal = true })
+                                }
                             }
                         } else when (tab) {
                             0 -> {
@@ -612,6 +637,12 @@ fun FluiaApp(
                             )
                         }
                     }
+                    "profile_context" -> {
+                        if (localDemo != null) LocalProfileContextSection(localDemo, onDone = ::back)
+                    }
+                    "checkin" -> {
+                        if (localDemo != null) LocalCheckinSection(localDemo, onPrivacy = { page = "privacy" })
+                    }
                     "sources" -> {
                         Heading("Por que essa sugestão?", "Os passos que sustentam essa ideia.")
                         val current = suggestion
@@ -631,11 +662,16 @@ fun FluiaApp(
                         Heading("Privacidade e configurações", "Você decide como explorar o FluIA.")
                         Panel {
                             Text("Perfil inicial", style = MaterialTheme.typography.titleMedium)
-                            Text("Respostas salvas somente neste aparelho, separadas por conta ou convidado.")
-                            TextButton(onClick = {
+                            Text(if (localDemo != null) "O questionário fica no aparelho. O Mac recebe somente as preferências usadas na análise."
+                                else "Respostas salvas somente neste aparelho, separadas por conta ou convidado.")
+                            TextButton(enabled = localDemo?.busy != true, onClick = {
                                 editProfile = true
                                 page = if (welcomeCompleted) "profile" else "welcome"
                             }) { Text("Revisar ou excluir meu perfil") }
+                            if (localDemo != null) TextButton(onClick = {
+                                editProfile = true
+                                page = "profile_context"
+                            }) { Text("Editar horário de dormir e finalidade dos apps") }
                         }
                         if (model.firebaseSignedIn) {
                             Panel {
@@ -646,7 +682,7 @@ fun FluiaApp(
                                     enabled = !model.loading && !model.authBusy,
                                 ) { Text("Sair da conta") }
                             }
-                        } else if (isGuestSession) {
+                        } else if (isGuestSession && localDemo == null) {
                             Panel {
                                 Text("Sessão sem login", style = MaterialTheme.typography.titleMedium)
                                 Text("Para entrar com a conta do time depois, use o botão abaixo.")
@@ -657,7 +693,11 @@ fun FluiaApp(
                             }
                         }
                         model.error?.let { Text(it) }
-                        Notice(if (realMode) "Modo Dados do aparelho. As leituras são locais e o app atualiza o uso sozinho neste aparelho. Elas não são anexadas automaticamente ao chat."
+                        if (localDemo != null) {
+                            LocalPrivacySection(localDemo)
+                            LocalMonitorControls(localDemo, accessStatus, onManageAccess)
+                        }
+                        if (localDemo == null) Notice(if (realMode) "Modo Dados do aparelho. As leituras são locais e o app atualiza o uso sozinho neste aparelho. Elas não são anexadas automaticamente ao chat."
                             else "Modo Demonstração. Os exemplos fictícios não alteram seus dados nem sua meta pessoal.")
                         Panel {
                             Text("Permissões e preferências", style = MaterialTheme.typography.titleLarge)
@@ -666,12 +706,17 @@ fun FluiaApp(
                         }
                         Panel {
                             Text("Processamento dos dados", style = MaterialTheme.typography.titleLarge)
-                            Text("As metas de demonstração duram nesta sessão do aplicativo. Sua meta pessoal fica no armazenamento privado do aparelho, fora do backup. As consultas de uso ficam apenas em memória. O chat conectado envia mensagens e contexto da sessão de foco ao endpoint configurado no build (emulador local ou HTTPS de homologação). Em HTTPS, o token Bearer fica só em memória e nunca no APK. Seu histórico de chat fica em memória no aplicativo.")
-                            Text("O monitor sobe ao abrir o app em espera. A validação de distração só começa depois que você define objetivo, tempo e apps em Metas.")
+                            if (localDemo != null) {
+                                Text("O relatório do app escolhido segue para o Mac por conexão local quando você confirma a análise. O histórico guarda o desfecho, se autorizado.")
+                                Text("As consultas de Início e Hábitos permanecem no aparelho.")
+                            } else {
+                                Text("As metas de demonstração duram nesta sessão do aplicativo. Sua meta pessoal fica no armazenamento privado do aparelho, fora do backup. As consultas de uso ficam apenas em memória. O chat conectado envia mensagens e contexto da sessão de foco ao endpoint configurado no build (emulador local ou HTTPS de homologação). Em HTTPS, o token Bearer fica só em memória e nunca no APK. Seu histórico de chat fica em memória no aplicativo.")
+                                Text("O monitor sobe ao abrir o app em espera. A validação de distração só começa depois que você define objetivo, tempo e apps em Metas.")
+                            }
                         }
                         Panel {
                             Text("Seus dados", style = MaterialTheme.typography.titleLarge)
-                            TextButton(onClick = { confirmDelete = true }, enabled = !model.loading) { Text("Excluir histórico de conversas", color = MaterialTheme.colorScheme.error) }
+                            if (localDemo == null) TextButton(onClick = { confirmDelete = true }, enabled = !model.loading) { Text("Excluir histórico de conversas", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { confirmClearUsage = true }) { Text("Limpar dados de uso consultados") }
                             TextButton(onClick = { confirmClearGoal = true }, enabled = !goalBusy && dailyGoal != null) { Text("Excluir meta pessoal") }
                             Text("Status do monitor (detalhes técnicos). Ajuste a validação em Metas.", style = MaterialTheme.typography.bodySmall)
@@ -1036,6 +1081,7 @@ private fun PermissionsSetupScreen(
     welcomeCompleted: Boolean,
     remoteAnalysisConsent: Boolean = false,
     signedIn: Boolean = false,
+    localDemo: Boolean = false,
     onRemoteAnalysisConsentChange: (Boolean) -> Unit = {},
     onOpenUsageSettings: () -> Unit,
     onRefreshAccess: () -> Unit,
@@ -1102,7 +1148,7 @@ private fun PermissionsSetupScreen(
             onAction = onRequestLocalNetwork,
         )
     }
-    PermissionStatusCard(
+    if (!localDemo) PermissionStatusCard(
         title = "Análise remota",
         granted = remoteAnalysisConsent && signedIn,
         statusLabel = when {
@@ -1416,7 +1462,7 @@ private fun RecommendationsSection(
 }
 
 @Composable
-private fun AgentSuggestionCard(
+internal fun AgentSuggestionCard(
     suggestion: com.fluia.fluiagent.recommendations.RemoteSuggestion,
     onOpenGoals: () -> Unit,
     onDismiss: () -> Unit,

@@ -11,9 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'chat_service'))
-sys.path.insert(0, str(ROOT / 'rag_agente_acao'))
-from hosted_retrieval import HostedHybridRetriever, HostedRecuperadorAgente
-from agente.modelos import DiagnosticoEntrada
+sys.path.insert(0, str(ROOT))
+from agente_acao.rag import recuperacao_hospedada
+from agente_acao.rag.caminhos import CORPUS, PACOTE_HOSPEDADO
+from agente_acao.rag.recuperacao_hospedada import HostedHybridRetriever, HostedRecuperadorAgente
+from agente_acao.modelos import DiagnosticoEntrada
 
 CASES_PATH = Path(__file__).with_name('retrieval_cases.json')
 
@@ -98,12 +100,12 @@ def main(argv=None):
             if separator and key.strip() == 'GEMINI_API_KEY':
                 os.environ.setdefault('GEMINI_API_KEY', value.strip().strip("\"'"))
     from gemini_client import GeminiClient, GeminiError
-    pack = ROOT / 'rag_agente_acao/data/hosted_pack'
+    pack = PACOTE_HOSPEDADO
     try:
         hybrid = HostedHybridRetriever(pack_dir=pack, embedder=GeminiClient(), top_k=3)
         retriever = HostedRecuperadorAgente(hybrid)
         dataset = load_cases(args.cases, {retriever._padronizar_id_chunk(x) for x in hybrid.ids})
-        source = ROOT / 'rag_agente_acao/data/raw/Base de Conhecimento - Estratégias Bem-Estar Digital.md'
+        source = CORPUS
         if digest(source) != hybrid.manifest['source_sha256']:
             raise ValueError('Corpus mudou; regenerar pack antes de avaliar')
         summary = evaluate(retriever, dataset['cases'], hybrid.top_k)
@@ -122,7 +124,7 @@ def main(argv=None):
         dimensions=hybrid.dimensions, top_k=hybrid.top_k, rrf_constant=60,
         source_sha256=hybrid.manifest['source_sha256'], pack_sha256=digest(pack / 'chunks.json'),
         cases_sha256=digest(args.cases), evaluator_sha256=digest(__file__),
-        retriever_sha256=digest(ROOT / 'chat_service/hosted_retrieval.py'),
+        retriever_sha256=digest(recuperacao_hospedada.__file__),
         requirements_sha256=digest(ROOT / 'chat_service/requirements-hosted.txt'),
         scientific_approval=False,
         limitations=['Casos de desenvolvimento; rótulos provisórios precisam de revisão humana.',

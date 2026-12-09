@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-ROOT = Path(__file__).resolve().parents[1] / "rag_agente_acao"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def normalize_markdown(text):
@@ -18,9 +18,12 @@ def normalize_markdown(text):
 def main():
     os.environ["ANONYMIZED_TELEMETRY"] = "False"
     sys.path.insert(0, str(ROOT))
-    from util.ingestao import (separar_chunks, extrair_metadados, gerar_embeddings,
-                              persistir_chroma, DB_DIR, MODELO_EMBEDDING)
-    source = ROOT / "data/raw/Base de Conhecimento - Estratégias Bem-Estar Digital.md"
+    from agente_acao.rag.caminhos import CORPUS
+    from agente_acao.rag.ingestao import (
+        separar_chunks, extrair_metadados, gerar_embeddings, persistir_chroma, DB_DIR, MODELO_EMBEDDING,
+    )
+
+    source = CORPUS
     text = source.read_text()
     chunks = separar_chunks(normalize_markdown(text))
     for chunk in chunks:

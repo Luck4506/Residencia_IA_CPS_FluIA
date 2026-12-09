@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from recommendations_contract import build_initial_recommendations_response
 
-_ROOT = Path(__file__).resolve().parents[1] / "rag_agente_acao"
+_ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
@@ -260,7 +260,7 @@ def review_with_analyst(decision, facts, chunks, motor, *, orientation, diagnost
     structural = review_action_proposal(decision, [c.id for c in chunks], orientation=orientation)
     if structural["decisao"] != "aceita":
         return structural
-    from agente.revisao_semantica import revisar_contexto_real
+    from agente_acao.revisao_semantica import revisar_contexto_real
 
     def responder(prompt, dados, schema):
         # Reusa o provedor autorizado da Ação, sem compartilhar seu prompt/histórico.
@@ -322,7 +322,7 @@ def run_initial_recommendations(validated, *, agent, subject_uid=None, generated
     facts = build_onboarding_facts(validated)
     diagnosis = analyst_synthesize_onboarding(facts)
     try:
-        from agente.modelos import DiagnosticoEntrada
+        from agente_acao.modelos import DiagnosticoEntrada
         diagnostic = DiagnosticoEntrada(
             diagnostico_id=f"onboarding_{validated['requestId']}",
             diagnostico=diagnosis["texto"],
@@ -448,7 +448,7 @@ def run_session_recommendations(payload, *, agent, subject_uid=None, generated_a
         "Propor intervenção educativa com RAG; não executar tools."
     )
     try:
-        from agente.modelos import DiagnosticoEntrada
+        from agente_acao.modelos import DiagnosticoEntrada
         diagnostic = DiagnosticoEntrada(
             diagnostico_id=f"session_{request_id}",
             diagnostico=texto,

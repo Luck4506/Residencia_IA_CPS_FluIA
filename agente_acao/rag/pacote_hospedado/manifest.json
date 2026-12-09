@@ -1,0 +1,8 @@
+{
+  "source_sha256": "7e361b3aed59e3ac73aff286522bbbd4abae370720a78c53f2f44700a311447b",
+  "embedding_model": "gemini-embedding-001",
+  "embedding_provider": "gemini",
+  "dimensions": 768,
+  "chunks": 14,
+  "retrieval": "gemini-embeddings + BM25 + RRF"
+}
