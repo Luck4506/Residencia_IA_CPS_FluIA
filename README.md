@@ -2,6 +2,45 @@
 
 Aplicativo Android experimental e serviço de conversa do projeto FluIA.
 
+## Monitor → agentes em segundo plano — 09/12/2026
+
+O serviço de foco agora encaminha o excesso ao backend sem depender da Activity.
+A detecção continua determinística em Kotlin; os agentes Python executam no backend.
+O serviço autentica com Firebase, exige consentimento remoto e acesso ao uso, e envia
+somente o resumo da sessão ativa. O fluxo Python existente produz e revisa a proposta.
+
+- HTTP roda em job de IO separado das leituras. Usa a credencial atual, revalida
+  conta/consentimento antes do envio e antes de aceitar o resultado.
+- A sessão fica vinculada à conta presente em seu início; login posterior como
+  outra conta não transfere a sessão. Convidado continua sem análise remota.
+- Estado de tentativas e sucesso é persistido no armazenamento privado, fora de
+  backup: até três tentativas, intervalo mínimo de 60 s, nenhuma repetição após
+  sucesso. Novas leituras fornecem contexto recente; não há replay de sessão antiga.
+- A sugestão aprovada é salva antes da notificação “Tenho uma sugestão para você”.
+  O toque abre seu conteúdo e fontes, incluindo quando a Activity já existe.
+  Só a conta correspondente pode resolver o ID para conteúdo local.
+- O aviso local de limite continua independente da rede. A nova notificação de
+  sugestão respeita a preferência do perfil (apenas cards/decidir depois não
+  notificam), além das permissões/canais do Android.
+- Gravações dos cards pela tela e pelo serviço são serializadas e mescladas para
+  preservar sugestões e descartes; a tela observa mudanças no armazenamento.
+
+Reutilizamos o serviço foreground já ativo, sem outra dependência ou agendador.
+O contrato remoto exige uma sessão ativa e recente: não se agenda envio tardio de
+histórico como se fosse um alerta atual. Encerrar o serviço cancela seus jobs; não
+há reinício automático após force-stop, morte do processo ou reboot. O Android
+pode atrasar leituras e impedir banners. Isso não é diagnóstico de perda de foco.
+Navegação por notificação segue a [documentação Android](https://developer.android.com/develop/ui/views/notifications/navigation).
+
+Verificação local: 101 testes JVM e 94 Python passaram; APK debug com endpoint
+Railway compilado; lint sem erros (28 avisos); testes instrumentados compilados.
+Testes novos usam respostas sintéticas e não coletam telemetria nem chamam LLM.
+Ainda requer teste ponta a ponta no aparelho: iniciar sessão autenticada com
+consentimento e preferência por notificações, deixar o FluIA em segundo plano,
+ultrapassar o limite, aguardar sugestão aprovada e tocar no aviso. Repetir com
+falha de rede, consentimento revogado e preferência apenas cards. Não foi alegada
+validação real do fluxo nem disponibilidade permanente do Railway/Gemini.
+
 ## Usabilidade — 09/12/2026
 
 Esta seção prevalece sobre os registros históricos dessas telas.

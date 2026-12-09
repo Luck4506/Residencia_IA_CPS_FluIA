@@ -122,6 +122,9 @@ fun FluiaApp(
     welcomeCompleted: Boolean = false,
     onWelcomeCompleted: () -> Unit = {},
     resumeTick: Int = 0,
+    requestedSuggestionId: String? = null,
+    requestedSuggestionScope: String? = null,
+    onSuggestionOpened: () -> Unit = {},
     sessionEntered: Boolean = true,
     isGuestSession: Boolean = false,
     onEnterAsGuest: () -> Unit = {},
@@ -225,6 +228,28 @@ fun FluiaApp(
     val profileScope = if (model.firebaseSignedIn) model.firebaseUid?.let { "account:$it" } else "guest"
     LaunchedEffect(profileScope) {
         if (profileScope != null) recommendations?.bindScope(profileScope)
+    }
+    // O link carrega apenas IDs. O conteúdo é lido do armazenamento da conta atual.
+    val requestedSuggestion = recommendations?.suggestions?.firstOrNull {
+        it.id == requestedSuggestionId && requestedSuggestionScope == profileScope && model.firebaseSignedIn
+    }
+    if (requestedSuggestion != null) {
+        AlertDialog(
+            onDismissRequest = onSuggestionOpened,
+            title = { Text(requestedSuggestion.title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(requestedSuggestion.body)
+                    if (requestedSuggestion.motivo.isNotBlank()) Text(requestedSuggestion.motivo)
+                    if (requestedSuggestion.chunkIds.isNotEmpty())
+                        Text("Fontes citadas: ${requestedSuggestion.chunkIds.joinToString()}")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { page = "main"; tab = 0; onSuggestionOpened() }) { Text("Ver sugestões no início") }
+            },
+            dismissButton = { TextButton(onClick = onSuggestionOpened) { Text("Fechar") } },
+        )
     }
     val introPages = setOf("welcome", "objectives", "transparency", "permission")
     fun back() {

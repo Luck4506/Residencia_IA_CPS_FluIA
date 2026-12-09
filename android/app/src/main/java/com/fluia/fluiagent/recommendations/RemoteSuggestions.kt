@@ -181,21 +181,39 @@ object RemoteSuggestionJson {
 }
 
 class LocalRemoteSuggestionStore(context: Context, scope: String) {
+    companion object {
+        private val lock = Any()
+        val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    }
+
+    fun merge(incoming: List<RemoteSuggestion>): List<RemoteSuggestion> = synchronized(lock) {
+        val current = read()
+        val dismissed = current.filter { it.dismissed }.map { it.id }.toSet()
+        val merged = (incoming.filter { it.id !in dismissed } + current).distinctBy { it.id }.take(30)
+        save(merged)
+        merged
+    }
+
+    fun dismiss(id: String) = synchronized(lock) {
+        save(read().map { if (it.id == id) it.copy(dismissed = true) else it })
+    }
+
     private val file = AtomicFile(
         File(context.noBackupFilesDir, "remote_suggestions/${profileStorageKey(scope)}.json"),
     )
 
-    fun read(): List<RemoteSuggestion> {
+    fun read(): List<RemoteSuggestion> = synchronized(lock) {
         if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return emptyList()
         return file.openRead().use { RemoteSuggestionJson.decodeList(it.readBytes().toString(Charsets.UTF_8)) }
     }
 
-    fun save(items: List<RemoteSuggestion>) {
+    fun save(items: List<RemoteSuggestion>) = synchronized(lock) {
         check(file.baseFile.parentFile!!.isDirectory || file.baseFile.parentFile!!.mkdirs())
         val output = file.startWrite()
         try {
             output.write(RemoteSuggestionJson.encodeList(items).toByteArray(Charsets.UTF_8))
             file.finishWrite(output)
+            changes.value += 1
         } catch (error: Exception) {
             file.failWrite(output)
             throw error
@@ -374,6 +392,19 @@ class RecommendationsViewModel(
     var pendingApply by mutableStateOf<RemoteSuggestion?>(null)
         private set
 
+    init {
+        viewModelScope.launch {
+            LocalRemoteSuggestionStore.changes.collect {
+                val current = scope ?: return@collect
+                val version = generation
+                val loaded = withContext(Dispatchers.IO) {
+                    runCatching { LocalRemoteSuggestionStore(getApplication(), current).read() }.getOrDefault(emptyList())
+                }
+                if (scope == current && generation == version) suggestions = loaded
+            }
+        }
+    }
+
     private var scope: String? = null
     private var generation = 0L
     var cooldownSeconds by mutableStateOf(0)
@@ -447,6 +478,9 @@ class RecommendationsViewModel(
             .getSharedPreferences("fluia_recommendations", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("consent_$current", granted)
+            .putLong("consent_revision_$current", getApplication<Application>()
+                .getSharedPreferences("fluia_recommendations", Context.MODE_PRIVATE)
+                .getLong("consent_revision_$current", 0) + 1)
             .apply()
         if (!granted) {
             invalidateRequests()
@@ -539,7 +573,7 @@ class RecommendationsViewModel(
                     val merged = mergeSuggestions(suggestions, result.suggestions)
                     suggestions = merged
                     withContext(Dispatchers.IO) {
-                        LocalRemoteSuggestionStore(getApplication(), profileScope).save(merged)
+                        LocalRemoteSuggestionStore(getApplication(), profileScope).merge(result.suggestions)
                     }
                     if (isCurrent(profileScope, requestGeneration)) {
                         startSuccessCooldown()
@@ -596,7 +630,7 @@ class RecommendationsViewModel(
                     val merged = mergeSuggestions(suggestions, result.suggestions)
                     suggestions = merged
                     withContext(Dispatchers.IO) {
-                        LocalRemoteSuggestionStore(getApplication(), scopeKey).save(merged)
+                        LocalRemoteSuggestionStore(getApplication(), scopeKey).merge(result.suggestions)
                     }
                     if (isCurrent(scopeKey, requestGeneration)) statusMessage = "Sugestão a partir da sessão de foco."
                 } else if (userVisibleDiagnostics) {
@@ -620,9 +654,8 @@ class RecommendationsViewModel(
     fun dismiss(id: String) {
         val scopeKey = scope ?: return
         suggestions = suggestions.map { if (it.id == id) it.copy(dismissed = true) else it }
-        val items = suggestions
         viewModelScope.launch(Dispatchers.IO) {
-            LocalRemoteSuggestionStore(getApplication(), scopeKey).save(items)
+            LocalRemoteSuggestionStore(getApplication(), scopeKey).dismiss(id)
         }
     }
 

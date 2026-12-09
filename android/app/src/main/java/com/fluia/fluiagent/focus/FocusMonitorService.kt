@@ -18,7 +18,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 
 /**
- * Monitor determinístico, sem HTTP ou LLM.
+ * Detecção determinística local; encaminha excessos ao backend com autorização.
  * Na abertura do app fica em espera; só valida distração com [FocusState.validationArmed].
  * STOP encerra a sessão e o serviço; não reinicia sozinho na mesma execução.
  */
@@ -26,6 +26,8 @@ class FocusMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var job: Job? = null
+    private var analysisJob: Job? = null
+    private lateinit var analysis: com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis
     @Volatile private var stopAt: Long? = null
     @Volatile private var stopRequested = false
     private lateinit var store: FocusStore
@@ -34,6 +36,7 @@ class FocusMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         store = FocusStore.get(this)
+        analysis = com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis(applicationContext)
         notifications = getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(NotificationChannel("focus_monitor", "Sessão de foco", NotificationManager.IMPORTANCE_LOW))
         // Canal novo: o Android não eleva a importância de "focus_alert", criado antes como padrão.
@@ -121,6 +124,7 @@ class FocusMonitorService : Service() {
                     now + config.durationMinutes * 60_000L,
                 )
                 store.update(session)
+                analysis.observe { store.state.value } // Vincula a sessão à conta antes do primeiro alerta.
                 notifications.cancel(101)
                 notifications.notify(100, ongoing(standby = false, "Preparando sessão…"))
                 monitor(session)
@@ -188,6 +192,10 @@ class FocusMonitorService : Service() {
             )
             currentCoroutineContext().ensureActive()
             if (!store.record(session)) break
+            // HTTP em job separado: a latência dos agentes não interrompe as leituras locais.
+            if (!finished && session.alerted && analysisJob?.isActive != true) {
+                analysisJob = scope.launch { analysis.observe { store.state.value } }
+            }
             if (newAlert) {
                 // No máximo um aviso por sessão, sem julgamento clínico ou bloqueio.
                 notifications.notify(

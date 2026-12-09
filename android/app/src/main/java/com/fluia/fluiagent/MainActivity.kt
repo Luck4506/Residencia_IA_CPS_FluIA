@@ -82,9 +82,23 @@ class MainActivity : ComponentActivity() {
     private var accessStatus by mutableStateOf(UsageAccessStatus.UNAVAILABLE)
     private var settingsError by mutableStateOf(false)
     private var resumeTick by mutableIntStateOf(0)
+    private var suggestionId by mutableStateOf<String?>(null)
+    private var suggestionScope by mutableStateOf<String?>(null)
+
+    private fun readSuggestionIntent(value: Intent) {
+        suggestionId = value.getStringExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SUGGESTION)
+        suggestionScope = value.getStringExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SCOPE)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readSuggestionIntent(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        readSuggestionIntent(intent)
         accessChecker = UsageAccessChecker(this)
         // A fábrica injeta o repositório real. O ViewModelProvider reutiliza o
         // mesmo ViewModel após rotação, sem iniciar uma nova consulta automaticamente.
@@ -147,6 +161,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 var guestSession by remember { mutableStateOf(SessionEntryStore.isGuest(this@MainActivity)) }
+                LaunchedEffect(suggestionId) {
+                    if (suggestionId != null) {
+                        showUsage = false
+                        showTools = false
+                        realMode = true
+                    }
+                }
                 val focusState by FocusStore.get(appContext).state.collectAsState()
                 LaunchedEffect(chatViewModel.firebaseSignedIn) {
                     if (chatViewModel.firebaseSignedIn && !sessionEntered) {
@@ -154,25 +175,6 @@ class MainActivity : ComponentActivity() {
                         sessionEntered = true
                         guestSession = false
                     }
-                }
-                // Monitor cruzou o limite: um pedido por sessão, sem botão na Início.
-                LaunchedEffect(focusState, chatViewModel.firebaseUid, chatViewModel.firebaseSignedIn,
-                    recommendationsModel.consentGranted, recommendationsModel.busy) {
-                    val session = focusState.session ?: return@LaunchedEffect
-                    if (!session.alerted) return@LaunchedEffect
-                    if (!chatViewModel.firebaseSignedIn) return@LaunchedEffect
-                    if (!recommendationsModel.consentGranted) return@LaunchedEffect
-                    val context = focusChatContext(
-                        focusState,
-                        System.currentTimeMillis(),
-                        UsageAccessChecker(appContext).checkAccess() == UsageAccessStatus.GRANTED,
-                    )
-                    recommendationsModel.requestSession(
-                        focusContextJson = context,
-                        signedIn = true,
-                        focusSessionId = session.id,
-                        userVisibleDiagnostics = false,
-                    )
                 }
                 fun setRealMode(real: Boolean) {
                     if (realMode == real) return
@@ -240,6 +242,14 @@ class MainActivity : ComponentActivity() {
                                     welcomeCompleted = true
                                 },
                                 resumeTick = resumeTick,
+                                requestedSuggestionId = suggestionId,
+                                requestedSuggestionScope = suggestionScope,
+                                onSuggestionOpened = {
+                                    suggestionId = null
+                                    suggestionScope = null
+                                    intent.removeExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SUGGESTION)
+                                    intent.removeExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SCOPE)
+                                },
                                 sessionEntered = sessionEntered,
                                 isGuestSession = guestSession,
                                 onEnterAsGuest = {
