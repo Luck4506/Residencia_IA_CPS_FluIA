@@ -159,6 +159,13 @@ fun FluiaApp(
         }
     }
     val chatVisible = model.showDeveloperChat
+    // Início sempre representa o dia local, mesmo após escolher 24h em Hábitos.
+    LaunchedEffect(tab, realMode, usageState.preset, usageState.loading) {
+        if (realMode && tab == 0 && !usageState.loading && usageState.preset != UsagePeriodPreset.TODAY) {
+            onSelectPeriod(UsagePeriodPreset.TODAY)
+        }
+    }
+
     LaunchedEffect(chatVisible) {
         if (!chatVisible) {
             if (tab == 3) tab = 0
@@ -595,7 +602,7 @@ fun FluiaApp(
                             1 -> HabitsScreen(goalMinutes = goal, goalActive = active)
                             2 -> UnifiedGoalsSection(
                                 dailyGoal = runCatching {
-                                    DailyGoal(goal.coerceIn(30, 240), objective, active)
+                                    DailyGoal(goal.coerceIn(30, 480), objective, active)
                                 }.getOrNull(),
                                 goalBusy = false,
                                 goalError = null,

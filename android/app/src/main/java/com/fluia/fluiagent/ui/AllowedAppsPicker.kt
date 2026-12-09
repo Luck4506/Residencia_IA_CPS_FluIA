@@ -60,9 +60,9 @@ fun AllowedAppsPicker(
     val preview = selectedApps.take(3)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Apps permitidos no foco", style = MaterialTheme.typography.titleMedium)
+        Text("Apps que você precisa na sessão", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Marque os apps da sessão. A prévia mostra até 3; abra a lista para ajustar todos.",
+            "Inclua estudo, trabalho e contatos importantes. O tempo nesses apps não conta para o aviso.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -112,7 +112,7 @@ fun AllowedAppsPicker(
         }
         AlertDialog(
             onDismissRequest = { showAll = false },
-            title = { Text("Apps permitidos") },
+            title = { Text("Apps da sessão") },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     OutlinedTextField(

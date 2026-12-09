@@ -298,7 +298,7 @@ fun buildInitialRecommendationsPayload(
     consent: Boolean,
 ): JSONObject {
     val answers = JSONObject()
-    profile.answers.forEach { (key, value) -> answers.put(key, value) }
+    profile.answers.forEach { (key, value) -> answers.put(key, JSONArray(value)) }
     val body = JSONObject()
         .put("requestId", UUID.randomUUID().toString())
         .put("remoteAnalysisConsent", consent)
@@ -306,8 +306,8 @@ fun buildInitialRecommendationsPayload(
             "profile",
             JSONObject()
                 .put("id", profile.id)
-                .put("schemaVersion", 1)
-                .put("questionnaireVersion", 1)
+                .put("schemaVersion", 2)
+                .put("questionnaireVersion", 2)
                 .put("completed", profile.completed)
                 .put("answers", answers),
         )

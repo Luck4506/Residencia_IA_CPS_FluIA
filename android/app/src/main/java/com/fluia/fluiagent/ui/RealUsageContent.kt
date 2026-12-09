@@ -53,6 +53,12 @@ internal fun RealUsageContent(
         return
     }
 
+    if (!detailed && state.preset != UsagePeriodPreset.TODAY) {
+        Heading(homeTitle, "Carregando o uso de hoje…")
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        return
+    }
+
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -114,6 +120,7 @@ internal fun RealUsageContent(
                     goal = goal,
                     canCompareGoal = canCompareGoal,
                     updatedLabel = date.format(report.collectedAt),
+                    periodLabel = "${date.format(report.requestedPeriod.start)} até ${date.format(report.requestedPeriod.end)}",
                     onDefineGoal = onDefineGoal,
                 )
                 suggestionSlot?.invoke()
@@ -149,6 +156,7 @@ internal fun RealUsageContent(
                     goal = goal,
                     canCompareGoal = canCompareGoal,
                     updatedLabel = date.format(report.collectedAt),
+                    periodLabel = "${date.format(report.requestedPeriod.start)} até ${date.format(report.requestedPeriod.end)}",
                     onDefineGoal = onDefineGoal,
                 )
                 Row(
@@ -217,6 +225,7 @@ private fun HomeSummaryCard(
     goal: DailyGoal?,
     canCompareGoal: Boolean,
     updatedLabel: String,
+    periodLabel: String,
     onDefineGoal: () -> Unit,
 ) {
     Panel {
@@ -247,6 +256,7 @@ private fun HomeSummaryCard(
                 TextButton(onClick = onDefineGoal) { Text("Definir meta") }
             }
         }
+        Text(periodLabel, style = MaterialTheme.typography.bodySmall)
         Text(formatUsageDuration(totalMs), style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
         if (goal != null && canCompareGoal) {
             Text(goalComparison(totalMinutes, goal.minutes, goal.active), style = MaterialTheme.typography.bodyMedium)
@@ -301,7 +311,7 @@ private fun HomeSummaryCard(
             Text("Defina uma meta para comparar com o uso de hoje.", style = MaterialTheme.typography.bodyMedium)
         }
         Text(
-            "Atualizado: $updatedLabel",
+            "Estimativa por eventos do Android · atualizado: $updatedLabel",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -107,15 +107,12 @@ def build_onboarding_facts(validated: dict) -> dict:
     """Fatos determinísticos a partir do payload; sem mocks de perfil da POC."""
     answers = validated["profile"]["answers"]
     usage = validated.get("usageSnapshot")
-    objectives = [
-        ANSWER_LABELS["priority"][answers["priority"]],
-        ANSWER_LABELS["support_type"][answers["support_type"]],
-    ]
-    constraints = [
-        ANSWER_LABELS["essential_use"][answers["essential_use"]],
-        ANSWER_LABELS["availability"][answers["availability"]],
-        ANSWER_LABELS["notification_preference"][answers["notification_preference"]],
-    ]
+    def labels(*keys):
+        return [ANSWER_LABELS[key][value] for key in keys
+                for value in (answers[key] if isinstance(answers[key], list) else [answers[key]])]
+
+    objectives = labels("priority", "support_type")
+    constraints = labels("essential_use", "availability", "notification_preference")
     usage_quality = "absent"
     top_apps = []
     if isinstance(usage, dict):
@@ -137,10 +134,7 @@ def build_onboarding_facts(validated: dict) -> dict:
         "answers": deepcopy(answers),
         "objectives": objectives,
         "constraints": constraints,
-        "context_notes": [
-            ANSWER_LABELS["interruption_period"][answers["interruption_period"]],
-            ANSWER_LABELS["impulse_frequency"][answers["impulse_frequency"]],
-        ],
+        "context_notes": labels("interruption_period", "impulse_frequency"),
         "usage_quality": usage_quality,
         # Preserva a janela histórica: um resumo semanal não é uso de hoje.
         "usage_window": {
@@ -217,9 +211,7 @@ def _map_action_target(answers: dict, decision) -> tuple[str | None, dict | None
     if reference in {"CHUNK 03", "CHUNK 3", "03", "3"}:
         return "NOTIFICATION_SETTINGS", None, None
     action_target = None
-    if any(token in text for token in ("meta", "objetivo diário", "limite diário")) or answers.get(
-        "support_type"
-    ) == "goal":
+    if any(token in text for token in ("meta", "objetivo diário", "limite diário")) or "goal" in (answers.get("support_type") or []):
         action_target = "GOALS"
     apply_config = None
     # O questionário não define minutos: abrir Metas preserva a escolha do usuário.

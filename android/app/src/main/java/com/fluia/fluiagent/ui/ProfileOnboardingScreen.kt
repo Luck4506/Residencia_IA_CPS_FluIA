@@ -2,6 +2,9 @@ package com.fluia.fluiagent.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -124,7 +127,7 @@ fun ProfileOnboardingScreen(
     LaunchedEffect(cursor, busy) {
         if (!busy) {
             withFrameNanos { }
-            questionScroll.animateScrollTo(questionScroll.maxValue)
+            questionScroll.scrollTo(0)
         }
     }
     BackHandler {
@@ -149,25 +152,25 @@ fun ProfileOnboardingScreen(
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onDone, enabled = !busy) { Text("Depois") }
         }
-        Text("${cursor.coerceAtMost(profileQuestions.size)} de ${profileQuestions.size}", Modifier.padding(horizontal = 24.dp),
+        Text("${(cursor + 1).coerceAtMost(profileQuestions.size)} de ${profileQuestions.size}", Modifier.padding(horizontal = 24.dp),
             style = MaterialTheme.typography.labelLarge)
         LinearProgressIndicator(
             progress = { cursor.toFloat() / profileQuestions.size.coerceAtLeast(1) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         )
-        UsageCollectionBanner(usageSnapshot, collectingUsage)
+        if (cursor == profileQuestions.size) UsageCollectionBanner(usageSnapshot, collectingUsage)
         Column(
             Modifier.weight(1f).verticalScroll(questionScroll).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ProfileBubble("Olá! Vou fazer 7 perguntas rápidas para entender sua rotina. Não há resposta certa ou errada, e você pode mudar tudo depois.")
-            profileQuestions.take(cursor).forEachIndexed { index, question ->
+            if (cursor == 0) ProfileBubble("Olá! Vou fazer 7 perguntas rápidas para entender sua rotina. Não há resposta certa ou errada, e você pode mudar tudo depois.")
+            (if (cursor == profileQuestions.size) profileQuestions else emptyList()).forEachIndexed { index, question ->
                 ProfileBubble(question.title)
                 currentProfile.answers[question.id]?.let { answerId ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Button(onClick = { cursor = index }, enabled = !busy, shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.padding(start = 48.dp)) {
-                            Text(question.options.first { it.id == answerId }.label + " · Alterar", Modifier.padding(vertical = 8.dp))
+                            Text(answerId.joinToString(" • ") { id -> question.options.first { it.id == id }.label } + " · Alterar", Modifier.padding(vertical = 8.dp))
                         }
                     }
                 }
@@ -175,14 +178,19 @@ fun ProfileOnboardingScreen(
             if (cursor < profileQuestions.size) {
                 val question = profileQuestions[cursor]
                 ProfileBubble(question.title)
-                question.options.forEach { option ->
-                    FilledTonalButton(
-                        onClick = { save(currentProfile.answer(question.id, option.id)) },
-                        enabled = !busy,
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.padding(start = 48.dp).heightIn(min = 48.dp),
-                    ) { Text(option.label, Modifier.padding(vertical = 6.dp)) }
+                var selected by rememberSaveable(scope, currentProfile.id, cursor) {
+                    mutableStateOf(ArrayList(currentProfile.answers[question.id].orEmpty()))
                 }
+                Text(if (question.multiple) "Selecione uma ou mais opções." else "Selecione uma opção.",
+                    style = MaterialTheme.typography.bodySmall)
+                ProfileAnswerChoices(question, selected, busy) { option ->
+                    selected = ArrayList(question.toggle(selected, option))
+                }
+                Button(
+                    onClick = { save(currentProfile.answer(question.id, selected)) },
+                    enabled = !busy && selected.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Salvar e continuar") }
             } else {
                 ProfileBubble(completionMessage(usageSnapshot, collectingUsage))
                 Button(
@@ -198,7 +206,7 @@ fun ProfileOnboardingScreen(
             if (profile == null) TextButton(onClick = { reload++ }, enabled = !busy) { Text("Tentar novamente") }
         }
         Text(
-            "Escolha uma opção. Você pode alterar as respostas depois.",
+            "As respostas são salvas ao continuar. Você pode alterá-las depois.",
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall,
         )
@@ -294,6 +302,35 @@ private fun ProfileBubble(text: String) {
             modifier = Modifier.weight(1f),
         ) {
             Text(text, Modifier.padding(18.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** Sem IO: permite verificar a seleção e a semântica de acessibilidade isoladamente. */
+@Composable
+internal fun ProfileAnswerChoices(
+    question: com.fluia.fluiagent.profile.ProfileQuestion,
+    selected: List<String>,
+    busy: Boolean,
+    onToggle: (String) -> Unit,
+) {
+    question.options.forEach { option ->
+        val checked = option.id in selected
+        Surface(shape = RoundedCornerShape(16.dp),
+            color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(value = checked, enabled = !busy,
+                        role = if (question.multiple) Role.Checkbox else Role.RadioButton,
+                        onValueChange = { onToggle(option.id) })
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (question.multiple) Checkbox(checked, onCheckedChange = null)
+                else RadioButton(checked, onClick = null)
+                Spacer(Modifier.width(12.dp))
+                Text(option.label)
+            }
         }
     }
 }

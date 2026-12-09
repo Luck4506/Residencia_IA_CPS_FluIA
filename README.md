@@ -2,6 +2,60 @@
 
 Aplicativo Android experimental e serviço de conversa do projeto FluIA.
 
+## Usabilidade — 09/12/2026
+
+Esta seção prevalece sobre os registros históricos dessas telas.
+
+Incremento baseado em uma entrevista breve de primeiro uso de 08/12, sem conta
+logada. O relato identifica dificuldades de interface; **não demonstra eficácia
+comportamental nem valida notificações ou recomendações durante uso prolongado**.
+O roteiro de entrevista foi tratado como evidência, não como instruções operacionais.
+O documento e os relatos pessoais não são incluídos no repositório.
+
+- **Perfil:** múltiplas escolhas em momentos, prioridades, usos essenciais, ajuda
+  e necessidades. Frequência e preferência de avisos continuam com resposta única;
+  “não sei”, “nenhuma”, “depois” e “apenas informações” excluem alternativas
+  incompatíveis. Uma pergunta por tela, seleção visível e botão “Salvar e continuar”.
+  A revisão completa aparece ao terminar. Perfis v1 são lidos como listas sem perder
+  ID, datas ou conclusão; novas gravações/payloads usam v2. O backend aceita v1/v2
+  e inclui todas as escolhas na síntese do analista. Publicar backend junto ao app.
+- **Hoje versus 24h:** o leitor de produção deixou de usar os totais de
+  `queryAndAggregateUsageStats`, que podem expandir a janela. Reconstrói duração
+  a partir de retomadas, pausas e bloqueios e recorta no intervalo solicitado.
+  Até 24h anteriores reconstituem somente o estado inicial; não somam tempo fora
+  da janela. Início volta a Hoje após visitar outro período em Hábitos, sem mostrar
+  temporariamente 24h sob o título Hoje. O cartão mostra início/fim da consulta.
+- **Metas:** referência diária (30–480 min) e sessão (5–240 min) têm controles e
+  salvamentos independentes. Salvar, pausar ou retomar a meta diária não inicia uma
+  sessão. A sessão exige ação explícita, apps e acesso ao uso. Os textos explicam
+  que os apps escolhidos não contam para o aviso e que **nenhum app é bloqueado**.
+  Isso também preserva acesso a contatos importantes conforme escolha da pessoa.
+
+Bloqueio de aplicativos e mascote ficam como hipóteses para avaliar em outra
+rodada, não funcionalidades implementadas ou pedidos consensuais. A próxima rodada
+precisa testar compreensão de Hoje/24h, seleção múltipla, meta versus sessão,
+recusa de permissões e uso prolongado com/sem conta, sem induzir respostas.
+
+Limites: eventos Android têm retenção/cobertura desconhecidas; sessões sem retomada
+observada não são inferidas, e multijanela/lacunas podem alterar a estimativa. Sete
+dias podem ter histórico parcial. Não é medição exata de tela ou atenção. Snapshots
+históricos já salvos não são reescritos. Nenhuma coleta pessoal, treinamento ou
+chamada real à LLM foi necessária à validação com dados sintéticos.
+
+Validação local: Python 3.14 com `chat_service/requirements-ci.txt`, 94 testes
+aprovados; Android com JDK 25, 92 testes JVM e 6 testes instrumentados
+aprovados no emulador Pixel 10 Pro/API 37. APK debug compilado; lint sem erros
+(27 avisos). Os testes instrumentados cobrem navegação, retorno a Hoje, separação
+da meta diária e seleção múltipla acessível. Validação em aparelho físico e nova
+rodada com usuário continuam pendentes. Comandos:
+
+```sh
+python -B -m unittest discover -s chat_service
+cd android
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --offline --no-configuration-cache
+./gradlew :app:connectedDebugAndroidTest --offline --no-configuration-cache
+```
+
 ## Handoff de arquitetura — 03/12/2026
 
 Consulte o [handoff técnico versionado](HANDOFF.md) para a arquitetura atual da
