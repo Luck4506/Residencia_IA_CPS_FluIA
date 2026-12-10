@@ -33,13 +33,16 @@ class PedidoFoco(BaseModel):
     eventos: int = Field(gt=0)
     pielot_android: PielotAndroid | None = None
 
-    def para_ocorrencia(self, usuario: str, agora: datetime, *, simulado: bool = False) -> EntradaMonitor:
+    def para_ocorrencia(
+        self, usuario: str, agora: datetime, *, simulado: bool = False, cenario_encerrado: bool = False,
+    ) -> EntradaMonitor:
         zona = ZoneInfo(conferir_fuso(self.fuso))
         if (
             UUID(self.requestId).version != 4
-            or not agora - timedelta(minutes=1) <= self.observado_ate <= agora + timedelta(seconds=30)
+            or (not cenario_encerrado and not agora - timedelta(minutes=1)
+                <= self.observado_ate <= agora + timedelta(seconds=30))
             or not self.inicio < self.observado_ate < self.fim_planejado
-            or self.fim_planejado <= agora
+            or (self.fim_planejado <= agora) != cenario_encerrado
             or self.fim_planejado - self.inicio > DURACAO_MAXIMA
             or timedelta(minutes=self.limite_min) > self.fim_planejado - self.inicio
             or timedelta(milliseconds=self.fora_do_foco_ms) > self.observado_ate - self.inicio
@@ -76,6 +79,10 @@ class TentativasFoco:
     def __init__(self):
         self._lock = Lock()
         self._sessoes: dict[tuple[str, str], datetime] = {}
+
+    def esquecer(self, usuario: str) -> None:
+        with self._lock:
+            self._sessoes = {chave: fim for chave, fim in self._sessoes.items() if chave[0] != usuario}
 
     def reservar(self, usuario: str, pedido: PedidoFoco, agora: datetime) -> bool:
         with self._lock:

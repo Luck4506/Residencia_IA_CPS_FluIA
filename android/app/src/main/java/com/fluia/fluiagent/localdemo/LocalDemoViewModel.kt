@@ -43,6 +43,7 @@ class LocalDemoViewModel(application: Application) : AndroidViewModel(applicatio
     val connected get() = snapshot != null
     internal val settings get() = LocalDemoSettings.decode(snapshot?.optJSONObject("configuracao"))
     internal val measurements get() = snapshot?.optJSONArray("medicoes") ?: JSONArray()
+    internal val scenarioHistory get() = snapshot?.optJSONArray("historico_cenarios") ?: JSONArray()
     internal val history get() = snapshot?.optJSONArray("historico") ?: JSONArray()
     internal val checkins get() = snapshot?.optJSONArray("checkins") ?: JSONArray()
     internal val pattern get() = snapshot?.optJSONObject("padrao")
@@ -60,6 +61,7 @@ class LocalDemoViewModel(application: Application) : AndroidViewModel(applicatio
     fun refresh() = execute(clearMessage = false) {
         val saved = withContext(Dispatchers.IO) { profiles.read()?.takeIf { it.completed } }
         if (saved != profile) {
+            if (BuildConfig.LOCAL_SCENARIOS) LocalAdvice.dismissScenario(getApplication())
             LocalAdvice.configure(getApplication(), null, null)
             snapshot = null
             suggestion = null
@@ -90,6 +92,7 @@ class LocalDemoViewModel(application: Application) : AndroidViewModel(applicatio
     internal fun saveSettings(value: LocalDemoSettings) = execute {
         val saved = readCompletedProfile()
         if (value != settings) {
+            if (BuildConfig.LOCAL_SCENARIOS) LocalAdvice.dismissScenario(getApplication())
             LocalMonitor.stop(getApplication(), "Preferências alteradas. Inicie o monitor novamente se desejar.")
             LocalAdvice.configure(getApplication(), null, null)
             if (!value.pielot || !value.analyze) SignalInputs.clear(getApplication())
@@ -124,6 +127,7 @@ class LocalDemoViewModel(application: Application) : AndroidViewModel(applicatio
             LocalMonitor.stop(getApplication())
             LocalAdvice.configure(getApplication(), null, null)
             SignalInputs.clear(getApplication())
+            if (BuildConfig.LOCAL_SCENARIOS) LocalScenarios.clear(getApplication())
         }
         if (client.paired()) client.post("/local/perfil/excluir", id)
     }

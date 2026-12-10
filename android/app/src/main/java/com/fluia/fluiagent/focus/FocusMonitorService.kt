@@ -130,7 +130,7 @@ class FocusMonitorService : Service() {
                 )
                 store.update(session)
                 if (BuildConfig.LOCAL_DEMO) {
-                    LocalAdvice.dismiss(this)
+                    LocalAdvice.dismissAndroidAdvice(this)
                 } else {
                     analysis.observe { store.state.value } // Vincula a sessão à conta antes do primeiro alerta.
                 }

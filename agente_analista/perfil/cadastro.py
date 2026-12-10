@@ -18,7 +18,7 @@ from agente_analista.perfil.checkins import RETENCAO_CHECKINS, CheckinDiario, Re
 from agente_analista.perfil.historico import (
     LIMITE_EVENTOS_MONITOR, MENSAGEM_PAUSA_DEMO, MINIMO_DIAS_RECORRENCIA, RETENCAO_MONITOR,
     Adesao, AlertaObservado, ApresentacaoSimulada, ConfirmacaoSintetica, EscopoMonitor,
-    HistoricoMonitor, RegistroMonitor, RodadaMonitor, dias_confirmados, medir_adesao, registrar_resultado_interno,
+    DiarioCenarios, HistoricoMonitor, RegistroMonitor, RodadaMonitor, dias_confirmados, medir_adesao, registrar_resultado_interno,
 )
 from agente_analista.integracao_android import EntradaMonitor, HoraLocal, LimitacaoSilencio, PerfilIntegracao, PeriodoSilencio
 from agente_analista.perfil.questionario import ContextoQuestionario
@@ -160,12 +160,31 @@ class BasePerfisLocal:
         *,
         diretorio_anterior: Path | None = None,
         agora: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        relogio_cenarios: Callable[[], datetime] | None = None,
+        referencia_checkins_cenarios: Callable[[], datetime] | None = None,
     ):
         self.diretorio = diretorio
         self.diretorio_anterior = diretorio_anterior
         if diretorio == DIRETORIO_PERFIS and diretorio_anterior is None:
             self.diretorio_anterior = DIRETORIO_ANTERIOR
         self.agora = agora
+        self._relogio_cenarios = relogio_cenarios
+        self._referencia_checkins_cenarios = referencia_checkins_cenarios
+
+    def _diario(self, cadastro: CadastroPerfil) -> HistoricoMonitor | DiarioCenarios:
+        return cadastro.monitor.cenarios if self._relogio_cenarios is not None else cadastro.monitor
+
+    def _atualizar_diario_cenarios(self, cadastro: CadastroPerfil, instante: datetime) -> None:
+        if self._relogio_cenarios is not None:
+            diario = cadastro.monitor.cenarios
+            diario.atualizado_em = instante
+            diario.expirar_janelas(self._relogio_cenarios() - RETENCAO_MONITOR)
+
+    def limpar_cenarios(self, usuario_id: str) -> CadastroPerfil | None:
+        def alterar(cadastro: CadastroPerfil, _instante: datetime) -> None:
+            cadastro.monitor.cenarios = DiarioCenarios()
+
+        return self._editar(usuario_id, alterar)
 
     @staticmethod
     def _conferir_pai(diretorio: Path) -> None:
@@ -233,6 +252,8 @@ class BasePerfisLocal:
         limite = instante.astimezone(timezone.utc) - RETENCAO_CHECKINS
         cadastro.checkins = [item for item in cadastro.checkins if item.registrado_em > limite]
         limite_monitor = instante.astimezone(timezone.utc) - RETENCAO_MONITOR
+        if cadastro.monitor.cenarios.atualizado_em and cadastro.monitor.cenarios.atualizado_em <= limite_monitor:
+            cadastro.monitor.cenarios = DiarioCenarios()
         cadastro.monitor.medicoes = {
             chave: dia for chave, dia in cadastro.monitor.medicoes.items() if dia.primeiro_inicio > limite_monitor
         }
@@ -250,7 +271,10 @@ class BasePerfisLocal:
         if cadastro is None:
             return False
         limite_monitor = instante.astimezone(timezone.utc) - RETENCAO_MONITOR
-        return any(item.registrado_em <= limite for item in cadastro.checkins) or any(
+        atualizado_cenarios = cadastro.monitor.cenarios.atualizado_em
+        return bool(atualizado_cenarios and atualizado_cenarios <= limite_monitor) or any(
+            item.registrado_em <= limite for item in cadastro.checkins
+        ) or any(
             item.alerta.ocorrido_em <= limite_monitor for item in cadastro.monitor.eventos.values()
         ) or any(dia.primeiro_inicio <= limite_monitor for dia in cadastro.monitor.medicoes.values())
 
@@ -285,6 +309,9 @@ class BasePerfisLocal:
         cadastro = self.ler(usuario_id)
         if cadastro is None:
             return None, None
+        if self._referencia_checkins_cenarios is not None:
+            # O uso simulado tem seu relógio civil; o check-in pessoal mantém o instante de coleta.
+            referencia = self._referencia_checkins_cenarios().astimezone(referencia.tzinfo)
         resumo = {'status': 'sem_consentimento'}
         if cadastro.consentimento_checkins:
             resumo = resumir_checkins(
@@ -318,7 +345,9 @@ class BasePerfisLocal:
         try:
             fd = os.open(temporario, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8') as arquivo:
-                arquivo.write(cadastro.model_dump_json(indent=2) + '\n')
+                # Perfil legado permanece legível pelo backend anterior enquanto não tiver diário de cenários.
+                excluir = {'monitor': {'cenarios'}} if not cadastro.monitor.cenarios.atualizado_em else None
+                arquivo.write(cadastro.model_dump_json(indent=2, exclude=excluir) + '\n')
                 arquivo.flush()
                 os.fsync(arquivo.fileno())
             os.replace(temporario, caminho)
@@ -458,16 +487,19 @@ class BasePerfisLocal:
             monitor = cadastro.monitor
             if not monitor.autorizado or not cadastro.consentimentos.analisar_uso_android:
                 return False
-            existente = monitor.eventos.get(alerta.alerta_id)
+            self._atualizar_diario_cenarios(cadastro, instante)
+            diario = self._diario(cadastro)
+            existente = diario.eventos.get(alerta.alerta_id)
             if existente is not None and existente.alerta != alerta:
                 raise ValueError('O ID já pertence a um alerta diferente neste perfil.')
             if existente is None:
-                if not instante - RETENCAO_MONITOR < alerta.ocorrido_em <= instante:
+                relogio = self._relogio_cenarios() if self._relogio_cenarios else instante
+                if not relogio - RETENCAO_MONITOR < alerta.ocorrido_em <= relogio:
                     return False
-                if len(monitor.eventos) >= LIMITE_EVENTOS_MONITOR:
+                if len(diario.eventos) >= LIMITE_EVENTOS_MONITOR:
                     raise ValueError('O perfil atingiu o limite de eventos retidos do monitor.')
                 registro = RegistroMonitor(alerta=alerta, confirmado=confirmado)
-                monitor.eventos[alerta.alerta_id] = registro
+                diario.eventos[alerta.alerta_id] = registro
             else:
                 registro = existente
             rodada = RodadaMonitor(
@@ -496,14 +528,15 @@ class BasePerfisLocal:
         def alterar(cadastro: CadastroPerfil, _instante: datetime) -> bool:
             nonlocal compativel
             monitor = cadastro.monitor
-            registro = monitor.eventos.get(rodada.registro.alerta.alerta_id)
+            diario = self._diario(cadastro)
+            registro = diario.eventos.get(rodada.registro.alerta.alerta_id)
             if registro is None or monitor.revisao_historico != rodada.revisao_historico:
                 return False
 
             # Confere o contexto enviado sob a mesma trava usada para gravar a proposta.
             compativel = dias_repassados is None or (
                 self._repasse_monitor_vigente(cadastro, rodada)
-                and dias_confirmados(monitor, registro) == dias_repassados
+                and dias_confirmados(diario, registro) == dias_repassados
             )
             if registro.encaminhamento is not None:
                 return False
@@ -525,7 +558,8 @@ class BasePerfisLocal:
                 raise PermissionError('A autorização do monitor mudou.')
             if not cadastro.monitor.medicoes_autorizadas:
                 return False
-            registrado = acumular_janela(cadastro.monitor.medicoes, entrada)
+            self._atualizar_diario_cenarios(cadastro, _instante)
+            registrado = acumular_janela(self._diario(cadastro).medicoes, entrada)
             return registrado
 
         return self._editar(usuario_id, alterar) is not None and registrado
@@ -538,19 +572,20 @@ class BasePerfisLocal:
             return {}
         if para_acao and not cadastro.monitor.repasse_autorizado:
             return {}
-        return resumo_para_analise(cadastro.monitor.medicoes, entrada)
+        return resumo_para_analise(self._diario(cadastro).medicoes, entrada)
 
     def recorrencia_monitor(self, usuario_id: str, rodada: RodadaMonitor, *, para_acao: bool = False) -> int | None:
         cadastro = self.ler(usuario_id)
         if cadastro is None or not cadastro.consentimentos.analisar_uso_android:
             return None
         monitor = cadastro.monitor
-        registro = monitor.eventos.get(rodada.registro.alerta.alerta_id)
+        diario = self._diario(cadastro)
+        registro = diario.eventos.get(rodada.registro.alerta.alerta_id)
         if registro is None or not monitor.autorizado or monitor.revisao_historico != rodada.revisao_historico:
             return None
         if para_acao and not self._repasse_monitor_vigente(cadastro, rodada):
             return None
-        dias = dias_confirmados(monitor, registro)
+        dias = dias_confirmados(diario, registro)
         return dias if not para_acao or dias >= MINIMO_DIAS_RECORRENCIA else None
 
     def apresentar_pausa_demo(self, usuario_id: str, alerta_id: str, exibir: Callable[[str], None]) -> RegistroMonitor:

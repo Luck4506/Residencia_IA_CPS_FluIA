@@ -132,6 +132,7 @@ def executar_fluxo(
     perfis: ConsultaPerfis,
     revisar: Callable[[dict, dict, list[dict]], dict],
     exigir_busca_hibrida: bool = False,
+    registrar_contexto: bool = False,
 ) -> dict:
     """Recebe uma ocorrência, consulta a Ação quando permitido e registra a revisão."""
     resultado_analise = analisar_entrada(entrada, perfis)
@@ -211,6 +212,7 @@ def executar_fluxo(
     diagnostico = analista.completar_diagnostico(
         resultado_analise, entrada.dados_redes, confirmar_sinais=confirmar_sinais_para_parecer,
         medicoes_anteriores=medicoes_parecer, exigir_busca_hibrida=exigir_busca_hibrida,
+        fuso_observado=entrada.fuso, registrar_contexto=registrar_contexto,
     )['diagnostico']
     if diagnostico['status'] == 'confirmado':
         instante, bloqueio = bloqueio_atual(analise, perfis, agora)
@@ -282,6 +284,9 @@ def executar_fluxo(
         if resumo:
             diagnostico['checkins'] = resumo_exibivel(resumo, incluir_orientacao=not parecer_revogado)
         if parecer_revogado:
+            diagnostico.pop('sintese_validada', None)
+            if 'contexto_sintese' in diagnostico:
+                diagnostico['contexto_sintese']['checkins'] = {'status': 'autorizacao_alterada'}
             diagnostico.update(
                 texto=diagnostico_base['texto'], avaliacao_uso='inconclusivo',
                 llm={'status': 'dispensado'}, referencias_ctbia=[],

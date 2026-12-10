@@ -21,6 +21,14 @@ class FalhaOllama(RuntimeError):
     """O serviço ou a resposta da LLM está indisponível."""
 
 
+def endereco_ollama_local() -> str:
+    if os.environ.get('FLUIA_OLLAMA_CENARIOS') == 'validacao':
+        return 'http://127.0.0.1:21435'
+    if os.environ.get('FLUIA_OLLAMA_CENARIOS') == '1':
+        return 'http://127.0.0.1:21434'
+    return OLLAMA_LOCAL
+
+
 def formato_resposta(esquema: type[BaseModel], dados: dict) -> dict:
     """Restringe os IDs de citação às evidências recuperadas nesta consulta."""
     formato = esquema.model_json_schema()
@@ -69,6 +77,7 @@ def conferir_pesos_locais(cliente: Client, modelo: str) -> None:
 
 def responder_ollama(prompt: str, dados: dict, esquema: type[Resposta]) -> Resposta:
     modelo = os.getenv('OLLAMA_MODEL') or 'qwen2.5:3b'
+    host = endereco_ollama_local()
     formato = formato_resposta(esquema, dados)
     # O system prompt define a tarefa. A mensagem do usuário carrega os dados da rodada.
     mensagens = [
@@ -80,7 +89,7 @@ def responder_ollama(prompt: str, dados: dict, esquema: type[Resposta]) -> Respo
     ]
 
     try:
-        with Client(host=OLLAMA_LOCAL, timeout=180, trust_env=False) as cliente:
+        with Client(host=host, timeout=180, trust_env=False) as cliente:
             conferir_pesos_locais(cliente, modelo)
             resposta = cliente.chat(
                 model=modelo,
@@ -94,7 +103,7 @@ def responder_ollama(prompt: str, dados: dict, esquema: type[Resposta]) -> Respo
             raise FalhaOllama(f'O Ollama não encontrou o modelo {modelo}. Confira ollama list.') from erro
         raise FalhaOllama(f'O Ollama devolveu um erro HTTP ({erro.status_code}).') from erro
     except (ConnectionError, HTTPError, OSError) as erro:
-        raise FalhaOllama('Não foi possível acessar o Ollama local em 127.0.0.1:11434.') from erro
+        raise FalhaOllama(f'Não foi possível acessar o Ollama local em {host}.') from erro
     except ValueError as erro:
         raise FalhaOllama('O Ollama devolveu uma resposta inválida.') from erro
 

@@ -328,6 +328,18 @@ internal fun LocalHistorySection(model: LocalDemoViewModel) {
         TextButton(onClick = model::refresh, enabled = !model.busy) { Text("Atualizar histórico") }
         LocalFeedback(model)
     }
+    if (model.scenarioHistory.length() > 0) Panel {
+        Text("Histórico de cenários", style = MaterialTheme.typography.titleLarge)
+        Text("Estas rodadas usaram observações fictícias.")
+        for (index in 0 until model.scenarioHistory.length()) {
+            val item = model.scenarioHistory.getJSONObject(index)
+            val time = OffsetDateTime.parse(item.getString("data")).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+            val label = if (item.optString("tipo") == "monitor_foco") "Foco" else "Monitor"
+            val result = item.optString("revisao").takeUnless { it.isBlank() || it == "null" }
+                ?: item.optString("parecer").takeUnless { it.isBlank() || it == "null" } ?: "interrompida"
+            Text("$time · $label · $result")
+        }
+    }
 }
 
 @Composable

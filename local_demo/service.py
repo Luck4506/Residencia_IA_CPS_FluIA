@@ -21,6 +21,10 @@ from .occurrence import PedidoAnalise, ocorrencia
 from .signals import preparar_sinais
 
 
+def agora_utc():
+    return datetime.now(timezone.utc)
+
+
 class DadosLocais(BaseModel):
     model_config = ConfigDict(strict=True, extra='forbid', hide_input_in_errors=True)
 
@@ -110,7 +114,7 @@ def configurar(base, usuario: str, dados: Configuracao) -> None:
     base.gravar(cadastro, atualizar_consentimentos=atualizar_consentimentos)
 
 
-def estado(base, usuario: str, fuso: str) -> dict:
+def estado(base, usuario: str, fuso: str, *, incluir_cenarios: bool = False) -> dict:
     conferir_fuso(fuso)
     cadastro = base.ler(usuario)
     if cadastro is None:
@@ -151,20 +155,27 @@ def estado(base, usuario: str, fuso: str) -> dict:
              'minutos_estimados': sum(app.primeiro_plano_ms for app in dia.apps.values()) / 60_000}
             for dia in sorted(cadastro.monitor.medicoes.values(), key=lambda item: item.ultimo_fim, reverse=True)[:7]
         ],
-        'historico': [
-            {
-                'data': item.alerta.ocorrido_em.isoformat(),
-                'tipo': item.alerta.tipo,
-                'revisao': item.revisao,
-                'parecer': item.parecer,
-                'estado_proposta': item.estado_proposta,
-                'execucao': item.execucao,
-                'encaminhamento': item.encaminhamento,
-                'confirmado': item.confirmado,
-                'adesao': item.adesao,
-            } for item in itens
-        ],
+        'historico': projetar_historico(itens),
+        **({'historico_cenarios': projetar_historico(sorted(
+            cadastro.monitor.cenarios.eventos.values(), key=lambda item: item.alerta.ocorrido_em, reverse=True,
+        ))} if incluir_cenarios else {}),
     }
+
+
+def projetar_historico(itens) -> list[dict]:
+    return [
+        {
+            'data': item.alerta.ocorrido_em.isoformat(),
+            'tipo': item.alerta.tipo,
+            'revisao': item.revisao,
+            'parecer': item.parecer,
+            'estado_proposta': item.estado_proposta,
+            'execucao': item.execucao,
+            'encaminhamento': item.encaminhamento,
+            'confirmado': item.confirmado,
+            'adesao': item.adesao,
+        } for item in itens
+    ]
 
 
 def analisar(
@@ -183,13 +194,13 @@ def analisar_monitor(
     base, usuario: str, pedido: PedidoMonitor, *, tentativas: TentativasMonitor,
     analista: AgenteAnalista, propor=propor_com_rag, simulado: bool = False,
     teste_monitor: bool = False, dados_redes_teste: dict | None = None,
+    agora=agora_utc, cenario: bool = False,
 ) -> dict:
     perfil = base.ler(usuario)
     if perfil is None or not (
         perfil.consentimentos.analisar_uso_android and perfil.consentimentos.monitorar_uso_android
     ):
         raise PermissionError('O perfil precisa autorizar monitor e análise.')
-    agora = lambda: datetime.now(timezone.utc)
     instante = agora()
     entrada = pedido.para_ocorrencia(
         usuario, instante, minutos=perfil.monitor_intervalo_min, teste=teste_monitor, simulado=simulado,
@@ -204,11 +215,14 @@ def analisar_monitor(
         return {
             'protocol_version': 3, 'requestId': pedido.requestId, 'status': 'no_suggestion',
             'reason_code': motivo, 'suggestions': [], 'simulado': simulado, 'teste_monitor': teste_monitor,
+            **({'silencio_no_relogio_teste': motivo == 'bloqueado_por_limitacao_do_usuario'} if cenario else {}),
         }
 
     dados_teste = dados_redes_teste if teste_monitor else None
-    entrada.dados_redes = preparar_sinais(perfil, entrada, pedido.pielot_android, dados_teste=dados_teste)
-    resposta = concluir_analise(base, entrada, agora, analista, propor, simulado=simulado)
+    entrada.dados_redes = preparar_sinais(
+        perfil, entrada, pedido.pielot_android, dados_teste=dados_teste, exigir_personalizacao=cenario,
+    )
+    resposta = concluir_analise(base, entrada, agora, analista, propor, simulado=simulado, cenario=cenario)
     return {**resposta, 'teste_monitor': teste_monitor, 'redes_simuladas': dados_teste is not None}
 
 
@@ -216,13 +230,13 @@ def analisar_foco(
     base, usuario: str, pedido: PedidoFoco, *, tentativas: TentativasFoco,
     analista: AgenteAnalista, propor=propor_com_rag, teste_monitor: bool = False,
     simulado: bool = False, dados_redes_teste: dict | None = None,
+    agora=agora_utc, cenario: bool = False, cenario_encerrado: bool = False,
 ) -> dict:
     perfil = base.ler(usuario)
     if perfil is None or not perfil.consentimentos.analisar_uso_android:
         raise PermissionError('O perfil precisa autorizar análise de uso.')
-    agora = lambda: datetime.now(timezone.utc)
     instante = agora()
-    entrada = pedido.para_ocorrencia(usuario, instante, simulado=simulado)
+    entrada = pedido.para_ocorrencia(usuario, instante, simulado=simulado, cenario_encerrado=cenario_encerrado)
     motivo = None
     if perfil.silencio and perfil.silencio.vigente(instante):
         motivo = 'bloqueado_por_limitacao_do_usuario'
@@ -234,22 +248,37 @@ def analisar_foco(
         return {
             'protocol_version': 3, 'requestId': pedido.requestId, 'status': 'no_suggestion',
             'reason_code': motivo, 'suggestions': [], 'simulado': simulado, 'teste_monitor': teste_monitor,
+            **({'silencio_no_relogio_teste': motivo == 'bloqueado_por_limitacao_do_usuario'} if cenario else {}),
         }
 
     dados_teste = dados_redes_teste if teste_monitor else None
-    entrada.dados_redes = preparar_sinais(perfil, entrada, pedido.pielot_android, dados_teste=dados_teste)
-    resposta = concluir_analise(base, entrada, agora, analista, propor, simulado=simulado)
+    entrada.dados_redes = preparar_sinais(
+        perfil, entrada, pedido.pielot_android, dados_teste=dados_teste, exigir_personalizacao=cenario,
+    )
+    resposta = concluir_analise(base, entrada, agora, analista, propor, simulado=simulado, cenario=cenario)
     return {**resposta, 'teste_monitor': teste_monitor, 'redes_simuladas': dados_teste is not None}
 
 
-def concluir_analise(base, entrada, agora, analista, propor, *, simulado: bool) -> dict:
+def concluir_analise(base, entrada, agora, analista, propor, *, simulado: bool, cenario: bool = False) -> dict:
     evento = entrada.alerta.evento_aplicativo
     tipo = evento.tipo if evento else entrada.alerta.script_origem
     automatica = tipo in {TIPO_MONITOR, TIPO_FOCO}
+    chamadas = {}
+
+    def consultar_acao(diagnostico):
+        chamadas['acao'] = True
+        proposta, trechos, motivo = propor(diagnostico)
+        chamadas['trechos_acao'] = len(trechos)
+        return proposta, trechos, motivo
+
+    def revisar(analise, proposta, trechos):
+        chamadas['revisor'] = True
+        return revisar_orientacao(analista, analise, proposta, trechos)
+
     resultado = executar_fluxo(
-        entrada, agora=agora, analista=analista, propor=propor, perfis=base,
-        exigir_busca_hibrida=automatica,
-        revisar=lambda analise, proposta, trechos: revisar_orientacao(analista, analise, proposta, trechos),
+        entrada, agora=agora, analista=analista, propor=consultar_acao if cenario else propor, perfis=base,
+        exigir_busca_hibrida=automatica, registrar_contexto=cenario,
+        revisar=revisar,
     )
     if resultado.get('status') == 'rejeitado':
         raise ValueError('Ocorrência incompatível com o histórico.')
@@ -293,7 +322,31 @@ def concluir_analise(base, entrada, agora, analista, propor, *, simulado: bool) 
         elif motivo == 'encerrar_sem_proposta' and tipo == 'limite_diario_app':
             motivo = 'agregado_inconclusivo'
 
+    detalhes = {}
+    if cenario:
+        campos_sinais = ('status', 'modelo', 'data_prevista', 'previsao_minutos', 'classe_heuristica', 'motivo')
+        detalhes['diagnostico_teste'] = {
+            'analista': diagnostico['status'],
+            'sintese_ollama': diagnostico['llm']['status'],
+            'sintese_validada': diagnostico.get('sintese_validada'),
+            'motivo_encaminhamento': diagnostico.get('motivo_encaminhamento'),
+            'avaliacao_uso': diagnostico['avaliacao_uso'],
+            'trechos_analista': len(diagnostico['fontes_recuperadas']),
+            'contexto_sintese': diagnostico.get('contexto_sintese'),
+            'dias_historico_enviados_sintese': diagnostico.get('dias_historico_enviados_sintese', 0),
+            'acao': chamadas.get('acao', False),
+            'trechos_acao': chamadas.get('trechos_acao'),
+            'revisor': chamadas.get('revisor', False),
+            'revisao': revisao.get('decisao'),
+            'codigo_revisao': revisao.get('codigo'),
+            'modelos': {
+                nome: {campo: sinal[campo] for campo in campos_sinais if campo in sinal}
+                for nome, sinal in diagnostico['previsoes'].items()
+            },
+        }
+
     return {
+        **detalhes,
         'protocol_version': 3, 'requestId': entrada.alerta_id, 'status': estado_analise,
         'reason_code': motivo, 'suggestions': sugestoes, 'simulado': simulado,
         'sinais': {nome: sinal['status'] for nome, sinal in diagnostico['previsoes'].items()},

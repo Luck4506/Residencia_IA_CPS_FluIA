@@ -93,9 +93,11 @@ def propor_com_rag(entrada: dict, *, orientacao: bool = True) -> tuple[dict | No
     """Usa a recuperação e a decisão publicadas, delegando a revisão ao Analista."""
     # O SDK da Ação escolhe o endereço do Ollama ao ser importado.
     # Um processo separado fixa o destino sem mudar a configuração de outros chamadores.
+    from agente_analista.ollama_local import endereco_ollama_local
+
     ambiente = {
         **os.environ,
-        'OLLAMA_HOST': 'http://127.0.0.1:11434',
+        'OLLAMA_HOST': endereco_ollama_local(),
         'NO_PROXY': '*',
         'no_proxy': '*',
         'HF_HUB_OFFLINE': '1',
@@ -147,10 +149,10 @@ def consulta_tecnica_do_card(tipo: str | None):
 
 def consultar_no_processo(entrada: dict, raiz: str, indice: Path, *, orientacao: bool = False) -> tuple:
     # A assinatura mantém raiz para chamadas antigas do worker. Os imports usam o pacote.
-    from agente_analista.ollama_local import Client, OLLAMA_LOCAL, conferir_pesos_locais
+    from agente_analista.ollama_local import Client, conferir_pesos_locais, endereco_ollama_local
 
     modelo = os.getenv('OLLAMA_MODEL') or 'qwen2.5:3b'
-    with Client(host=OLLAMA_LOCAL, trust_env=False) as cliente:
+    with Client(host=endereco_ollama_local(), trust_env=False) as cliente:
         conferir_pesos_locais(cliente, modelo)
 
     from agente_acao.decisor import MotorDecisao

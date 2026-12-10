@@ -34,7 +34,7 @@ PielotAndroid = HistoricoPielot | PielotIndisponivel
 
 def preparar_sinais(
     perfil: CadastroPerfil, entrada: EntradaMonitor, pielot: PielotAndroid | None,
-    *, dados_teste: dict | None = None,
+    *, dados_teste: dict | None = None, exigir_personalizacao: bool = False,
 ) -> dict:
     if dados_teste is not None:
         return dados_teste
@@ -55,7 +55,9 @@ def preparar_sinais(
         # Somente respostas da mesma data e do mesmo fuso, registradas até a observação.
         # As métricas de app/foco do monitor são recortes e não substituem as da POC.
         medidas = {}
-        if perfil.consentimento_checkins:
+        # Nos cenários, um autorrelato só pode entrar pelo cadastro e com
+        # autorização para personalizar. O relógio do cenário não retima o check-in.
+        if perfil.consentimento_checkins and (perfil.personalizacao_checkins or not exigir_personalizacao):
             for item in perfil.checkins:
                 if item.fuso != entrada.fuso or not _ja_registrado(item.registrado_em, instante, dia, item.fuso):
                     continue

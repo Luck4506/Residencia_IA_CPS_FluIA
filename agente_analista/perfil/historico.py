@@ -96,6 +96,29 @@ class RegistroMonitor(DadosMonitor):
         return self
 
 
+class DiarioCenarios(DadosMonitor):
+    """Somente observações simuladas. As autorizações ficam no histórico do cadastro."""
+
+    medicoes: dict[str, DiaMedido] = Field(default_factory=dict, max_length=MAX_DIAS_GUARDADOS)
+    eventos: dict[IdAlerta, RegistroMonitor] = Field(default_factory=dict, max_length=LIMITE_EVENTOS_MONITOR)
+    atualizado_em: Instante | None = None
+
+    @model_validator(mode='after')
+    def conferir_origem(self):
+        if any(chave != item.alerta.alerta_id or item.alerta.origem != 'SIMULATED'
+               for chave, item in self.eventos.items()) or any(
+            item.origem != 'SIMULATED' for item in self.medicoes.values()
+        ):
+            raise ValueError('O diário de cenários aceita apenas ocorrências fictícias.')
+        if (self.eventos or self.medicoes) and self.atualizado_em is None:
+            raise ValueError('A retenção do diário exige a data real de atualização.')
+        return self
+
+    def expirar_janelas(self, limite: datetime) -> None:
+        self.eventos = {chave: item for chave, item in self.eventos.items() if item.alerta.ocorrido_em > limite}
+        self.medicoes = {chave: dia for chave, dia in self.medicoes.items() if dia.primeiro_inicio > limite}
+
+
 class HistoricoMonitor(DadosMonitor):
     autorizado: bool = False
     repasse_autorizado: bool = False
@@ -105,13 +128,15 @@ class HistoricoMonitor(DadosMonitor):
     revisao_repasse: Annotated[int, Field(ge=0)] = 0
     eventos: dict[IdAlerta, RegistroMonitor] = Field(default_factory=dict, max_length=LIMITE_EVENTOS_MONITOR)
 
+    cenarios: DiarioCenarios = Field(default_factory=DiarioCenarios, repr=False)
+
     @model_validator(mode='after')
     def conferir_autorizacao(self):
-        if not self.autorizado and (self.repasse_autorizado or self.eventos or self.medicoes_autorizadas):
+        if not self.autorizado and (self.repasse_autorizado or self.eventos or self.cenarios.eventos or self.medicoes_autorizadas):
             raise ValueError('O histórico de eventos do monitor exige autorização.')
         if any(chave != item.alerta.alerta_id for chave, item in self.eventos.items()):
             raise ValueError('A chave do evento precisa corresponder ao ID do alerta.')
-        if not self.medicoes_autorizadas and self.medicoes:
+        if not self.medicoes_autorizadas and (self.medicoes or self.cenarios.medicoes):
             raise ValueError('A guarda de medições exige autorização.')
         return self
 
@@ -121,6 +146,7 @@ class HistoricoMonitor(DadosMonitor):
             self.revisao_historico += 1
         if not permitir:
             self.medicoes.clear()
+            self.cenarios.medicoes.clear()
 
     def definir_repasse(self, permitir: bool) -> None:
         if self.repasse_autorizado != permitir:
@@ -128,7 +154,8 @@ class HistoricoMonitor(DadosMonitor):
             self.revisao_repasse += 1
 
     def limpar(self) -> None:
-        if self.eventos or self.medicoes:
+        if self.eventos or self.medicoes or self.cenarios.atualizado_em:
+            self.cenarios = DiarioCenarios()
             self.eventos.clear()
             self.medicoes.clear()
             self.revisao_historico += 1
@@ -138,6 +165,7 @@ class HistoricoMonitor(DadosMonitor):
             self.autorizado = permitir
             self.revisao_historico += 1
         if not permitir:
+            self.cenarios = DiarioCenarios()
             self.eventos.clear()
             self.definir_repasse(False)
             self.definir_medicoes(False)
@@ -159,7 +187,7 @@ class ConfirmacaoSintetica(DadosMonitor):
     relatorio_uso: dict
 
 
-def dias_confirmados(historico: HistoricoMonitor, registro: RegistroMonitor) -> int:
+def dias_confirmados(historico: HistoricoMonitor | DiarioCenarios, registro: RegistroMonitor) -> int:
     if not registro.confirmado or not registro.alerta.pacote or not registro.alerta.origem:
         return 0
     alerta = registro.alerta

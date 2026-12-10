@@ -62,7 +62,7 @@ internal fun LocalMonitorCard(openGoals: () -> Unit) {
     val suggestion by LocalAdvice.card.collectAsState()
     suggestion?.let { card ->
         AgentSuggestionCard(
-            suggestion = card, onOpenGoals = openGoals, onDismiss = { LocalAdvice.dismiss(context) },
+            suggestion = card, onOpenGoals = openGoals, onDismiss = { LocalAdvice.dismissAndroidAdvice(context) },
             onNotify = {}, onAskApply = {},
         )
     }

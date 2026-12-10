@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
                     chatViewModel.refreshDeveloperRole()
                     if (localDemo == null) FocusMonitorBootstrap.startOnAppOpen(this@MainActivity)
                     else if (accessStatus != UsageAccessStatus.GRANTED) {
-                        LocalAdvice.dismiss(this@MainActivity)
+                        LocalAdvice.dismissAndroidAdvice(this@MainActivity)
                         LocalMonitor.stop(this@MainActivity, "Acesso ao uso indisponível. Autorize e inicie novamente.")
                     }
                 }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.provider.Settings
 import com.fluia.fluiagent.recommendations.configuresNotifications
+import com.fluia.fluiagent.BuildConfig
 import com.fluia.fluiagent.localdemo.LocalAdvice
 import com.fluia.fluiagent.localdemo.LocalDemoViewModel
 import android.os.SystemClock
@@ -153,7 +154,8 @@ fun FluiaApp(
     localDemo: LocalDemoViewModel? = null,
 ) {
     // Estado do protótipo restaurável em rotação, sem armazenar perfil pessoal em disco.
-    var page by rememberSaveable { mutableStateOf(if (!sessionEntered) "login" else if (initialPage == "main") "profile" else initialPage) }
+    val entryPage = if (!sessionEntered) "login" else if (initialPage == "main") "profile" else initialPage
+    var page by rememberSaveable { mutableStateOf(entryPage) }
     var editProfile by rememberSaveable { mutableStateOf(false) }
     var appliedMode by rememberSaveable { mutableStateOf(realMode) }
     var confirmClearUsage by rememberSaveable { mutableStateOf(false) }
@@ -171,7 +173,7 @@ fun FluiaApp(
     val context = LocalContext.current
     LaunchedEffect(page, tab, realMode) { contentScroll.scrollTo(0) }
     LaunchedEffect(page) {
-        if (page == "main" || page == "profile_context") localDemo?.refresh()
+        if (page == "main" || page == "profile_context" || page == "scenarios") localDemo?.refresh()
     }
     // A troca de modo nasce na tela secreta. Aqui só descartamos a consulta anterior.
     LaunchedEffect(realMode) {
@@ -277,10 +279,13 @@ fun FluiaApp(
     )
     // O link carrega apenas IDs. O conteúdo é lido do armazenamento da conta atual.
     val localCard by LocalAdvice.card.collectAsState()
-    val requestedLocal = localCard?.takeIf {
-        localDemo != null && accessStatus == UsageAccessStatus.GRANTED &&
-            requestedSuggestionScope == LocalAdvice.SCOPE && it.id == requestedSuggestionId
-    }
+    val scenarioCard by LocalAdvice.scenarioCard.collectAsState()
+    val requestedLocal = when {
+        localDemo == null -> null
+        BuildConfig.LOCAL_SCENARIOS && requestedSuggestionScope == LocalAdvice.SCENARIO_SCOPE -> scenarioCard
+        requestedSuggestionScope == LocalAdvice.SCOPE && accessStatus == UsageAccessStatus.GRANTED -> localCard
+        else -> null
+    }?.takeIf { it.id == requestedSuggestionId }
     val requestedSuggestion = requestedLocal ?: recommendations?.suggestions?.firstOrNull {
         it.id == requestedSuggestionId && requestedSuggestionScope == profileScope && model.firebaseSignedIn
     }
@@ -290,6 +295,7 @@ fun FluiaApp(
             title = { Text(requestedSuggestion.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (requestedSuggestionScope == LocalAdvice.SCENARIO_SCOPE) Text("Telemetria fictícia")
                     Text(requestedSuggestion.body)
                     if (requestedSuggestion.motivo.isNotBlank()) Text(requestedSuggestion.motivo)
                     if (requestedSuggestion.chunkIds.isNotEmpty())
@@ -297,7 +303,12 @@ fun FluiaApp(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { page = "main"; tab = 0; onSuggestionOpened() }) { Text("Ver sugestões no início") }
+                val scenarioCard = requestedSuggestionScope == LocalAdvice.SCENARIO_SCOPE
+                TextButton(onClick = {
+                    page = if (scenarioCard) "scenarios" else "main"
+                    tab = 0
+                    onSuggestionOpened()
+                }) { Text(if (scenarioCard) "Ver cenário" else "Ver sugestões no início") }
             },
             dismissButton = { TextButton(onClick = onSuggestionOpened) { Text("Fechar") } },
         )
@@ -552,6 +563,9 @@ fun FluiaApp(
                                             }
                                         } else null,
                                     )
+                                    if (BuildConfig.LOCAL_SCENARIOS && localDemo != null && tab == 0) {
+                                        TextButton(onClick = { page = "scenarios" }) { Text("Cenários") }
+                                    }
                                     if (localDemo != null && tab == 0) LocalAnalysisSection(
                                         localDemo, accessStatus,
                                         onCheckin = { page = "checkin" },
@@ -712,6 +726,9 @@ fun FluiaApp(
                                 },
                             )
                         }
+                    }
+                    "scenarios" -> if (BuildConfig.LOCAL_SCENARIOS && localDemo != null) {
+                        LocalScenariosPanel(localDemo) { page = "privacy" }
                     }
                     "profile_context" -> {
                         if (localDemo != null) LocalProfileContextSection(localDemo, onDone = ::back)

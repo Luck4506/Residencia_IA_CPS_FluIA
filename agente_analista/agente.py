@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from agente_analista.ollama_local import FalhaOllama, responder_ollama
 from agente_analista.rag.base import contexto_cientifico, prefixo_cientifico
 from agente_analista.perfil.checkins import sinais_para_parecer
+from agente_analista.perfil.rotina import contexto_horario_monitor
 from agente_analista.sinais.ferramentas import consultar_redes
 from agente_analista.perfil.contrato import consentimento_ativo, contexto_declarado, metas_do_evento
 from agente_analista.prompts import SYSTEM_PROMPT_DIAGNOSTICO
@@ -69,10 +70,14 @@ class Avaliacao(BaseModel):
     justificativa: TextoCurto
 
 
-def contexto_para_modelo(resultado: dict) -> dict:
+def contexto_para_modelo(resultado: dict, *, fuso: str | None = None) -> dict:
     analise = resultado['analise']
     perfil = analise['contexto']['perfil'].get('dados', {})
     evento = analise.get('evento_aplicativo') or {}
+    uso = analise['contexto']['uso_android']
+    horario = contexto_horario_monitor(analise, perfil, uso, fuso) if (
+        evento.get('tipo') == 'resumo_uso_janela' and fuso
+    ) else None
     return {
         # O resumo completo fica na saída local. A síntese seleciona os sinais autorizados.
         'diagnostico': {
@@ -86,7 +91,7 @@ def contexto_para_modelo(resultado: dict) -> dict:
             ],
             'preferencias': perfil.get('preferencias', []),
             'habitos_e_prioridades_declarados': perfil.get('habitos_uso', []),
-            **contexto_declarado(perfil, analise['contexto']['uso_android']),
+            **contexto_declarado(perfil, uso),
             'limitacoes': [
                 {campo: regra[campo] for campo in ('id', 'descricao')}
                 for regra in perfil.get('limitacoes', [])
@@ -94,6 +99,7 @@ def contexto_para_modelo(resultado: dict) -> dict:
         },
         # O campo histórico leva as evidências e a situação da recuperação.
         'ctbia': contexto_cientifico(evento, analise['script_origem']),
+        **({'horarios_observados_e_rotina': horario} if horario else {}),
     }
 
 
@@ -142,6 +148,8 @@ class AgenteAnalista:
         medicoes_anteriores: dict | None = None,
         confirmar_sinais: Callable[[dict], bool] | None = None,
         exigir_busca_hibrida: bool = False,
+        fuso_observado: str | None = None,
+        registrar_contexto: bool = False,
     ) -> dict:
         """Acrescenta a síntese ao diagnóstico calculado sobre a análise já iniciada."""
         if resultado['status'] == 'rejeitado':
@@ -175,7 +183,7 @@ class AgenteAnalista:
         ):
             return {'status': resultado['status'], 'diagnostico': diagnostico}
 
-        dados = contexto_para_modelo(resultado)
+        dados = contexto_para_modelo(resultado, fuso=fuso_observado)
         evidencia = dados['ctbia']
         por_id = {trecho['id']: trecho for trecho in evidencia['trechos']}
         diagnostico.update(
@@ -208,7 +216,30 @@ class AgenteAnalista:
         sinais = sinais_para_parecer(base.get('checkins', {}))
         if sinais and confirmar_sinais is not None and confirmar_sinais(sinais):
             dados['sinais_longitudinais_autorrelatados'] = sinais
+        if registrar_contexto:
+            checkins = base.get('checkins', {})
+            enviado = dados.get('sinais_longitudinais_autorrelatados')
+            diagnostico['contexto_sintese'] = {
+                'horario_habitual_dormir': dados['perfil']['horario_habitual_dormir_declarado'],
+                'horarios': dados.get('horarios_observados_e_rotina'),
+                'apps_estudo': dados['perfil']['apps_declarados_para_estudo'],
+                'apps_trabalho': dados['perfil']['apps_declarados_para_trabalho'],
+                'prioridades': dados['perfil']['habitos_e_prioridades_declarados'],
+                'preferencias': dados['perfil']['preferencias'],
+                'checkins': {
+                    'status': 'enviados' if enviado else (
+                        'sem_consentimento' if not checkins or checkins.get('status') == 'sem_consentimento' else (
+                            'personalizacao_desativada' if not checkins.get('personalizacao_autorizada')
+                            else 'sem_padrao_elegivel'
+                        )
+                    ),
+                    'indicadores_enviados': enviado or {},
+                },
+            }
         try:
+            diagnostico['dias_historico_enviados_sintese'] = len(
+                dados.get('resumo_dias_anteriores', {}).get('dias', [])
+            )
             resposta = self.responder(SYSTEM_PROMPT_DIAGNOSTICO, dados, Sintese)
             if not set(resposta.ids_ctbia).issubset(por_id):
                 raise FalhaOllama('A síntese citou trechos que não foram recuperados.')
@@ -239,6 +270,8 @@ class AgenteAnalista:
                 }
                 return {'status': resultado['status'], 'diagnostico': diagnostico}
             diagnostico['avaliacao_uso'] = resposta.avaliacao_uso
+            if registrar_contexto:
+                diagnostico['sintese_validada'] = sintese
             diagnostico['texto'] = base['texto'].replace(
                 '\nANÁLISE:\n', f'\nANÁLISE:\nSíntese: {sintese}\n\n', 1
             )

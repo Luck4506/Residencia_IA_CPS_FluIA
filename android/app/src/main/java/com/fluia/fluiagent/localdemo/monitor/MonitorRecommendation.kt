@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.time.Instant
 
 internal const val MONITOR_RECOMMENDATION = "/recommendations/local/monitor"
+internal const val FOCUS_RECOMMENDATION = "/recommendations/local/foco"
 internal const val MONITOR_KIND = "resumo_uso_janela"
 
 internal fun UsageWindow.payload(id: String, arm: MonitorArm) = JSONObject()
@@ -28,9 +29,11 @@ internal fun UsageWindow.payload(id: String, arm: MonitorArm) = JSONObject()
     .put("precisao", "android_events_estimated")
     .put("modo_teste", BuildConfig.LOCAL_MONITOR_CHECK)
 
-internal fun localAutomaticResponse(response: JSONObject, id: String): RecommendationsResult {
+internal fun localAutomaticResponse(response: JSONObject, id: String, scenario: Boolean = false): RecommendationsResult {
     val result = decodeRecommendationsResponse(response)
-    require(result.requestId == id && !response.getBoolean("simulado"))
+    require(!scenario || BuildConfig.LOCAL_SCENARIOS)
+    require(result.requestId == id && response.getBoolean("simulado") == scenario)
+    require(response.optBoolean("cenario") == scenario)
     require(response.getBoolean("teste_monitor") == BuildConfig.LOCAL_MONITOR_CHECK)
     return result
 }

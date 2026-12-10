@@ -103,6 +103,10 @@ class TentativasMonitor:
         self._lock = Lock()
         self._ultimos_fins: dict[str, datetime] = {}
 
+    def esquecer(self, usuario: str) -> None:
+        with self._lock:
+            self._ultimos_fins.pop(usuario, None)
+
     def reservar(self, usuario: str, entrada: EntradaMonitor, agora: datetime) -> bool:
         periodo = entrada.alerta.periodo_uso
         with self._lock:

@@ -7,6 +7,14 @@ test -s "$estado/bridge.key"
 porta=8766
 pacote=com.fluia.fluiagent.local
 case "${2:-}" in
+    --cenarios|--validacao-cenarios)
+        case "${ANDROID_SERIAL:-}" in
+            emulator-[0-9]*) ;;
+            *) printf '%s\n' 'Defina ANDROID_SERIAL para o AVD de cenários.' >&2; exit 2 ;;
+        esac
+        porta=28766
+        if [ "$2" = "--validacao-cenarios" ]; then porta=28767; fi
+        pacote=com.fluia.fluiagent.local.scenarios ;;
     --teste-monitor) porta=18766; pacote=com.fluia.fluiagent.local.monitorcheck ;;
     "") ;;
     *) exit 2 ;;

@@ -4,6 +4,7 @@ import android.content.Context
 import com.fluia.fluiagent.focus.FocusEvent
 import com.fluia.fluiagent.focus.FocusEventReader
 import com.fluia.fluiagent.focus.FocusSession
+import com.fluia.fluiagent.localdemo.monitor.FOCUS_RECOMMENDATION
 import com.fluia.fluiagent.localdemo.monitor.approvedLocalCard
 import com.fluia.fluiagent.localdemo.monitor.localAutomaticResponse
 import kotlinx.coroutines.CancellationException
@@ -43,11 +44,11 @@ internal class LocalFocusAnalysis(private val context: Context) {
             SignalInputs.addPielot(context, auth, json, session.updatedMs, zone)
             currentCoroutineContext().ensureActive()
             if (!LocalAdvice.eligible(context, auth) || zone != ZoneId.systemDefault()) return
-            val response = client.post("/recommendations/local/foco", auth.profile, json)
+            val response = client.analyze(FOCUS_RECOMMENDATION, auth.profile, json)
             currentCoroutineContext().ensureActive()
             val card = localAutomaticResponse(response, session.id).approvedLocalCard(FOCUS_KIND) ?: return
             if (zone != ZoneId.systemDefault() || !LocalAdvice.eligible(context, auth) ||
-                stillDistracting(session, neutral, current) != initial
+                !focusContinues(initial, stillDistracting(session, neutral, current))
             ) return
             LocalAdvice.publish(context, auth, card)
         } catch (cancelled: CancellationException) {
@@ -76,3 +77,5 @@ internal class LocalFocusAnalysis(private val context: Context) {
         }
     }
 }
+
+internal fun focusContinues(initial: FocusEvent, latest: FocusEvent?) = initial == latest

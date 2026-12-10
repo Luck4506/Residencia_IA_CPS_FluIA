@@ -53,7 +53,7 @@ internal object LocalMonitor {
     fun stop(context: Context, message: String = "Monitor desligado. Inicie novamente quando quiser.") {
         if (state.value.arm == null) return
         mutable.value = LocalMonitorState(message = message)
-        LocalAdvice.dismiss(context, MONITOR_KIND)
+        LocalAdvice.dismissAndroidAdvice(context, MONITOR_KIND)
         context.stopService(Intent(context, LocalUsageMonitorService::class.java))
     }
 

@@ -164,7 +164,7 @@ class LocalUsageMonitorService : Service() {
                 if (!LocalAdvice.eligible(this@LocalUsageMonitorService, auth) ||
                     chosen.zone != ZoneId.systemDefault()
                 ) return@withContext null
-                client.post(MONITOR_RECOMMENDATION, chosen.profile, payload)
+                client.analyze(MONITOR_RECOMMENDATION, chosen.profile, payload)
             } ?: return
             val returnedAt = SystemClock.elapsedRealtime()
             if (!scope.isActive || !canDeliver(chosen, window) || !LocalAdvice.eligible(this, auth)) return
@@ -228,7 +228,7 @@ class LocalUsageMonitorService : Service() {
         pending?.cancel()
         scope.cancel()
         arm?.let { LocalMonitor.finish(it, "Monitor encerrado. Inicie novamente para retomar.") }
-        LocalAdvice.dismiss(this, MONITOR_KIND)
+        LocalAdvice.dismissAndroidAdvice(this, MONITOR_KIND)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

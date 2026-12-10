@@ -2,6 +2,8 @@ package com.fluia.fluiagent.localdemo
 
 import android.content.Context
 import com.fluia.fluiagent.BuildConfig
+import com.fluia.fluiagent.localdemo.monitor.FOCUS_RECOMMENDATION
+import com.fluia.fluiagent.localdemo.monitor.MONITOR_RECOMMENDATION
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -13,6 +15,11 @@ internal class LocalDemoClient(private val context: Context) {
     private val keyFile = File(context.noBackupFilesDir, "fluia-local-key")
 
     fun paired(): Boolean = keyFile.isFile
+
+    fun analyze(path: String, profileId: String, payload: JSONObject): JSONObject {
+        require(path == MONITOR_RECOMMENDATION || path == FOCUS_RECOMMENDATION)
+        return post(path, profileId, payload)
+    }
 
     fun post(path: String, profileId: String, payload: JSONObject = JSONObject()): JSONObject {
         check(BuildConfig.LOCAL_DEMO)

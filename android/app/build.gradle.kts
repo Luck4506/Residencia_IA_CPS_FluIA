@@ -1,4 +1,5 @@
 import java.net.URI
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -6,18 +7,27 @@ plugins {
 }
 
 // Variante explícita de debug. O APK local tem armazenamento e ID próprios.
-val localDemo = providers.gradleProperty("fluiaLocalDemo").orNull == "true"
+val studioScenarios = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
+    .map { contents -> Properties().apply { load(contents.reader()) }.getProperty("fluiaCenarios") == "true" }
+val scenarios = providers.gradleProperty("fluiaCenarios").map { it == "true" }
+    .orElse(studioScenarios).getOrElse(false)
+val localDemo = scenarios || providers.gradleProperty("fluiaLocalDemo").orNull == "true"
 val monitorCheck = providers.gradleProperty("fluiaMonitorCheck").orNull == "true"
-require(!monitorCheck || localDemo) { "fluiaMonitorCheck requer fluiaLocalDemo=true." }
+require(!monitorCheck || (localDemo && !scenarios)) {
+    "fluiaMonitorCheck requer fluiaLocalDemo=true e é incompatível com fluiaCenarios."
+}
 
 // Configuração de build, nunca credenciais. O padrão preserva o emulador local.
-val chatEndpoint = providers.gradleProperty("fluiaChatUrl")
-    .getOrElse("http://10.0.2.2:8765/chat")
+val scenarioValidation = scenarios && providers.gradleProperty("fluiaCenariosValidacao").orNull == "true"
+val scenarioPort = if (scenarioValidation) 28767 else 28766
+val defaultChatEndpoint = "http://10.0.2.2:8765/chat"
+val chatEndpoint = if (scenarios) "http://127.0.0.1:$scenarioPort/chat" else
+    providers.gradleProperty("fluiaChatUrl").getOrElse(defaultChatEndpoint)
 val chatUri = URI(chatEndpoint)
 require(chatUri.host != null && chatUri.userInfo == null &&
     chatUri.rawQuery == null && chatUri.rawFragment == null &&
     chatEndpoint.none { it == '\"' || it == '\\' || it.isWhitespace() } &&
-    (chatUri.scheme == "https" || chatEndpoint == "http://10.0.2.2:8765/chat")) {
+    (chatUri.scheme == "https" || chatEndpoint == defaultChatEndpoint || scenarios)) {
     "fluiaChatUrl deve ser HTTPS sem credenciais/query/fragmento, ou o endpoint padrão do emulador."
 }
 
@@ -44,8 +54,15 @@ android {
         applicationId = "com.fluia.fluiagent"
         buildConfigField("boolean", "LOCAL_DEMO", "$localDemo")
         buildConfigField("boolean", "LOCAL_MONITOR_CHECK", "$monitorCheck")
-        buildConfigField("int", "LOCAL_DEMO_PORT", if (monitorCheck) "18766" else "8766")
+        buildConfigField("boolean", "LOCAL_SCENARIOS", "$scenarios")
+        val localPort = when {
+            scenarios -> scenarioPort.toString()
+            monitorCheck -> "18766"
+            else -> "8766"
+        }
+        buildConfigField("int", "LOCAL_DEMO_PORT", localPort)
         manifestPlaceholders["fluiaAppLabel"] = when {
+            scenarios -> "FluIA para testes"
             monitorCheck -> "FluIA Monitor Teste"
             localDemo -> "FluIA Local"
             else -> "@string/app_name"
@@ -75,7 +92,11 @@ android {
 
     buildTypes {
         debug {
-            if (localDemo) applicationIdSuffix = if (monitorCheck) ".local.monitorcheck" else ".local"
+            if (localDemo) applicationIdSuffix = when {
+                scenarios -> ".local.scenarios"
+                monitorCheck -> ".local.monitorcheck"
+                else -> ".local"
+            }
         }
         release {
             optimization {

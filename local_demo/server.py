@@ -21,6 +21,10 @@ from agente_analista.perfil.cadastro import BasePerfisLocal, campos_unicos, vali
 from .focus import PedidoFoco, TentativasFoco
 from .monitor import PedidoMonitor, TentativasMonitor
 from .occurrence import PedidoAnalise
+from .scenarios import (
+    Cenarios, FOCO, MONITOR, PORTA_CENARIOS, PORTA_VALIDACAO, PrepararCenario,
+    agora_cenarios, referencia_checkins_cenarios,
+)
 from .service import (
     Checkin, Configuracao, Preferencias, analisar, analisar_foco, analisar_monitor, configurar, estado,
 )
@@ -54,13 +58,28 @@ def segredo_local(diretorio: Path) -> str:
 
 def criar_servidor(
     diretorio: Path, *, porta: int = PORTA, analista=None, propor=None,
-    simulado=False, teste_monitor=False, dados_redes_teste=None,
+    simulado=False, teste_monitor=False, dados_redes_teste=None, cenarios=False,
 ):
+    if cenarios and (simulado or teste_monitor or dados_redes_teste is not None or propor is not None or
+                     analista is not None or porta not in (0, PORTA_CENARIOS, PORTA_VALIDACAO)):
+        raise ValueError('O servidor de cenários exige o pipeline real e uma porta isolada.')
     chave = segredo_local(diretorio)
     base = BasePerfisLocal(diretorio / 'perfis')
     analista = analista or AgenteAnalista()
     tentativas = TentativasMonitor()
     tentativas_foco = TentativasFoco()
+    if cenarios:
+        base_cenarios = BasePerfisLocal(
+            base.diretorio, relogio_cenarios=agora_cenarios,
+            referencia_checkins_cenarios=referencia_checkins_cenarios,
+        )
+        testes = Cenarios(base)
+        tentativas_cenarios = TentativasMonitor()
+        tentativas_foco_cenarios = TentativasFoco()
+    def limpar_tentativas_cenarios(usuario):
+        tentativas_cenarios.esquecer(usuario)
+        tentativas_foco_cenarios.esquecer(usuario)
+
     opcoes = {'propor': propor} if propor is not None else {}
 
     class Handler(BaseHTTPRequestHandler):
@@ -80,8 +99,32 @@ def criar_servidor(
             self.end_headers()
             self.wfile.write(corpo)
 
+        def dispatch_cenario(self, usuario, dados):
+            if self.path == '/local/cenarios/preparar':
+                return testes.preparar(usuario, PrepararCenario.model_validate(dados))
+            if self.path == '/local/cenarios/reset' and not dados:
+                return testes.reset(usuario, limpar_tentativas_cenarios)
+            if self.path in (FOCO, MONITOR) and dados.pop('cenario', None) is True:
+                def executar(cenario, relogio):
+                    if cenario.rota == FOCO:
+                        return analisar_foco(
+                            base_cenarios, usuario, PedidoFoco.model_validate(dados),
+                            tentativas=tentativas_foco_cenarios, analista=analista, simulado=True,
+                            agora=relogio, cenario=True, cenario_encerrado=cenario.encerrado,
+                        )
+                    return analisar_monitor(
+                        base_cenarios, usuario, PedidoMonitor.model_validate(dados),
+                        tentativas=tentativas_cenarios, analista=analista, simulado=True,
+                        agora=relogio, cenario=True,
+                    )
+
+                return testes.analisar(usuario, self.path, dados, executar)
+            return None
+
         def dispatch(self, dados):
             usuario = validar_id(dados.pop('perfilId', ''))
+            if self.path.startswith('/local/cenarios/') or 'cenario' in dados:
+                return self.dispatch_cenario(usuario, dados) if cenarios else None
             if self.path == '/local/configuracao':
                 configurar(base, usuario, Configuracao.model_validate(dados))
                 return {'salvo': True}
@@ -93,7 +136,7 @@ def criar_servidor(
             if self.path == '/local/estado' and set(dados) == {'fuso'}:
                 if not isinstance(dados['fuso'], str):
                     raise ValueError('Fuso inválido.')
-                return estado(base, usuario, dados['fuso'])
+                return estado(base, usuario, dados['fuso'], incluir_cenarios=cenarios)
             if self.path == '/local/perfil/excluir' and not dados:
                 base.excluir(usuario)
                 return {'excluido': True}
@@ -159,12 +202,23 @@ def criar_servidor(
 def main():
     parser = argparse.ArgumentParser(description='FluIA Android local (127.0.0.1:8766).')
     parser.add_argument('--estado', type=Path, required=True, help='Diretório privado fora do repositório.')
+    parser.add_argument('--cenarios', action='store_true', help='Ativa os perfis e a porta da instalação Cenários.')
+    parser.add_argument('--validacao-cenarios', action='store_true', help='Usa portas da segunda instalação de teste.')
     args = parser.parse_args()
+    if args.validacao_cenarios and not args.cenarios:
+        parser.error('--validacao-cenarios requer --cenarios.')
     caminho = args.estado.absolute()
     if Path(__file__).resolve().parents[1] in caminho.resolve().parents:
         parser.error('Escolha um diretório de estado fora do repositório.')
-    with criar_servidor(caminho) as server:
-        print('FluIA Android local em http://127.0.0.1:8766', flush=True)
+    porta = PORTA
+    if args.cenarios:
+        raiz = Path.home() / '.local' / 'state' / 'fluia-cenarios'
+        if raiz.resolve() not in caminho.resolve().parents:
+            parser.error('Use um subdiretório privado de ~/.local/state/fluia-cenarios.')
+        os.environ['FLUIA_OLLAMA_CENARIOS'] = 'validacao' if args.validacao_cenarios else '1'
+        porta = PORTA_VALIDACAO if args.validacao_cenarios else PORTA_CENARIOS
+    with criar_servidor(caminho, porta=porta, cenarios=args.cenarios) as server:
+        print(f'FluIA Android local em http://127.0.0.1:{porta}', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
