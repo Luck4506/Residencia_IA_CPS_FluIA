@@ -60,6 +60,7 @@ class LocalDemoViewModel(application: Application) : AndroidViewModel(applicatio
     fun refresh() = execute(clearMessage = false) {
         val saved = withContext(Dispatchers.IO) { profiles.read()?.takeIf { it.completed } }
         if (saved != profile) {
+            LocalAdvice.configure(getApplication(), null, null)
             snapshot = null
             suggestion = null
         }
@@ -71,24 +72,33 @@ class LocalDemoViewModel(application: Application) : AndroidViewModel(applicatio
                 val preferences = LocalDemoSettings.decode(configured).preferences(saved)
                 if (listOf("preservar_mensagens", "manter_apps").any {
                         preferences.getBoolean(it) != configured.optBoolean(it)
-                    }
+                    } || (preferences.optJSONObject("questionario")?.let {
+                        val stored = configured.optJSONObject("questionario")
+                        it.keys().asSequence().any { key ->
+                            it.opt(key)?.toString() != stored?.opt(key)?.toString()
+                        }
+                    } == true)
                 ) {
                     withContext(Dispatchers.IO) { client.post("/local/preferencias", saved.id, preferences) }
                     snapshot = readState(saved.id)
                 } else snapshot = state
             } else snapshot = state
         }
+        LocalAdvice.configure(getApplication(), saved, settings)
     }
 
     internal fun saveSettings(value: LocalDemoSettings) = execute {
         val saved = readCompletedProfile()
-        if (value.analyze != settings.analyze || value.automatic != settings.automatic ||
-            value.action != settings.action || value.monitorInterval != settings.monitorInterval || value.quietHours() != settings.quietHours()
-        ) LocalMonitor.stop(getApplication(), "Preferências alteradas. Inicie o monitor novamente se desejar.")
+        if (value != settings) {
+            LocalMonitor.stop(getApplication(), "Preferências alteradas. Inicie o monitor novamente se desejar.")
+            LocalAdvice.configure(getApplication(), null, null)
+            if (!value.pielot || !value.analyze) SignalInputs.clear(getApplication())
+        }
         withContext(Dispatchers.IO) { client.post("/local/configuracao", saved.id, value.payload(saved)) }
         suggestion = null
         signals = null
         snapshot = readState(saved.id)
+        LocalAdvice.configure(getApplication(), saved, settings)
         status = "Preferências salvas."
     }
 
@@ -110,7 +120,11 @@ class LocalDemoViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     internal suspend fun deleteProfile(id: String) {
-        withContext(Dispatchers.Main.immediate) { LocalMonitor.stop(getApplication()) }
+        withContext(Dispatchers.Main.immediate) {
+            LocalMonitor.stop(getApplication())
+            LocalAdvice.configure(getApplication(), null, null)
+            SignalInputs.clear(getApplication())
+        }
         if (client.paired()) client.post("/local/perfil/excluir", id)
     }
 

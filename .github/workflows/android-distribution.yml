@@ -13,6 +13,8 @@ on:
       - 'android/**'
       - '.github/workflows/android-distribution.yml'
       - 'scripts/configure_distribution_github.py'
+      - 'scripts/gradle_ci.sh'
+      - 'scripts/test_gradle_ci.py'
 
 permissions:
   contents: read
@@ -45,6 +47,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Cache public Gradle wrapper and Maven modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+          key: gradle-modules-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle/libs.versions.toml', 'android/settings.gradle.kts', 'android/build.gradle.kts', 'android/app/build.gradle.kts') }}
+          restore-keys: |
+            gradle-modules-${{ runner.os }}-
       - uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 17093898
@@ -73,14 +85,24 @@ jobs:
           target.write_bytes(base64.b64decode(os.environ['KEYSTORE_BASE64'], validate=True))
           target.chmod(0o600)
           PY
+      - name: Test dependency retry policy
+        run: python3 scripts/test_gradle_ci.py
       - name: Test, lint and build APK
         working-directory: android
         run: |
-          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+          bash ../scripts/gradle_ci.sh :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
             --no-daemon --no-configuration-cache \
             -PfluiaChatUrl="$FLUIA_CHAT_URL" \
             -PfluiaVersionCode="$((10000 + GITHUB_RUN_NUMBER))" \
             -PfluiaVersionName="1.1-ci.${GITHUB_RUN_NUMBER}"
+      - name: Preserve Gradle diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-diagnostics-${{ github.run_number }}
+          path: ${{ runner.temp }}/fluia-gradle-logs/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Verify signing identity and prepare release notes
         env:
           EXPECTED_SHA256: ${{ vars.FLUIA_SIGNING_SHA256 }}

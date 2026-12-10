@@ -4,10 +4,10 @@ A variante de teste usa as telas da `androidAPI` e instala o pacote separado `co
 
 ## Preparar e abrir
 
-Execute a partir da cópia `FluIA-Android-Local` na branch `trabalho/android-local-fluia`. Use o SDK Android já instalado, o JDK 25 e o cache local de embeddings `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`. O ambiente Python do Analista já preparado no Mac tem as dependências das duas RAGs.
+Execute a partir da cópia isolada `FluIA-Integracao-Local`, na branch `trabalho/fluia-local-monitor`. Use o SDK Android já instalado, o JDK 25 e o cache local de embeddings `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`. O ambiente Python do Analista já preparado no Mac tem as dependências das duas RAGs.
 
 ```sh
-cd /Users/lucasgoncalves/dev/FluIA-Android-Local
+cd ~/dev/FluIA-Integracao-Local
 git branch --show-current
 export FLUIA_PYTHON=/Users/lucasgoncalves/dev/FluIA-Analista/.venv/bin/python
 export ANDROID_HOME="$HOME/Library/Android/sdk"
@@ -42,7 +42,12 @@ fluia_backend_pid=$!
 Com o emulador ou aparelho de teste conectado, instale o APK e pareie essa instalação. Se houver mais de um dispositivo, selecione o ID mostrado por `adb devices -l` com `ANDROID_SERIAL`. A chave privada gerada pelo backend entra no diretório de dados sem backup do APK de teste.
 
 ```sh
-"$ANDROID_HOME/platform-tools/adb" devices -l
+"$ANDROID_HOME/emulator/emulator" -avd Medium_Phone_API_36.1 -port 5572 -no-snapshot-save &
+export ANDROID_SERIAL=emulator-5572
+"$ANDROID_HOME/platform-tools/adb" -s "$ANDROID_SERIAL" wait-for-device
+until [ "$("$ANDROID_HOME/platform-tools/adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do
+  sleep 2
+done
 "$ANDROID_HOME/platform-tools/adb" install -r android/app/build/outputs/apk/debug/app-debug.apk
 sh local_demo/pair-android.sh "$FLUIA_DEMO_ESTADO"
 "$ANDROID_HOME/platform-tools/adb" shell am start \
@@ -65,7 +70,9 @@ kill "$fluia_backend_pid"
 5. Em **Início → Analisar interrupções no estudo**, confirme que os últimos 30 minutos foram de estudo. A análise lê a janela pelo repositório Android e envia apenas o resumo do pacote escolhido. **Analisar meta diária do app** usa a janela civil de hoje. Os totais agregados do Android podem incluir uso fora da janela, então essa análise pode terminar inconclusiva.
 6. Uma orientação aparece em **Início** se a revisão confirmar pertinência, fundamento no trecho recuperado e respeito ao perfil. **Hábitos** exibe os desfechos quando o histórico está autorizado.
 
-A análise das metas é manual. O [monitor opcional](MONITOR.md) envia resumos periódicos após ativação explícita. O histórico do Mac guarda desfechos por até 30 dias e registra adesão como não verificada. O relatório de uso bruto fica em memória. O roteiro desta variante não mede as janelas e demais entradas exigidas pelos modelos Pielot e de sobrecarga. Quando autorizados, eles retornam que faltam dados e continuam fora da decisão de encaminhar. Excluir o perfil em **Privacidade** com o backend conectado também limpa os registros dessa instalação no Mac. Revogar a guarda de check-ins ou do histórico remove os respectivos registros ao salvar.
+As consultas manuais permanecem em **Início**. Os dois gatilhos automáticos compartilham o mesmo Analista local. Em **Metas**, configure e inicie uma sessão de foco. Ultrapassar o limite fora dos apps permitidos permite uma análise, se autorizada em **Privacidade**. O [monitor opcional](MONITOR.md) envia resumos periódicos mesmo sem meta, após ativação explícita. Um resumo aceitável ou um excesso sem contexto suficiente pode terminar sem orientação. O histórico do Mac guarda desfechos por até 30 dias e registra adesão como não verificada. Excluir o perfil com o backend conectado também limpa os registros dessa instalação no Mac. Revogar a guarda de check-ins ou do histórico remove os respectivos registros ao salvar.
+
+O APK padrão preserva cadastro, sugestões iniciais e foco em segundo plano da `androidAPI`. Durante uma sessão conectada com análise autorizada, o aviso de sugestão depende da revisão e da preferência do perfil. Sem análise remota, o monitor de foco continua oferecendo o aviso local do limite. Ele é compilado sem `-PfluiaLocalDemo=true`. Para testar o login Firebase de ponta a ponta, configure um projeto de teste e uma conta fictícia em vez de apontar para a homologação. A variante local funciona por pareamento via ADB, sem login ou configuração Firebase. O monitor periódico e a coleta Pielot desta integração pertencem à variante local.
 
 ## Rodar os testes HTTP
 
@@ -73,7 +80,7 @@ Depois de preparar o índice e iniciar o Ollama conforme acima:
 
 ```sh
 FLUIA_TESTAR_OLLAMA=1 \
-"$FLUIA_PYTHON" -B -m unittest -v local_demo.test_http
+"$FLUIA_PYTHON" -B -m unittest -v local_demo.test_http local_demo.test_focus local_demo.test_monitor
 ```
 
 Os testes usam perfis e coletas fictícios. O teste marcado com `FLUIA_TESTAR_OLLAMA` usa as duas recuperações reais e o Ollama local com uma ocorrência fictícia. Os outros casos controlam as respostas de síntese e revisão e usam evidência de teste. Essa simulação existe apenas no módulo de testes.

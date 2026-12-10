@@ -9,7 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.BuildConfig
-import com.fluia.fluiagent.recommendations.RemoteSuggestion
+import com.fluia.fluiagent.localdemo.LocalAdvice
 import com.fluia.fluiagent.usage.UsageAccessChecker
 import com.fluia.fluiagent.usage.UsageAccessStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +21,6 @@ internal class MonitorArm(val profile: String, val zone: ZoneId, val quiet: Quie
 internal data class LocalMonitorState(
     val arm: MonitorArm? = null,
     val message: String = "Monitor desligado.",
-    val card: RemoteSuggestion? = null,
     val signals: List<String> = emptyList(),
 )
 
@@ -52,9 +51,9 @@ internal object LocalMonitor {
     }
 
     fun stop(context: Context, message: String = "Monitor desligado. Inicie novamente quando quiser.") {
-        if (state.value.arm == null && state.value.card == null) return
+        if (state.value.arm == null) return
         mutable.value = LocalMonitorState(message = message)
-        context.getSystemService(NotificationManager::class.java).cancel(LocalMonitorNotifications.REVIEW)
+        LocalAdvice.dismiss(context, MONITOR_KIND)
         context.stopService(Intent(context, LocalUsageMonitorService::class.java))
     }
 
@@ -64,14 +63,6 @@ internal object LocalMonitor {
 
     fun status(arm: MonitorArm, message: String, signals: List<String> = state.value.signals) {
         if (current(arm)) mutable.value = state.value.copy(message = message, signals = signals)
-    }
-
-    fun approved(arm: MonitorArm, card: RemoteSuggestion) {
-        if (current(arm)) mutable.value = state.value.copy(card = card)
-    }
-
-    fun dismiss() {
-        mutable.value = state.value.copy(card = null)
     }
 
     fun usageGranted(context: Context) = UsageAccessChecker(context).checkAccess() == UsageAccessStatus.GRANTED

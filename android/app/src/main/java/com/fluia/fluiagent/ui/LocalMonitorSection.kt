@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.fluia.fluiagent.BuildConfig
 import com.fluia.fluiagent.localdemo.LocalDemoViewModel
+import com.fluia.fluiagent.localdemo.LocalAdvice
 import com.fluia.fluiagent.localdemo.monitor.LocalMonitor
 import com.fluia.fluiagent.usage.UsageAccessStatus
 
@@ -57,10 +58,11 @@ internal fun LocalMonitorControls(model: LocalDemoViewModel, access: UsageAccess
 
 @Composable
 internal fun LocalMonitorCard(openGoals: () -> Unit) {
-    val state by LocalMonitor.state.collectAsState()
-    state.card?.let { card ->
+    val context = LocalContext.current
+    val suggestion by LocalAdvice.card.collectAsState()
+    suggestion?.let { card ->
         AgentSuggestionCard(
-            suggestion = card, onOpenGoals = openGoals, onDismiss = LocalMonitor::dismiss,
+            suggestion = card, onOpenGoals = openGoals, onDismiss = { LocalAdvice.dismiss(context) },
             onNotify = {}, onAskApply = {},
         )
     }

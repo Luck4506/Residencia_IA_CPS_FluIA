@@ -10,9 +10,14 @@ def prever_com_pielot(entradas):
     if not isinstance(dados, dict):
         return {'status': 'indisponivel', 'motivo': 'O histórico Pielot deve vir em um objeto.'}
     try:
-        from agente_analista.sinais.pielot import prever_uso_dia_seguinte
+        if dados.get('status') == 'indisponivel':
+            return {'status': 'indisponivel', 'motivo': 'A fonte Android não pôde medir o histórico.'}
+        from agente_analista.sinais.pielot import HistoricoInsuficiente, prever_uso_dia_seguinte
 
-        return prever_uso_dia_seguinte(dados.get('historico'))
+        try:
+            return prever_uso_dia_seguinte(dados.get('historico'))
+        except HistoricoInsuficiente as erro:
+            return {'status': 'sem_dados', 'motivo': str(erro)}
     except ValueError as erro:
         return {'status': 'indisponivel', 'motivo': str(erro)}
     except (OSError, ImportError, TypeError, OverflowError):
@@ -24,8 +29,12 @@ def prever_sobrecarga(entradas):
     if dados is None:
         return {'status': 'sem_dados', 'motivo': 'O monitor não enviou as 11 medidas da POC.'}
     try:
-        from agente_analista.sinais.sobrecarga import classificar_sobrecarga
+        from agente_analista.sinais.sobrecarga import COLUNAS, classificar_sobrecarga
 
+        if isinstance(dados, dict) and set(dados) <= set(COLUNAS) and any(
+            dados.get(campo) is None for campo in COLUNAS
+        ):
+            return {'status': 'sem_dados', 'motivo': 'Faltam medidas para completar as 11 entradas da POC.'}
         return classificar_sobrecarga(dados)
     except ValidationError:
         return {'status': 'indisponivel', 'motivo': 'As 11 medidas precisam estar completas e válidas.'}

@@ -10,7 +10,10 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.fluia.fluiagent.BuildConfig
 import com.fluia.fluiagent.MainActivity
+import com.fluia.fluiagent.localdemo.LocalAdvice
+import com.fluia.fluiagent.localdemo.LocalFocusAnalysis
 import com.fluia.fluiagent.usage.UsageAccessChecker
 import com.fluia.fluiagent.usage.UsageAccessStatus
 import java.util.UUID
@@ -18,7 +21,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 
 /**
- * Monitor determinístico, sem HTTP ou LLM.
+ * Detecção determinística local; encaminha excessos ao backend com autorização.
  * Na abertura do app fica em espera; só valida distração com [FocusState.validationArmed].
  * STOP encerra a sessão e o serviço; não reinicia sozinho na mesma execução.
  */
@@ -26,6 +29,11 @@ class FocusMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var job: Job? = null
+    private var analysisJob: Job? = null
+    private val analysis by lazy {
+        com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis(applicationContext)
+    }
+    private val localAnalysis by lazy { LocalFocusAnalysis(applicationContext) }
     @Volatile private var stopAt: Long? = null
     @Volatile private var stopRequested = false
     private lateinit var store: FocusStore
@@ -121,6 +129,11 @@ class FocusMonitorService : Service() {
                     now + config.durationMinutes * 60_000L,
                 )
                 store.update(session)
+                if (BuildConfig.LOCAL_DEMO) {
+                    LocalAdvice.dismiss(this)
+                } else {
+                    analysis.observe { store.state.value } // Vincula a sessão à conta antes do primeiro alerta.
+                }
                 notifications.cancel(101)
                 notifications.notify(100, ongoing(standby = false, "Preparando sessão…"))
                 monitor(session)
@@ -188,8 +201,22 @@ class FocusMonitorService : Service() {
             )
             currentCoroutineContext().ensureActive()
             if (!store.record(session)) break
-            if (newAlert) {
-                // No máximo um aviso por sessão, sem julgamento clínico ou bloqueio.
+            // HTTP em job separado: a latência dos agentes não interrompe as leituras locais.
+            if (!finished && session.alerted && analysisJob?.isActive != true) {
+                val reading = session
+                analysisJob = scope.launch {
+                    if (BuildConfig.LOCAL_DEMO) {
+                        localAnalysis.observe(reading, neutral) {
+                            val current = store.state.value
+                            current.session.takeIf { current.validationArmed && !stopRequested }
+                        }
+                    } else {
+                        analysis.observe { store.state.value }
+                    }
+                }
+            }
+            if (newAlert && !BuildConfig.LOCAL_DEMO && !analysis.analysisAllowed()) {
+                // Sem análise conectada, mantém o aviso local de limite. Com análise, o aviso vem da revisão.
                 notifications.notify(
                     101,
                     NotificationCompat.Builder(this@FocusMonitorService, ALERT_CHANNEL)

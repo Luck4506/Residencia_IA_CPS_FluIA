@@ -46,10 +46,17 @@ internal fun RealUsageContent(
             Text("Nos ajustes do Android, selecione FluIA e permita o acesso ao uso. Isso lê tempos em primeiro plano; não lê mensagens, fotos ou senhas.")
             PrimaryAction("Permitir acesso ao uso", onManageAccess)
             TextButton(onClick = onRefreshAccess) { Text("Verificar autorização novamente") }
+            UsageAccessHelp()
         }
         if (settingsError) {
             Text("Abra as configurações do Android e procure Acesso ao uso.", color = MaterialTheme.colorScheme.error)
         }
+        return
+    }
+
+    if (!detailed && state.preset != UsagePeriodPreset.TODAY) {
+        Heading(homeTitle, "Carregando o uso de hoje…")
+        LinearProgressIndicator(Modifier.fillMaxWidth())
         return
     }
 
@@ -114,6 +121,7 @@ internal fun RealUsageContent(
                     goal = goal,
                     canCompareGoal = canCompareGoal,
                     updatedLabel = date.format(report.collectedAt),
+                    periodLabel = "${date.format(report.requestedPeriod.start)} até ${date.format(report.requestedPeriod.end)}",
                     onDefineGoal = onDefineGoal,
                 )
                 suggestionSlot?.invoke()
@@ -149,6 +157,7 @@ internal fun RealUsageContent(
                     goal = goal,
                     canCompareGoal = canCompareGoal,
                     updatedLabel = date.format(report.collectedAt),
+                    periodLabel = "${date.format(report.requestedPeriod.start)} até ${date.format(report.requestedPeriod.end)}",
                     onDefineGoal = onDefineGoal,
                 )
                 Row(
@@ -217,6 +226,7 @@ private fun HomeSummaryCard(
     goal: DailyGoal?,
     canCompareGoal: Boolean,
     updatedLabel: String,
+    periodLabel: String,
     onDefineGoal: () -> Unit,
 ) {
     Panel {
@@ -247,6 +257,7 @@ private fun HomeSummaryCard(
                 TextButton(onClick = onDefineGoal) { Text("Definir meta") }
             }
         }
+        Text(periodLabel, style = MaterialTheme.typography.bodySmall)
         Text(formatUsageDuration(totalMs), style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
         if (goal != null && canCompareGoal) {
             Text(goalComparison(totalMinutes, goal.minutes, goal.active), style = MaterialTheme.typography.bodyMedium)
@@ -301,7 +312,7 @@ private fun HomeSummaryCard(
             Text("Defina uma meta para comparar com o uso de hoje.", style = MaterialTheme.typography.bodyMedium)
         }
         Text(
-            "Atualizado: $updatedLabel",
+            "Estimativa por eventos do Android · atualizado: $updatedLabel",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

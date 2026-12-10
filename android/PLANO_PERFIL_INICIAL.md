@@ -68,7 +68,7 @@ Publicação: commit inicial `20df845` enviado à `androidAPI` do upstream e for
 - [x] Janela e data da coleta acompanham a síntese do uso histórico. Resumos não prontos não fornecem apps ao prompt.
 - [x] Docker inclui dependências da validação de sessão, inclusive no modo sem RAG.
 - [x] Revisão semântica integrada localmente aos endpoints inicial/sessão: após a checagem estrutural, o Analista avalia pertinência, fundamentação e respeito ao perfil. Três aprovações são obrigatórias; falha ou reprovação não geram card. Aguarda publicação do backend; qualidade do julgamento com LLM real ainda precisa de avaliação.
-- [ ] Transferir o envio remoto para um coordenador de background com credencial/consentimento, fila durável e deduplicação persistente. Hoje o monitor local continua independente, mas o envio aos agentes depende da Activity. Tentativas/deduplicação remota ficam em memória e podem reiniciar ao recriar o processo.
+- [x] Em 09/12, envio transferido para o serviço foreground do monitor, com credencial/consentimento e deduplicação persistente. Sem fila de replay: o endpoint exige sessão ativa e recente. Detalhes e limitações no README; o registro acima sobre dependência da Activity é histórico.
 - [ ] Atualizar/inutilizar snapshots antigos automaticamente e invalidar cards persistidos ao editar o perfil (a proteção atual cobre a requisição em andamento). Não interpretar snapshot histórico como leitura atual.
 
 Validação deste incremento: testes de contrato Python e JVM, compilação debug e lint locais. Nenhum teste E2E, envio real ao Gemini, coleta do aparelho ou validação científica. Não houve publicação/deploy neste incremento.
@@ -126,3 +126,35 @@ Documentado em `chat_service/README.md`. Não altera o APK.
 - [ ] iOS: estudo de viabilidade separado para Screen Time/FamilyControls/DeviceActivity e seus entitlements; não presumir equivalência à coleta/exportação Android. TestFlight é candidato à distribuição de beta privado para o grupo, não implementação iniciada.
 
 Validação deste incremento: 85 testes JVM e 92 testes Python passaram; build debug e lint sem erros. Testes sintéticos, sem inferência real nem confirmação de pop-up em aparelho.
+
+## Origem das perguntas — conferência de 09/12/2026
+
+A referência consultada foi a POC de HigorMelo1980 em `feat/mvp-fluia-00`,
+`fluia_mvp_01_llm_ollama.py` (introduzido em `b768333`), função
+`executar_etapa_2_checkin_8_perguntas`. O outro chat, “Criar app Android mínima”,
+registra explicitamente a consulta à branch antes de propor o perfil inicial.
+
+O original pede o nome **antes** das oito perguntas de check-in diário: horário
+em que deixou o celular, qualidade do sono, exercício, tempo sentado, progresso
+na meta noturna, energia, humor e sofrimento emocional persistente. Há respostas
+abertas, escala e sim/não. O script usa inclusive o nome para construir um ID local.
+
+O Android não reproduz esse formulário literalmente. O plano adaptou a ideia
+para sete perguntas fechadas de perfil inicial: interrupções, prioridades, usos
+essenciais, frequência percebida de aberturas por impulso, tipo de ajuda,
+necessidades e preferência de notificações. Objetivos/preferências são mais
+estáveis; sono, energia e humor foram considerados check-in posterior. A triagem
+emocional não foi copiada nem apresentada como instrumento validado. Em 09/12,
+algumas respostas passaram a aceitar múltiplas escolhas após feedback de uso.
+
+O nome não havia sido incluído inicialmente no perfil Android. Em 10/12/2026, a
+pergunta opcional *“Como você gostaria de ser chamado(a)?”* foi incorporada como
+primeiro passo da conversa guiada (`totalProfileSteps = 8`: 1 pergunta opcional
+de nome/apelido + 7 perguntas fechadas de rotina), com opção explícita *“Prefiro
+não informar”* e edição na tela de revisão. O valor `preferredName` fica apenas
+no `UserProfile` local (por escopo `account:{uid}` ou `guest`), nunca é enviado
+em `POST /recommendations/initial` e alimenta prioritariamente a saudação da
+tela `Início` (`homeGreeting`).
+
+Formulação correta: “As perguntas partiram da POC do Higor e foram reformuladas
+para o perfil inicial do app; não são as oito perguntas originais de check-in.”

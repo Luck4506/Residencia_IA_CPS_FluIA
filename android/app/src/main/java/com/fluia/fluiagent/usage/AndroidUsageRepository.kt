@@ -39,7 +39,7 @@ class AndroidUsageRepository internal constructor(
                 return UsageResult.Failure("O período precisa ter ao menos um milissegundo.")
             }
             val records = readUsage(startMs, endMs)
-            // Falha dos eventos não inutiliza os totais agregados; o relatório
+            // Falha da consulta complementar de entradas não inutiliza as durações; o relatório
             // informa indisponibilidade. Recusa de acesso continua sendo erro de acesso.
             val events = try {
                 readEvents?.invoke(startMs, endMs)
@@ -92,22 +92,22 @@ class AndroidUsageRepository internal constructor(
     companion object {
         /** Usa somente applicationContext para não reter uma Activity antiga. */
         private fun createReader(context: Context): (Long, Long) -> List<AppUsage>? = { start, end ->
-            val manager = context.getSystemService(UsageStatsManager::class.java)
-            val userManager = context.getSystemService(UserManager::class.java)
-            if (manager == null || userManager?.isUserUnlocked != true) {
-                null
-            } else {
-                // O Android agrupa por pacote e pode expandir o período solicitado.
-                // totalTimeInForeground não é duração de serviço em primeiro plano.
-                manager.queryAndAggregateUsageStats(start, end)?.map { (packageName, stats) ->
-                    resolveApp(context, packageName, stats.totalTimeInForeground).copy(
-                        lastTimeUsed = stats.lastTimeUsed.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
-                    )
-                }
+            // Totais agregados expandem a janela e podem fazer Hoje parecer 24h.
+            // Um dia anterior serve apenas para reconstruir sessões que cruzam a borda.
+            val events = createEventReader(context)((start - 86_400_000L).coerceAtLeast(0), end)
+            events?.let {
+                summarizeDurations(it, UsagePeriod(Instant.ofEpochMilli(start), Instant.ofEpochMilli(end)))
+                    .map { (pkg, duration) ->
+                        resolveApp(context, pkg, duration).copy(
+                            lastTimeUsed = it.lastOrNull { event ->
+                                event.packageName == pkg && event.kind == UsageObservation.Kind.RESUMED
+                            }?.at,
+                        )
+                    }
             }
         }
 
-        /** Consulta eventos na mesma janela, mantendo somente os necessários à contagem. */
+        /** Consulta eventos na mesma janela, mantendo somente os necessários à duração e à contagem. */
         @Suppress("DEPRECATION") // MOVE_TO_FOREGROUND é o equivalente disponível nas APIs 26–28.
         private fun createEventReader(context: Context): (Long, Long) -> List<UsageObservation>? = { start, end ->
             val manager = context.getSystemService(UsageStatsManager::class.java)
@@ -118,6 +118,8 @@ class AndroidUsageRepository internal constructor(
                 val event = UsageEvents.Event()
                 val resumed = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_RESUMED
                     else UsageEvents.Event.MOVE_TO_FOREGROUND
+                val paused = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_PAUSED
+                    else UsageEvents.Event.MOVE_TO_BACKGROUND
                 while (stream.hasNextEvent()) {
                     stream.getNextEvent(event)
                     val screenReset = Build.VERSION.SDK_INT >= 28 &&
@@ -127,9 +129,13 @@ class AndroidUsageRepository internal constructor(
                         (event.eventType == UsageEvents.Event.DEVICE_SHUTDOWN ||
                             event.eventType == UsageEvents.Event.DEVICE_STARTUP)
                     val reset = screenReset || deviceReset
-                    if (event.eventType == resumed || reset) {
+                    if (event.eventType == resumed || event.eventType == paused || reset) {
                         result += UsageObservation(Instant.ofEpochMilli(event.timeStamp), event.packageName,
-                            if (reset) UsageObservation.Kind.RESET else UsageObservation.Kind.RESUMED)
+                            when {
+                                reset -> UsageObservation.Kind.RESET
+                                event.eventType == paused -> UsageObservation.Kind.PAUSED
+                                else -> UsageObservation.Kind.RESUMED
+                            })
                     }
                 }
                 result

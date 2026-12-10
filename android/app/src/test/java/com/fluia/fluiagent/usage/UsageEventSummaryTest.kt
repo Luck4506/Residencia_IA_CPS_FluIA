@@ -30,4 +30,29 @@ class UsageEventSummaryTest {
         assertEquals(start, result["a"]!!.first)
         assertTrue(summarizeEntries(emptyList(), period).isEmpty())
     }
+
+    @Test fun `hoje recorta sessao de ontem e difere de ultimas 24 horas`() {
+        val events = listOf(resume(-3600, "a"),
+            UsageObservation(start.plusSeconds(10), "a", UsageObservation.Kind.PAUSED))
+        assertEquals(10_000L, summarizeDurations(events, period)["a"])
+        val last24h = UsagePeriod(period.end.minusSeconds(86400), period.end)
+        assertEquals(3_610_000L, summarizeDurations(events, last24h)["a"])
+    }
+
+    @Test fun `duracao respeita pausa bloqueio duplicatas e fim aberto`() {
+        val events = listOf(resume(0, "a"), resume(1, "a"),
+            UsageObservation(start.plusSeconds(10), "b", UsageObservation.Kind.PAUSED),
+            UsageObservation(start.plusSeconds(20), null, UsageObservation.Kind.RESET),
+            resume(30, "b"), resume(60, "c"))
+        assertEquals(mapOf("a" to 20_000L, "b" to 30_000L), summarizeDurations(events.reversed(), period))
+        assertTrue(summarizeDurations(emptyList(), period).isEmpty())
+        assertTrue(summarizeDurations(listOf(
+            UsageObservation(start, "a", UsageObservation.Kind.PAUSED)), period).isEmpty())
+    }
+
+    @Test fun `pausa anterior a janela nao carrega uso antigo`() {
+        val events = listOf(resume(-60, "a"),
+            UsageObservation(start.minusSeconds(10), "a", UsageObservation.Kind.PAUSED), resume(50, "b"))
+        assertEquals(mapOf("b" to 10_000L), summarizeDurations(events, period))
+    }
 }

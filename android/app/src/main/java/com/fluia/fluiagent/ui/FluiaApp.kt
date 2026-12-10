@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.provider.Settings
 import com.fluia.fluiagent.recommendations.configuresNotifications
+import com.fluia.fluiagent.localdemo.LocalAdvice
 import com.fluia.fluiagent.localdemo.LocalDemoViewModel
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
@@ -51,11 +52,15 @@ import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.R
 import com.fluia.fluiagent.chat.ChatViewModel
 import com.fluia.fluiagent.goals.DailyGoal
+import com.fluia.fluiagent.profile.LocalProfileRepository
+import com.fluia.fluiagent.profile.normalizePreferredName
 import com.fluia.fluiagent.usage.*
 import androidx.compose.ui.platform.testTag
 import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
 import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
 import com.fluia.fluiagent.ui.theme.minTouchHeight
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalTime
 
 /** Protótipo local: nenhum dos dados demonstrativos passa pelos repositórios reais. */
@@ -84,6 +89,18 @@ internal fun displayNameFromEmail(email: String?): String? {
             part.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
         }
         .takeIf { it.isNotBlank() }
+}
+
+/** Prioriza como a pessoa pediu para ser chamada no perfil local; respeita recusa explícita. */
+internal fun resolveGreetingName(
+    preferredName: String?,
+    namePromptAnswered: Boolean = preferredName != null,
+    firebaseSignedIn: Boolean = false,
+    firebaseEmail: String? = null,
+): String? {
+    normalizePreferredName(preferredName)?.let { return it }
+    if (namePromptAnswered) return null
+    return if (firebaseSignedIn) displayNameFromEmail(firebaseEmail) else null
 }
 
 /** Ex.: "Olá Maria, boa tarde!" ou "Olá, boa noite!". */
@@ -123,6 +140,9 @@ fun FluiaApp(
     welcomeCompleted: Boolean = false,
     onWelcomeCompleted: () -> Unit = {},
     resumeTick: Int = 0,
+    requestedSuggestionId: String? = null,
+    requestedSuggestionScope: String? = null,
+    onSuggestionOpened: () -> Unit = {},
     sessionEntered: Boolean = true,
     isGuestSession: Boolean = false,
     onEnterAsGuest: () -> Unit = {},
@@ -164,6 +184,13 @@ fun FluiaApp(
         }
     }
     val chatVisible = model.showDeveloperChat
+    // Início sempre representa o dia local, mesmo após escolher 24h em Hábitos.
+    LaunchedEffect(tab, realMode, usageState.preset, usageState.loading) {
+        if (realMode && tab == 0 && !usageState.loading && usageState.preset != UsagePeriodPreset.TODAY) {
+            onSelectPeriod(UsagePeriodPreset.TODAY)
+        }
+    }
+
     LaunchedEffect(chatVisible) {
         if (!chatVisible) {
             if (tab == 3) tab = 0
@@ -180,10 +207,16 @@ fun FluiaApp(
         editProfile = false
         page = "profile"
     }
+    var permissionRefresh by remember { mutableIntStateOf(0) }
+    val notificationsAllowed = remember(permissionRefresh, resumeTick) {
+        androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionRefresh++
         onRefreshAccess()
     }
     val networkPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionRefresh++
         onRefreshAccess()
     }
     LaunchedEffect(resumeTick) {
@@ -221,8 +254,53 @@ fun FluiaApp(
         page = if (welcomeCompleted) "profile" else "welcome"
     }
     val profileScope = if (model.firebaseSignedIn) model.firebaseUid?.let { "account:$it" } else "guest"
+    var preferredName by remember(profileScope) { mutableStateOf<String?>(null) }
+    var namePromptAnswered by remember(profileScope) { mutableStateOf(false) }
     LaunchedEffect(profileScope) {
-        if (profileScope != null) recommendations?.bindScope(profileScope)
+        if (profileScope != null) {
+            recommendations?.bindScope(profileScope)
+            val savedProfile = withContext(Dispatchers.IO) {
+                runCatching { LocalProfileRepository(context, profileScope).read() }.getOrNull()
+            }
+            preferredName = savedProfile?.preferredName
+            namePromptAnswered = savedProfile?.namePromptAnswered == true
+        } else {
+            preferredName = null
+            namePromptAnswered = false
+        }
+    }
+    val greetingName = resolveGreetingName(
+        preferredName = preferredName,
+        namePromptAnswered = namePromptAnswered,
+        firebaseSignedIn = model.firebaseSignedIn,
+        firebaseEmail = model.firebaseEmail,
+    )
+    // O link carrega apenas IDs. O conteúdo é lido do armazenamento da conta atual.
+    val localCard by LocalAdvice.card.collectAsState()
+    val requestedLocal = localCard?.takeIf {
+        localDemo != null && accessStatus == UsageAccessStatus.GRANTED &&
+            requestedSuggestionScope == LocalAdvice.SCOPE && it.id == requestedSuggestionId
+    }
+    val requestedSuggestion = requestedLocal ?: recommendations?.suggestions?.firstOrNull {
+        it.id == requestedSuggestionId && requestedSuggestionScope == profileScope && model.firebaseSignedIn
+    }
+    if (requestedSuggestion != null) {
+        AlertDialog(
+            onDismissRequest = onSuggestionOpened,
+            title = { Text(requestedSuggestion.title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(requestedSuggestion.body)
+                    if (requestedSuggestion.motivo.isNotBlank()) Text(requestedSuggestion.motivo)
+                    if (requestedSuggestion.chunkIds.isNotEmpty())
+                        Text("Fontes citadas: ${requestedSuggestion.chunkIds.joinToString()}")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { page = "main"; tab = 0; onSuggestionOpened() }) { Text("Ver sugestões no início") }
+            },
+            dismissButton = { TextButton(onClick = onSuggestionOpened) { Text("Fechar") } },
+        )
     }
     val introPages = setOf("welcome", "objectives", "transparency", "permission")
     fun back() {
@@ -263,6 +341,10 @@ fun FluiaApp(
                 scope = profileScope,
                 skipCompleted = !editProfile,
                 accessStatus = accessStatus,
+                onProfileChanged = { updated ->
+                    preferredName = updated?.preferredName
+                    namePromptAnswered = updated?.namePromptAnswered == true
+                },
                 onDone = { page = "main" },
                 beforeDelete = localDemo?.let { demo -> { id -> demo.deleteProfile(id) } },
                 collectOnboardingUsage = localDemo == null,
@@ -347,8 +429,7 @@ fun FluiaApp(
                         PermissionsSetupScreen(
                             accessStatus = accessStatus,
                             settingsError = settingsError,
-                            notificationsGranted = Build.VERSION.SDK_INT < 33 ||
-                                permissionGranted(Manifest.permission.POST_NOTIFICATIONS),
+                            notificationsGranted = notificationsAllowed,
                             showLocalNetwork = needsLocalNetwork,
                             localNetworkGranted = !needsLocalNetwork ||
                                 permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
@@ -363,7 +444,9 @@ fun FluiaApp(
                             },
                             onRefreshAccess = onRefreshAccess,
                             onRequestNotifications = {
-                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (Build.VERSION.SDK_INT >= 33) {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             },
                             onRequestLocalNetwork = {
                                 networkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK")
@@ -417,8 +500,7 @@ fun FluiaApp(
                         PermissionsSetupScreen(
                             accessStatus = accessStatus,
                             settingsError = settingsError,
-                            notificationsGranted = Build.VERSION.SDK_INT < 33 ||
-                                permissionGranted(Manifest.permission.POST_NOTIFICATIONS),
+                            notificationsGranted = notificationsAllowed,
                             showLocalNetwork = needsLocalNetwork,
                             localNetworkGranted = !needsLocalNetwork ||
                                 permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
@@ -453,11 +535,7 @@ fun FluiaApp(
                                         onOpenHabits = { tab = 1 },
                                         refreshProgress = refreshProgress,
                                         onRefreshNow = onRefreshUsageNow,
-                                        userName = if (model.firebaseSignedIn) {
-                                            displayNameFromEmail(model.firebaseEmail)
-                                        } else {
-                                            null
-                                        },
+                                        userName = greetingName,
                                         suggestionSlot = if (tab == 0 && localDemo == null) {
                                             {
                                                 RecommendationsSection(
@@ -492,9 +570,7 @@ fun FluiaApp(
                         } else when (tab) {
                             0 -> {
                                 Heading(
-                                    homeGreeting(
-                                        if (model.firebaseSignedIn) displayNameFromEmail(model.firebaseEmail) else null,
-                                    ),
+                                    homeGreeting(greetingName),
                                     "Veja como está o seu uso hoje em relação à sua meta.",
                                 )
                                 Panel {
@@ -620,7 +696,7 @@ fun FluiaApp(
                             1 -> HabitsScreen(goalMinutes = goal, goalActive = active)
                             2 -> UnifiedGoalsSection(
                                 dailyGoal = runCatching {
-                                    DailyGoal(goal.coerceIn(30, 240), objective, active)
+                                    DailyGoal(goal.coerceIn(30, 480), objective, active)
                                 }.getOrNull(),
                                 goalBusy = false,
                                 goalError = null,
@@ -662,7 +738,7 @@ fun FluiaApp(
                         Heading("Privacidade e configurações", "Você decide como explorar o FluIA.")
                         Panel {
                             Text("Perfil inicial", style = MaterialTheme.typography.titleMedium)
-                            Text(if (localDemo != null) "O questionário fica no aparelho. O Mac recebe somente as preferências usadas na análise."
+                            Text(if (localDemo != null) "O Mac recebe apenas as escolhas do questionário usadas na análise autorizada."
                                 else "Respostas salvas somente neste aparelho, separadas por conta ou convidado.")
                             TextButton(enabled = localDemo?.busy != true, onClick = {
                                 editProfile = true
@@ -678,7 +754,11 @@ fun FluiaApp(
                                 Text("Conta conectada", style = MaterialTheme.typography.titleMedium)
                                 Text(model.firebaseEmail ?: "Conta do time")
                                 TextButton(
-                                    onClick = model::signOut,
+                                    onClick = {
+                                        model.signOut()
+                                        onReturnToLogin()
+                                        page = "login"
+                                    },
                                     enabled = !model.loading && !model.authBusy,
                                 ) { Text("Sair da conta") }
                             }
@@ -1072,7 +1152,7 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun PermissionsSetupScreen(
+internal fun PermissionsSetupScreen(
     accessStatus: UsageAccessStatus,
     settingsError: Boolean,
     notificationsGranted: Boolean,
@@ -1128,16 +1208,29 @@ private fun PermissionsSetupScreen(
         actionLabel = "Abrir ajustes do Android",
         onAction = onOpenUsageSettings,
     )
-    if (Build.VERSION.SDK_INT >= 33) {
+    if (accessStatus != UsageAccessStatus.GRANTED) UsageAccessHelp()
+    run {
         PermissionStatusCard(
             title = "Notificações",
             granted = notificationsGranted,
             statusLabel = if (notificationsGranted) "Concedida" else "Não concedida",
             description = "Mantém o monitor visível e avisa quando o limite fora do foco é ultrapassado.",
-            actionLabel = if (notificationsGranted) null else "Permitir notificações",
+            actionLabel = if (!notificationsGranted && Build.VERSION.SDK_INT >= 33) "Permitir notificações" else null,
             onAction = onRequestNotifications,
         )
     }
+    val permissionContext = LocalContext.current
+    var settingsMessage by remember { mutableStateOf<String?>(null) }
+    TextButton(onClick = {
+        if (!openPermissionSettings(permissionContext, notificationSettingsIntents(permissionContext.packageName))) {
+            settingsMessage = "Abra Configurações → Apps → FluIA → Notificações."
+        }
+    }, modifier = Modifier.minTouchHeight()) { Text("Abrir ajustes de notificações") }
+    if (!notificationsGranted) {
+        Text("Se o pedido não aparecer ou já tiver sido negado, autorize pelos ajustes de notificações. Você também pode continuar sem avisos.",
+            style = MaterialTheme.typography.bodySmall)
+    }
+    settingsMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (showLocalNetwork) {
         PermissionStatusCard(
             title = "Rede local",
@@ -1157,7 +1250,7 @@ private fun PermissionsSetupScreen(
             else -> "Não concedida"
         },
         description = if (signedIn) {
-            "Envia só o perfil e o resumo de uso já coletados neste aparelho para o FluIA sugerir ajustes. Nada é executado no aparelho sem um toque seu."
+            "Envia o perfil e resumos de uso ao servidor para gerar sugestões. Durante uma sessão, o monitor também pode pedir análise em segundo plano e avisar quando a sugestão estiver pronta, conforme suas preferências."
         } else {
             "Disponível após entrar com conta. No modo convidado o perfil e o uso ficam só neste aparelho."
         },
@@ -1180,33 +1273,15 @@ private fun PermissionsSetupScreen(
             color = MaterialTheme.colorScheme.error,
         )
     }
-    val canEnter = accessStatus == UsageAccessStatus.GRANTED
-    fun requestMissingPermissions() {
-        if (accessStatus != UsageAccessStatus.GRANTED) onOpenUsageSettings()
-        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) onRequestNotifications()
-        if (showLocalNetwork && !localNetworkGranted) onRequestLocalNetwork()
-    }
-    if (welcomeCompleted && compact) {
-        PrimaryAction("Voltar") { onBackToMain() }
-    } else if (welcomeCompleted) {
-        PrimaryAction("Voltar ao FluIA") { onBackToMain() }
+    // Cada autorização tem sua própria ação. Nunca abrir ajustes e um diálogo runtime juntos.
+    if (welcomeCompleted) {
+        PrimaryAction(if (compact) "Voltar" else "Voltar ao FluIA", onBackToMain)
     } else {
-        Button(
-            onClick = {
-                if (!canEnter ||
-                    (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) ||
-                    (showLocalNetwork && !localNetworkGranted)
-                ) {
-                    requestMissingPermissions()
-                }
-                if (canEnter) onContinue()
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            Text("Continuar", style = MaterialTheme.typography.labelLarge)
-        }
-        if (!canEnter) TextButton(onClick = onContinue) { Text("Continuar sem acesso ao uso por enquanto") }
+        Text("Você pode continuar com os acessos escolhidos. Sem acesso ao uso, não haverá estatísticas reais nem monitoramento de foco.",
+            style = MaterialTheme.typography.bodySmall)
+        PrimaryAction("Continuar", onContinue)
     }
+
 }
 
 @Composable

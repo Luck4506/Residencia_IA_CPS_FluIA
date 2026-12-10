@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Chat enviado somente quando o usuário toca em Enviar. -->
+    <!-- Chat e recomendações autorizadas; o serviço pode solicitar análise de sessão em background. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 17 / API 37 exige autorização em runtime para a ponte local. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />

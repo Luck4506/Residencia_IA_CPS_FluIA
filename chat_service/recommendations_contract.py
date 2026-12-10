@@ -6,7 +6,7 @@ from copy import deepcopy
 
 from focus_context import validate_context
 
-# Alinhado a android/.../profile/UserProfile.kt (questionnaireVersion 1).
+# Alinhado a android/.../profile/UserProfile.kt (questionnaireVersion 1 e 2).
 PROFILE_OPTIONS = {
     "interruption_period": frozenset({"study_work", "bedtime", "breaks", "unknown"}),
     "priority": frozenset({"study", "work", "night", "intentional", "understand"}),
@@ -40,7 +40,8 @@ def validate_initial_recommendations_request(payload):
     profile = payload.get("profile")
     if not isinstance(profile, dict):
         raise ValueError("Perfil inválido.")
-    if profile.get("schemaVersion") != 1 or profile.get("questionnaireVersion") != 1:
+    version = profile.get("schemaVersion")
+    if type(version) is not int or version not in (1, 2) or profile.get("questionnaireVersion") != version:
         raise ValueError("Versão de perfil não suportada.")
     profile_id = _require_str(profile.get("id"), "profile.id", max_len=64)
     if profile.get("completed") is not True:
@@ -51,9 +52,16 @@ def validate_initial_recommendations_request(payload):
     cleaned_answers = {}
     for key, allowed in PROFILE_OPTIONS.items():
         value = answers.get(key)
-        if not isinstance(value, str) or value not in allowed:
+        values = [value] if version == 1 else value
+        if (not isinstance(values, list) or not values or len(values) > len(allowed)
+                or any(not isinstance(item, str) or item not in allowed for item in values)
+                or len(set(values)) != len(values)):
             raise ValueError("Opção de perfil inválida.")
-        cleaned_answers[key] = value
+        if len(values) > 1 and (key in {"impulse_frequency", "notification_preference"}
+                               or set(values) & {"unknown", "none", "later", "information"}):
+            raise ValueError("Opções de perfil incompatíveis.")
+        # Mantém o contrato v1 para clientes antigos; o analista aceita ambos.
+        cleaned_answers[key] = value if version == 1 else list(values)
 
     usage = payload.get("usageSnapshot")
     cleaned_usage = None
@@ -105,8 +113,8 @@ def validate_initial_recommendations_request(payload):
         "requestId": request_id,
         "profile": {
             "id": profile_id,
-            "schemaVersion": 1,
-            "questionnaireVersion": 1,
+            "schemaVersion": version,
+            "questionnaireVersion": version,
             "completed": True,
             "answers": cleaned_answers,
         },

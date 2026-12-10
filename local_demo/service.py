@@ -10,12 +10,15 @@ from agente_acao.integracao_analista import propor_com_rag
 from agente_analista.agente import AgenteAnalista
 from agente_analista.perfil.cadastro import CadastroPerfil, PacoteAndroid, PacotesAndroid, Minutos, SilencioLocal
 from agente_analista.perfil.checkins import RespostasCheckin, resumir_checkins, resumo_exibivel
+from agente_analista.perfil.questionario import ContextoQuestionario
 from agente_analista.perfil.contrato import ConsentimentosPerfil
 from agente_analista.fluxo import executar_fluxo
 from agente_acao.orientacoes import revisar_orientacao
 
+from .focus import PedidoFoco, TentativasFoco, TIPO_FOCO
 from .monitor import PedidoMonitor, TIPO_MONITOR, TentativasMonitor
 from .occurrence import PedidoAnalise, ocorrencia
+from .signals import preparar_sinais
 
 
 class DadosLocais(BaseModel):
@@ -26,6 +29,7 @@ class Preferencias(DadosLocais):
     preservar_mensagens: bool
     manter_apps: bool
     reducao_gradual: bool
+    questionario: ContextoQuestionario | None = None
 
     def campos(self) -> list[str]:
         return [
@@ -78,6 +82,7 @@ def configurar(base, usuario: str, dados: Configuracao) -> None:
 
     cadastro = CadastroPerfil(
         usuario_id=usuario, preferencias=dados.campos(), silencio=dados.silencio,
+        questionario=dados.questionario if dados.analisar and dados.questionario else ContextoQuestionario(),
         monitor_intervalo_min=dados.monitor_intervalo_min,
         horario_habitual_dormir=dados.horario_habitual_dormir,
         aplicativos_estudo_declarados=dados.aplicativos_estudo_declarados,
@@ -115,6 +120,7 @@ def estado(base, usuario: str, fuso: str) -> dict:
     return {
         'cadastrado': True,
         'configuracao': {
+            'questionario': cadastro.questionario.model_dump(),
             'preservar_mensagens': 'preservar_mensagens_importantes' in cadastro.preferencias,
             'manter_apps': 'manter_apps_acessiveis' in cadastro.preferencias,
             'reducao_gradual': 'reducao_gradual' in cadastro.preferencias,
@@ -200,17 +206,49 @@ def analisar_monitor(
             'reason_code': motivo, 'suggestions': [], 'simulado': simulado, 'teste_monitor': teste_monitor,
         }
 
-    if teste_monitor and dados_redes_teste is not None:
-        entrada.dados_redes = dados_redes_teste
+    dados_teste = dados_redes_teste if teste_monitor else None
+    entrada.dados_redes = preparar_sinais(perfil, entrada, pedido.pielot_android, dados_teste=dados_teste)
     resposta = concluir_analise(base, entrada, agora, analista, propor, simulado=simulado)
-    return {**resposta, 'teste_monitor': teste_monitor}
+    return {**resposta, 'teste_monitor': teste_monitor, 'redes_simuladas': dados_teste is not None}
+
+
+def analisar_foco(
+    base, usuario: str, pedido: PedidoFoco, *, tentativas: TentativasFoco,
+    analista: AgenteAnalista, propor=propor_com_rag, teste_monitor: bool = False,
+    simulado: bool = False, dados_redes_teste: dict | None = None,
+) -> dict:
+    perfil = base.ler(usuario)
+    if perfil is None or not perfil.consentimentos.analisar_uso_android:
+        raise PermissionError('O perfil precisa autorizar análise de uso.')
+    agora = lambda: datetime.now(timezone.utc)
+    instante = agora()
+    entrada = pedido.para_ocorrencia(usuario, instante, simulado=simulado)
+    motivo = None
+    if perfil.silencio and perfil.silencio.vigente(instante):
+        motivo = 'bloqueado_por_limitacao_do_usuario'
+    elif pedido.fora_do_foco_ms <= pedido.limite_min * 60_000:
+        motivo = 'session_without_excess'
+    elif not tentativas.reservar(usuario, pedido, instante):
+        motivo = 'alerta_ja_registrado'
+    if motivo:
+        return {
+            'protocol_version': 3, 'requestId': pedido.requestId, 'status': 'no_suggestion',
+            'reason_code': motivo, 'suggestions': [], 'simulado': simulado, 'teste_monitor': teste_monitor,
+        }
+
+    dados_teste = dados_redes_teste if teste_monitor else None
+    entrada.dados_redes = preparar_sinais(perfil, entrada, pedido.pielot_android, dados_teste=dados_teste)
+    resposta = concluir_analise(base, entrada, agora, analista, propor, simulado=simulado)
+    return {**resposta, 'teste_monitor': teste_monitor, 'redes_simuladas': dados_teste is not None}
 
 
 def concluir_analise(base, entrada, agora, analista, propor, *, simulado: bool) -> dict:
-    tipo = entrada.alerta.evento_aplicativo.tipo
-    automatica = tipo == TIPO_MONITOR
+    evento = entrada.alerta.evento_aplicativo
+    tipo = evento.tipo if evento else entrada.alerta.script_origem
+    automatica = tipo in {TIPO_MONITOR, TIPO_FOCO}
     resultado = executar_fluxo(
         entrada, agora=agora, analista=analista, propor=propor, perfis=base,
+        exigir_busca_hibrida=automatica,
         revisar=lambda analise, proposta, trechos: revisar_orientacao(analista, analise, proposta, trechos),
     )
     if resultado.get('status') == 'rejeitado':
@@ -222,7 +260,10 @@ def concluir_analise(base, entrada, agora, analista, propor, *, simulado: bool) 
     sugestoes = []
     if revisao.get('decisao') == 'aceita' and proposta is not None:
         sugestoes.append({
-            'id': entrada.alerta_id, 'title': 'Orientação para sua rotina' if automatica else 'Orientação para sua meta',
+            'id': entrada.alerta_id,
+            'title': {
+                TIPO_FOCO: 'Orientação durante o foco', TIPO_MONITOR: 'Orientação para sua rotina',
+            }.get(tipo, 'Orientação para sua meta'),
             'body': proposta['texto'],
             'motivo': (
                 'Orientação revisada para a observação e as preferências autorizadas.'
@@ -245,7 +286,9 @@ def concluir_analise(base, entrada, agora, analista, propor, *, simulado: bool) 
         estado_analise = 'no_suggestion'
         if revisao.get('decisao') == 'recusada':
             motivo = 'recusada'
-        elif uso != 'disponivel':
+        elif resultado.get('sem_acao'):
+            motivo = 'acao_sem_proposta'
+        elif uso != 'disponivel' and tipo != TIPO_FOCO:
             motivo = uso
         elif motivo == 'encerrar_sem_proposta' and tipo == 'limite_diario_app':
             motivo = 'agregado_inconclusivo'

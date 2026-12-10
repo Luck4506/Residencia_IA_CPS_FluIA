@@ -34,8 +34,8 @@ fun AllowedAppsPicker(
     onSelectedChange: (Set<String>) -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    title: String = "Apps permitidos no foco",
-    description: String = "Marque os apps da sessão. A prévia mostra até 3; abra a lista para ajustar todos.",
+    title: String = "Apps que você precisa na sessão",
+    description: String = "Inclua estudo, trabalho e contatos importantes. O tempo nesses apps não conta para o aviso.",
     suggestDefaults: Boolean = true,
 ) {
     val context = LocalContext.current
@@ -115,7 +115,7 @@ fun AllowedAppsPicker(
         }
         AlertDialog(
             onDismissRequest = { showAll = false },
-            title = { Text(if (suggestDefaults) "Apps permitidos" else title) },
+            title = { Text(if (suggestDefaults) "Apps da sessão" else title) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     OutlinedTextField(

@@ -40,7 +40,7 @@ class AlertaObservado(DadosMonitor):
     alerta_id: IdAlerta
     ocorrido_em: Instante
     fuso: Annotated[str, StringConstraints(min_length=1, max_length=100)]
-    tipo: TipoEvento | None = None
+    tipo: TipoEvento | Literal['monitor_foco'] | None = None
     pacote: TextoLimitado | None = None
     origem: Literal['SIMULATED', 'ANDROID_USAGE_STATS', 'ANDROID_USAGE_EVENTS'] | None = None
     impressao_evidencia: Annotated[str, StringConstraints(pattern=r'^[0-9a-f]{64}$')] = Field(repr=False)

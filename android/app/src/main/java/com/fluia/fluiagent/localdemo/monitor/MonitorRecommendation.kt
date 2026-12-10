@@ -28,16 +28,16 @@ internal fun UsageWindow.payload(id: String, arm: MonitorArm) = JSONObject()
     .put("precisao", "android_events_estimated")
     .put("modo_teste", BuildConfig.LOCAL_MONITOR_CHECK)
 
-internal fun monitorResponse(response: JSONObject, id: String): RecommendationsResult {
+internal fun localAutomaticResponse(response: JSONObject, id: String): RecommendationsResult {
     val result = decodeRecommendationsResponse(response)
     require(result.requestId == id && !response.getBoolean("simulado"))
     require(response.getBoolean("teste_monitor") == BuildConfig.LOCAL_MONITOR_CHECK)
     return result
 }
 
-internal fun RecommendationsResult.approvedMonitorCard() =
+internal fun RecommendationsResult.approvedLocalCard(kind: String) =
     suggestions.singleOrNull()?.takeIf {
-        status == "ok" && reasonCode == "aprovada" && it.id == requestId && it.kind == MONITOR_KIND &&
+        status == "ok" && reasonCode == "aprovada" && it.id == requestId && it.kind == kind &&
             it.origin == "android_local" && it.body.isNotBlank() && it.chunkIds.size == 1 &&
             it.proposedTool == null && it.applyConfig == null && it.actionTarget == null
     }

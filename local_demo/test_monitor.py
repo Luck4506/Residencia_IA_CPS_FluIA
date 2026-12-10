@@ -21,8 +21,8 @@ from .test_http import configuracao, servidor
 ROTA = '/recommendations/local/monitor'
 
 
-def insumos_sinteticos():
-    return {
+def insumos_sinteticos(*, suficientes=True):
+    dados = {
         'pielot': {'historico': [
             {'data': (date(2026, 10, 22) + timedelta(days=i)).isoformat(), 'uso_total_minutos': total}
             for i, total in enumerate((155, 148, 183, 176, 195, 161, 174))
@@ -34,6 +34,11 @@ def insumos_sinteticos():
             'janela_foco_ativa': 0,
         },
     }
+
+    if not suficientes:
+        dados['pielot']['historico'][-1]['uso_total_minutos'] = None
+        del dados['sobrecarga']['humor']
+    return dados
 
 
 def configuracao_monitor(**mudancas):
@@ -116,6 +121,7 @@ class MonitorHTTPTest(TestCase):
             self.assertEqual(codigo, 200)
             self.assertTrue(resultado['simulado'])
             self.assertTrue(resultado['teste_monitor'])
+            self.assertTrue(resultado['redes_simuladas'])
             self.assertEqual(resultado['status'], 'ok')
             self.assertEqual(resultado['sinais'], {'pielot': 'estimativa', 'sobrecarga': 'estimativa'})
             self.assertEqual(resultado['busca_analista'], 'hibrida')
@@ -129,6 +135,16 @@ class MonitorHTTPTest(TestCase):
             registro, = estado['historico']
             self.assertEqual(registro['revisao'], 'aceita')
             self.assertEqual(registro['adesao'], 'nao_verificado')
+
+    def test_meta_e_contexto_e_nao_bloqueia_parecer_abaixo_do_limite(self):
+        atores = AgentesDeTeste()
+        with self.abrir(atores) as post:
+            post('/local/configuracao', configuracao_monitor(pacote='com.fluia.exemplo', limite=60))
+            _, resultado = post(ROTA, pedido_monitor())
+            self.assertEqual(resultado['status'], 'ok')
+            meta, = atores.sintese_recebida['perfil']['metas']
+            self.assertEqual(meta['limite_diario_minutos'], 60)
+            self.assertEqual(atores.etapas, ['analista', 'acao', 'revisao'])
 
     def test_tarde_prolongada_e_madrugada_usam_mesmo_contrato(self):
         for hora in (2, 16):
@@ -146,9 +162,10 @@ class MonitorHTTPTest(TestCase):
 
     def test_sem_insumos_continua_e_revisao_recusada_nao_tem_card(self):
         agentes = AgentesDeTeste('recusa')
-        with self.abrir(agentes) as post:
+        with self.abrir(agentes, dados_redes_teste=insumos_sinteticos(suficientes=False)) as post:
             post('/local/configuracao', configuracao_monitor())
             _, resultado = post(ROTA, pedido_monitor())
+            self.assertTrue(resultado['redes_simuladas'])
             self.assertEqual(resultado['sinais'], {'pielot': 'sem_dados', 'sobrecarga': 'sem_dados'})
             self.assertEqual(resultado['reason_code'], 'recusada')
             self.assertEqual(resultado['suggestions'], [])
@@ -250,6 +267,8 @@ def main():
     parser = argparse.ArgumentParser(description='Ponte de teste do monitor com respostas fictícias.')
     parser.add_argument('--estado', type=Path, required=True)
     parser.add_argument('--resposta', choices=('aceite', 'recusa', 'sem_indicacao'), default='aceite')
+    parser.add_argument('--redes', choices=('suficientes', 'insuficientes', 'reais'), default='insuficientes',
+                        help='Entradas fictícias das redes; a coleta Android da prévia continua real.')
     parser.add_argument('--atraso-revisao', type=int, choices=range(31), default=0, metavar='SEGUNDOS')
     args = parser.parse_args()
     # A prévia usa um diretório novo e porta própria. Nenhuma opção roda no servidor normal.
@@ -259,6 +278,7 @@ def main():
     with criar_servidor(
         args.estado, porta=18766, analista=AgenteAnalista(atores.responder),
         propor=atores.propor, teste_monitor=True,
+        dados_redes_teste=insumos_sinteticos(suficientes=args.redes == 'suficientes') if args.redes != 'reais' else None,
     ) as server:
         print('TESTE: coleta do emulador, respostas fictícias · 127.0.0.1:18766', flush=True)
         try:

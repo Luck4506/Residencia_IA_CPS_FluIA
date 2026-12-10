@@ -53,6 +53,11 @@ def metas_do_evento(perfil: dict, evento: dict) -> list[dict]:
     pacote = evento.get('pacote')
     if tipo == 'limite_diario_app':
         return [meta for meta in metas if meta['contexto'] is None and pacote in meta['aplicativos']]
+    if tipo == 'resumo_uso_janela':
+        return [
+            meta for meta in metas
+            if not meta['aplicativos'] or (meta['contexto'] is None and pacote in meta['aplicativos'])
+        ]
     if tipo == 'interrupcoes_estudo':
         return [
             meta for meta in metas

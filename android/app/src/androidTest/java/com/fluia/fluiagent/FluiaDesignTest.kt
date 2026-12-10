@@ -42,6 +42,8 @@ class FluiaDesignTest {
     }
 
     @Test fun demoNavigationGoalAndPrivacy() {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Depois").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Depois").performClick()
         openDeveloperAndUseDemo()
         compose.onNodeWithTag("demo-indicator").assertIsDisplayed()
         compose.onNodeWithText("Dados de demonstração").assertDoesNotExist()
@@ -50,12 +52,13 @@ class FluiaDesignTest {
         click("Semana")
         compose.onNodeWithText("3 h 5 min").assertExists()
         click("Metas", false)
-        click("Pausar meta")
+        click("Pausar meta diária")
         click("Início", false)
         compose.onNodeWithText("Sua meta está pausada. Ajuste quando fizer sentido.").assertExists()
         click("Metas", false)
-        compose.onNodeWithText("Objetivo").performScrollTo().performTextReplacement("Descansar")
-        click("Salvar e ativar")
+        compose.onNodeWithText("O que você quer priorizar?").performScrollTo().performTextReplacement("Descansar")
+        click("Salvar meta diária")
+        click("Retomar meta diária")
         compose.onNodeWithText("Descansar", substring = true).assertExists()
         compose.onNodeWithText("Assistente").assertDoesNotExist()
         click("Início", false)
@@ -68,7 +71,7 @@ class FluiaDesignTest {
         compose.onNodeWithText("Excluir histórico de conversas?").assertIsDisplayed()
         click("Cancelar", false)
         // Área técnica só via toques em FluIA; Privacidade usa “Gerenciar acesso às estatísticas”.
-        compose.onNodeWithText("Gerenciar acesso às estatísticas →").assertExists()
+        compose.onNodeWithText("Gerenciar autorizações →").assertExists()
         compose.onNodeWithText("Gerenciar consulta do aparelho").assertDoesNotExist()
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()

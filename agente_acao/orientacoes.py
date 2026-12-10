@@ -78,6 +78,11 @@ def gerar_orientacao_local(diagnostico, trechos: list[dict]) -> Orientacao:
             'principal da observação. Se o recorte pressupõe '
             'finalidade ou comportamento não observado, abstenha-se. Não invente meta de tempo.'
         )
+    if tipo == 'monitor_foco':
+        contexto['escopo_foco'] = (
+            'A pessoa iniciou uma sessão de foco. Ofereça uma retomada voluntária se o trecho couber '
+            'na leitura de tempo fora dos apps escolhidos. A leitura não indica a causa da distração.'
+        )
     if tipo == 'interrupcoes_estudo':
         contexto['contexto_estudo'] = (
             'Meta declarada de reduzir interrupções durante o estudo. As retomadas observadas têm '
@@ -115,9 +120,10 @@ def revisar_orientacao(analista, resultado_analise: dict, proposta: dict, trecho
     contexto = analise['contexto']
     consulta_perfil = contexto['perfil']
     perfil = consulta_perfil.get('dados', {})
-    evento = analise['evento_aplicativo']
+    evento = analise.get('evento_aplicativo') or {'tipo': analise['script_origem']}
     uso = contexto['uso_android']
     por_relogio = evento['tipo'] == 'resumo_uso_janela'
+    foco = evento['tipo'] == 'monitor_foco'
     objetivos = [meta['descricao'] for meta in metas_do_evento(perfil, evento)]
     if por_relogio and consentimento_ativo(consulta_perfil, 'monitorar_uso_android'):
         objetivos = [FINALIDADE_MONITOR]
@@ -137,7 +143,7 @@ def revisar_orientacao(analista, resultado_analise: dict, proposta: dict, trecho
             'A janela registra uso em primeiro plano. Não mede a duração de uma sessão.',
             'As retomadas não medem atenção ou desempenho. Recuse causalidade pessoal ou promessa de benefício.',
         ],
-        'usage_quality': uso['precisao'],
+        'usage_quality': uso.get('precisao') or ('android_events_estimated' if foco else uso['status']),
         'usage_window': {
             **analise['periodo_uso'],
             'end_exclusive': True,
@@ -147,9 +153,16 @@ def revisar_orientacao(analista, resultado_analise: dict, proposta: dict, trecho
         },
         'top_apps': [
             {'appName': app['nome'], 'packageName': app['pacote'], 'foregroundTimeMs': app['duracao_ms']}
-            for app in uso.get('aplicativos', []) if app['pacote'] == evento['pacote']
+            for app in uso.get('aplicativos', []) if app['pacote'] == evento.get('pacote')
         ],
     }
+    if foco:
+        fatos['context_notes'] = [
+            'A sessão de foco foi iniciada pela pessoa. O limite e o tempo fora dos apps permitidos '
+            'são de uma sessão em curso e são contexto para uma opção voluntária, não medida de atenção.',
+        ]
+        fatos['session'] = analise['indicadores']
+        fatos['objectives'] = ['Retomar a atividade escolhida para a sessão de foco.']
     if por_relogio:
         fatos['answers'] = contexto_declarado(perfil, uso)
         fatos['context_notes'].append(
@@ -171,7 +184,7 @@ def revisar_orientacao(analista, resultado_analise: dict, proposta: dict, trecho
     if (
         NOTIFICACAO_OU_SESSAO.search(corpo)
         or EFEITO_ALEGADO.search(corpo)
-        or ((estudo or por_relogio) and META_DE_TEMPO.search(corpo))
+        or ((estudo or por_relogio or foco) and META_DE_TEMPO.search(corpo))
         or (por_relogio and re.search(
             r'\b(?:seu sono|sua rotina noturna|seu hor[áa]rio de dormir|na hora de dormir|uso excessivo)\b',
             corpo, re.IGNORECASE,

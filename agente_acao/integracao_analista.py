@@ -28,6 +28,8 @@ def montar_entrada_acao(
     contexto = analise['contexto']
     perfil = contexto['perfil'].get('dados', {})
     evento = analise.get('evento_aplicativo') or {}
+    if analise['script_origem'] == 'monitor_foco':
+        evento = {'tipo': 'monitor_foco', **analise['indicadores']}
     pacote = evento.get('pacote')
     app = next(
         (app for app in contexto['uso_android'].get('aplicativos', []) if app['pacote'] == pacote),
@@ -123,6 +125,10 @@ def consulta_tecnica_do_card(tipo: str | None):
     from agente_acao.modelos import DiagnosticoEntrada
 
     consultas = {
+        'monitor_foco': (
+            'Retomada voluntária de uma atividade escolhida após distração observada durante sessão de foco. '
+            'Autocontrole, adiar impulso, registrar intenção, pausa e retorno à tarefa sem bloquear apps.'
+        ),
         'resumo_uso_janela': (
             'Automonitoramento e reflexão voluntária sobre tempo de uso observado '
             'em primeiro plano, sem meta declarada, com preservação de comunicações importantes.'

@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -18,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.fluia.fluiagent.BuildConfig
 import com.fluia.fluiagent.focus.*
 import com.fluia.fluiagent.goals.DailyGoal
 import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
@@ -76,9 +76,8 @@ fun FocusPanel(onUseGoal: ((String) -> Unit)? = null) {
 }
 
 /**
- * Um único formulário de Metas: objetivo + tempo + limite + apps.
- * Antes havia meta diária e sessão de foco lado a lado (redundante).
- * Agora grava DailyGoal e FocusConfig juntos.
+ * Meta diária e sessão compartilham objetivo, mas têm durações independentes.
+ * Salvar a meta diária não exige configurar nem iniciar uma sessão.
  */
 @Composable
 fun UnifiedGoalsSection(
@@ -97,8 +96,11 @@ fun UnifiedGoalsSection(
     var objective by remember(dailyGoal?.objective, state.config.objective) {
         mutableStateOf(dailyGoal?.objective ?: state.config.objective)
     }
-    var minutes by remember(dailyGoal?.minutes, state.config.durationMinutes) {
-        mutableStateOf((dailyGoal?.minutes ?: state.config.durationMinutes).toFloat().coerceIn(30f, 240f))
+    var dailyMinutes by remember(dailyGoal?.minutes) {
+        mutableStateOf((dailyGoal?.minutes ?: 180).toFloat())
+    }
+    var minutes by remember(state.config.durationMinutes) {
+        mutableStateOf(state.config.durationMinutes.toFloat().coerceIn(5f, 240f))
     }
     var limit by remember(state.config.distractionLimitMinutes) {
         mutableStateOf(state.config.distractionLimitMinutes.toString())
@@ -125,18 +127,12 @@ fun UnifiedGoalsSection(
         }
     }
 
-    fun save(arm: Boolean, dailyActive: Boolean = dailyGoal?.active ?: true) {
+    fun save(arm: Boolean) {
         if (locked) return
-        val duration = minutes.toInt().coerceIn(30, 240)
+        val duration = minutes.toInt().coerceIn(5, 240)
         val distraction = limit.toIntOrNull() ?: -1
         val config = try {
             FocusConfig(objective.trim(), duration, distraction, packages)
-        } catch (error: IllegalArgumentException) {
-            message = error.message
-            return
-        }
-        val daily = try {
-            DailyGoal(duration, objective.trim(), dailyActive)
         } catch (error: IllegalArgumentException) {
             message = error.message
             return
@@ -145,11 +141,10 @@ fun UnifiedGoalsSection(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { store.saveConfig(config, armValidation = arm) }
-                onSaveDailyGoal(daily)
                 message = if (arm) {
-                    "Meta salva e validação ativa."
+                    "Configuração salva. Início da sessão solicitado."
                 } else {
-                    "Meta salva. Validação do monitor ainda pausada."
+                    "Configuração salva. Sessão não iniciada."
                 }
                 if (arm) {
                     if (Build.VERSION.SDK_INT >= 33 &&
@@ -171,20 +166,21 @@ fun UnifiedGoalsSection(
 
     Heading(
         "Metas e foco",
-        "Um objetivo, um tempo e os apps da sessão. O monitor só valida depois de ativar.",
+        "Escolha uma referência para o dia e, se quiser, inicie uma sessão de foco.",
     )
     if (goalBusy || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     goalError?.let { Notice(it) }
     Panel {
         BadgeLabel(
             when {
-                sessionActive -> "Monitor validando agora"
-                state.validationArmed && (dailyGoal?.active != false) -> "Meta ativa"
-                dailyGoal != null && dailyGoal.active -> "Meta salva · validação pausada"
+                sessionActive -> "Sessão de foco em andamento"
+                state.validationArmed -> "Início da sessão solicitado"
+                dailyGoal != null && dailyGoal.active -> "Meta diária salva · sessão parada"
                 dailyGoal != null -> "Meta pausada"
                 else -> "Configure sua meta"
             },
         )
+        Text("1. Sua meta diária", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             objective,
             { objective = it.take(200) },
@@ -192,15 +188,45 @@ fun UnifiedGoalsSection(
             modifier = Modifier.fillMaxWidth(),
             shape = FluiaTextFieldShape,
             colors = fluiaOutlinedFieldColors(),
-            label = { Text("Objetivo") },
+            label = { Text("O que você quer priorizar?") },
+            placeholder = { Text("Ex.: estudar para uma prova") },
         )
-        Text("Tempo da meta / sessão: ${minutesLabel(minutes.toInt())}")
+        Text("Referência de uso por dia: ${minutesLabel(dailyMinutes.toInt())}")
+        Slider(value = dailyMinutes, onValueChange = { dailyMinutes = it }, enabled = !locked,
+            valueRange = 30f..480f, steps = 89)
+        Text("Comparada com o uso total de hoje. Não bloqueia aplicativos.", style = MaterialTheme.typography.bodySmall)
+        Button(
+            onClick = {
+                onSaveDailyGoal(DailyGoal(dailyMinutes.toInt(), objective.trim(), dailyGoal?.active ?: true))
+            },
+            enabled = !locked && objective.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Salvar meta diária") }
+        if (dailyGoal != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onSaveDailyGoal(dailyGoal.copy(active = !dailyGoal.active)) }, enabled = !locked) {
+                    Text(if (dailyGoal.active) "Pausar meta diária" else "Retomar meta diária")
+                }
+                TextButton(onClick = onDeleteDailyGoal, enabled = !locked) { Text("Excluir meta diária") }
+            }
+        }
+        HorizontalDivider()
+        Text("2. Sessão de foco (opcional)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (BuildConfig.LOCAL_DEMO) {
+                "Acompanhe um período de estudo ou trabalho. Com sua autorização, ultrapassar o limite pode iniciar uma análise. Todos os apps continuam acessíveis."
+            } else {
+                "Acompanhe um período de estudo ou trabalho. O FluIA avisa ao ultrapassar o tempo fora dos apps escolhidos; todos os apps continuam acessíveis."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text("Duração da sessão: ${minutesLabel(minutes.toInt())}")
         Slider(
             value = minutes,
             onValueChange = { minutes = it },
             enabled = !locked,
-            valueRange = 30f..240f,
-            steps = 41,
+            valueRange = 5f..240f,
+            steps = 46,
         )
         OutlinedTextField(
             limit,
@@ -209,7 +235,8 @@ fun UnifiedGoalsSection(
             modifier = Modifier.fillMaxWidth(),
             shape = FluiaTextFieldShape,
             colors = fluiaOutlinedFieldColors(),
-            label = { Text("Limite fora do foco (minutos)") },
+            label = { Text(if (BuildConfig.LOCAL_DEMO) "Limite de minutos fora do foco" else "Avisar após quantos minutos em outros apps?") },
+            supportingText = { Text("Tempo acumulado na sessão: de 0 a ${minutes.toInt()} minutos.") },
         )
         AllowedAppsPicker(
             selected = packages,
@@ -229,70 +256,30 @@ fun UnifiedGoalsSection(
                     message = "Encerrando e salvando a última leitura…"
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Encerrar monitor") }
+            ) { Text("Encerrar sessão") }
         } else {
             if (!usageGranted) {
                 TextButton(
                     onClick = {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                            .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
+                        if (!openPermissionSettings(context, usageSettingsIntents())) {
+                            message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA."
+                        }
                     },
                 ) { Text("Autorizar acesso ao uso") }
+                UsageAccessHelp()
             }
             Button(
                 onClick = { save(arm = true) },
-                enabled = !locked && objective.isNotBlank() && packages.isNotEmpty(),
+                enabled = !locked && usageGranted && objective.isNotBlank() && packages.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Salvar e ativar") }
+            ) { Text("Salvar e iniciar sessão") }
             TextButton(
                 onClick = { save(arm = false) },
                 enabled = !locked && objective.isNotBlank() && packages.isNotEmpty(),
-            ) { Text("Salvar sem ativar validação") }
-            if (dailyGoal != null) {
-                TextButton(
-                    onClick = {
-                        if (dailyGoal.active) {
-                            onSaveDailyGoal(dailyGoal.copy(active = false))
-                            busy = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { store.setValidationArmed(false) }
-                                    message = "Meta pausada. Monitor em espera."
-                                    ensureMonitor()
-                                } catch (_: Exception) {
-                                    message = "Não foi possível pausar."
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        } else {
-                            save(arm = true, dailyActive = true)
-                        }
-                    },
-                    enabled = !locked,
-                ) { Text(if (dailyGoal.active) "Pausar meta" else "Retomar meta") }
-                TextButton(
-                    onClick = {
-                        onDeleteDailyGoal()
-                        busy = true
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) { store.setValidationArmed(false) }
-                                message = "Meta excluída. Validação desarmada."
-                                ensureMonitor()
-                            } catch (_: Exception) {
-                                message = "Meta diária excluída; confira a validação do monitor."
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                    enabled = !locked,
-                ) { Text("Excluir meta") }
-            }
+            ) { Text("Salvar configuração sem iniciar") }
         }
     }
-    Notice("O tempo vale como referência diária e duração da sessão de foco (até 4 h). Apps fora da lista contam no limite fora do foco.")
+    Notice("A meta diária e a sessão têm tempos independentes. Nenhum aplicativo é bloqueado pelo FluIA.")
 }
 
 @Composable
@@ -378,22 +365,23 @@ private fun FocusDialog(
                             )
                             message = "Encerrando e salvando a última leitura…"
                         },
-                    ) { Text("Encerrar monitor") }
+                    ) { Text("Encerrar sessão") }
                 } else {
                     if (UsageAccessChecker(context).checkAccess() != UsageAccessStatus.GRANTED) {
                         TextButton(
                             onClick = {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                                    .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
+                                if (!openPermissionSettings(context, usageSettingsIntents())) {
+                                    message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA."
+                                }
                             },
                         ) { Text("Autorizar acesso ao uso") }
+                        UsageAccessHelp()
                     }
                     TextButton(
                         onClick = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                            )
+                            if (!openPermissionSettings(context, notificationSettingsIntents(context.packageName))) {
+                                message = "Abra Configurações → Apps → FluIA → Notificações."
+                            }
                         },
                     ) { Text("Permissões de notificação") }
                     Button(

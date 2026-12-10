@@ -28,6 +28,10 @@ def carregar_modelo():
     return pacote
 
 
+class HistoricoInsuficiente(ValueError):
+    pass
+
+
 def ler_historico(historico):
     if not isinstance(historico, list) or len(historico) != 7:
         raise ValueError('Envie sete dias consecutivos, do mais antigo ao mais recente.')
@@ -50,7 +54,7 @@ def ler_historico(historico):
         totais.append(valor)
 
     if totais[-1] is None or sum(valor is not None for valor in totais) < 5:
-        raise ValueError('A rede precisa de pelo menos cinco dias observados, incluindo o último.')
+        raise HistoricoInsuficiente('A rede precisa de pelo menos cinco dias observados, incluindo o último.')
     if datas[-1] == date.max:
         raise ValueError('A última data precisa permitir prever o dia seguinte.')
     return datas[-1] + timedelta(days=1), totais
@@ -91,6 +95,10 @@ def prever_uso_dia_seguinte(historico):
         'modelo': 'Pielot · MLPRegressor',
         'data_prevista': dia.isoformat(),
         'previsao_minutos': round(min(1440, max(0, minutos)), 3),
+        'baseline_media7_minutos': round(float(np.mean([valor for valor in totais if valor is not None])), 3),
+        'mae_baseline_teste_minutos': round(
+            pacote['relatorio']['baselines_teste']['media_historica_7_dias']['mae_minutos'], 2,
+        ),
         'mae_teste_minutos': round(pacote['relatorio']['mlp_teste']['mae_minutos'], 2),
         'escopo': 'Minutos totais do aparelho entre desbloqueio e tela desligada.',
         'limite': 'A rede não superou a média de sete dias no teste original.',

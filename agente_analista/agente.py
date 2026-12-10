@@ -85,6 +85,7 @@ def contexto_para_modelo(resultado: dict) -> dict:
                 for meta in metas_do_evento(perfil, evento)
             ],
             'preferencias': perfil.get('preferencias', []),
+            'habitos_e_prioridades_declarados': perfil.get('habitos_uso', []),
             **contexto_declarado(perfil, analise['contexto']['uso_android']),
             'limitacoes': [
                 {campo: regra[campo] for campo in ('id', 'descricao')}
@@ -92,7 +93,7 @@ def contexto_para_modelo(resultado: dict) -> dict:
             ],
         },
         # O campo histórico leva as evidências e a situação da recuperação.
-        'ctbia': contexto_cientifico(evento, analise['script_origem'], horario_alerta=analise.get('horario_alerta')),
+        'ctbia': contexto_cientifico(evento, analise['script_origem']),
     }
 
 
@@ -137,7 +138,10 @@ class AgenteAnalista:
         return revisar_contexto_real(fatos, proposta, chunks, responder=responder)
 
     def completar_diagnostico(
-        self, resultado: dict, dados_redes=None, *, medicoes_anteriores: dict | None = None, confirmar_sinais: Callable[[dict], bool] | None = None,
+        self, resultado: dict, dados_redes=None, *,
+        medicoes_anteriores: dict | None = None,
+        confirmar_sinais: Callable[[dict], bool] | None = None,
+        exigir_busca_hibrida: bool = False,
     ) -> dict:
         """Acrescenta a síntese ao diagnóstico calculado sobre a análise já iniciada."""
         if resultado['status'] == 'rejeitado':
@@ -179,11 +183,16 @@ class AgenteAnalista:
             estrategia_busca=evidencia.get('estrategia_busca', 'nao_executada'),
             fontes_recuperadas=[referencia_cientifica(trecho) for trecho in por_id.values()],
         )
+        if exigir_busca_hibrida and (evidencia.get('estrategia_busca') != 'hibrida' or not por_id):
+            diagnostico['llm'] = {'status': 'erro', 'mensagem': 'Busca científica híbrida indisponível.'}
+            return {'status': resultado['status'], 'diagnostico': diagnostico}
         if base['status'] == 'inconclusivo':
             # A base técnica contextualiza o evento, mas não substitui uma observação ausente.
             return {'status': resultado['status'], 'diagnostico': diagnostico}
 
         dados['frase_do_evento'] = FRASES_DO_EVENTO[dados['tipo_evento']]
+        if dados['tipo_evento'] == 'monitor_foco':
+            dados['sessao'] = resultado['analise']['indicadores']
         if medicoes_anteriores:
             dados['resumo_dias_anteriores'] = {
                 'precisao': 'estimada, cobertura desconhecida',

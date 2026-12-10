@@ -175,7 +175,7 @@ internal fun LocalPrivacySection(model: LocalDemoViewModel) {
         val saved = model.settings
         var config by remember(saved) { mutableStateOf(saved) }
         val enabled = !model.busy
-        LocalOption("Analisar resumo de uso no Mac", config.analyze, enabled) { config = config.copy(analyze = it) }
+        LocalOption("Autorizar análise de uso no Mac, inclusive na sessão de foco", config.analyze, enabled) { config = config.copy(analyze = it) }
         LocalOption(
             "Autorizar envio automático de observações do monitor", config.automatic, enabled && config.analyze,
         ) { config = config.copy(automatic = it) }
@@ -200,9 +200,11 @@ internal fun LocalPrivacySection(model: LocalDemoViewModel) {
             "Compartilhar padrões de uso observados com a Ação",
             config.shareHistory, enabled && config.history && config.action && config.analyze,
         ) { config = config.copy(shareHistory = it) }
+        Text("Pielot usa somente dias completos de uso verificado no aparelho. Dias sem cobertura ficam em branco, inclusive quando o Android já descartou os eventos.")
         LocalOption("Considerar o sinal experimental Pielot", config.pielot, enabled && config.analyze) {
             config = config.copy(pielot = it)
         }
+        Text("A rede de sobrecarga prevê um rótulo experimental quando há 11 medidas válidas. O parecer continua com dados parciais.")
         LocalOption("Considerar o sinal experimental de sobrecarga", config.overload, enabled && config.analyze) {
             config = config.copy(overload = it)
         }

@@ -42,6 +42,36 @@ def complete_payload(**overrides):
 
 
 class RecommendationsContractTest(unittest.TestCase):
+    def test_v2_keeps_all_choices_in_analyst_facts(self):
+        from recommendations_pipeline import build_onboarding_facts, ANSWER_LABELS
+        body = complete_payload()
+        profile = body["profile"]
+        profile.update(schemaVersion=2, questionnaireVersion=2)
+        profile["answers"] = {key: [value] for key, value in profile["answers"].items()}
+        profile["answers"]["essential_use"] = ["study", "care"]
+        profile["answers"]["priority"] = ["study", "night"]
+        validated = validate_initial_recommendations_request(body)
+        facts = build_onboarding_facts(validated)
+        for option in ("study", "care"):
+            self.assertIn(ANSWER_LABELS["essential_use"][option], facts["constraints"])
+        for option in ("study", "night"):
+            self.assertIn(ANSWER_LABELS["priority"][option], facts["objectives"])
+        self.assertEqual(2, validated["profile"]["schemaVersion"])
+
+    def test_v2_rejects_invalid_or_conflicting_choices(self):
+        for key, values in [("priority", []), ("priority", ["study", "study"]),
+                            ("priority", ["invalid"]), ("priority", "study"),
+                            ("essential_use", ["care", "none"]),
+                            ("notification_preference", ["cards", "notifications"]),
+                            ("impulse_frequency", ["often", "rarely"])]:
+            with self.subTest(key=key, values=values):
+                body = complete_payload()
+                body["profile"].update(schemaVersion=2, questionnaireVersion=2)
+                body["profile"]["answers"] = {k: [v] for k, v in body["profile"]["answers"].items()}
+                body["profile"]["answers"][key] = values
+                with self.assertRaises(ValueError):
+                    validate_initial_recommendations_request(body)
+
     def test_accepts_complete_profile_and_usage_summary(self):
         validated = validate_initial_recommendations_request(complete_payload())
         self.assertEqual("req-1", validated["requestId"])

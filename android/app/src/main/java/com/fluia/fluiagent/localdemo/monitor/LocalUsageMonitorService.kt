@@ -10,6 +10,10 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.fluia.fluiagent.BuildConfig
 import com.fluia.fluiagent.focus.FocusEventReader
+import com.fluia.fluiagent.focus.FocusStore
+import com.fluia.fluiagent.localdemo.LocalAdvice
+import com.fluia.fluiagent.localdemo.PielotSampler
+import com.fluia.fluiagent.localdemo.SignalInputs
 import com.fluia.fluiagent.localdemo.LocalDemoClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +49,6 @@ class LocalUsageMonitorService : Service() {
     private var analysis: Job? = null
     private var pending: Channel<UsageWindow>? = null
     private val latest = MutableStateFlow(MonitorReading(0, null))
-    private var lastNotified: Pair<String, List<String>>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -72,7 +77,9 @@ class LocalUsageMonitorService : Service() {
             } else {
                 startForeground(LocalMonitorNotifications.ONGOING, notifications.ongoing())
             }
-            sampling = scope.launch { monitor(chosen, windows) }
+            sampling = scope.launch {
+                PielotSampler(this@LocalUsageMonitorService).use { monitor(chosen, windows, it) }
+            }
             analysis = scope.launch {
                 for (window in windows) send(chosen, window)
             }
@@ -83,7 +90,7 @@ class LocalUsageMonitorService : Service() {
     }
 
     @Suppress("DEPRECATION")
-    private suspend fun monitor(chosen: MonitorArm, windows: Channel<UsageWindow>) {
+    private suspend fun monitor(chosen: MonitorArm, windows: Channel<UsageWindow>, pielot: PielotSampler) {
         val home = packageManager.resolveActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0,
         )?.activityInfo?.packageName
@@ -93,6 +100,7 @@ class LocalUsageMonitorService : Service() {
         var previous = System.currentTimeMillis()
         var elapsed = SystemClock.elapsedRealtime()
         var collector = UsageWindowCollector(chosen.intervalMs, ignored, previous)
+        var focusWasActive = false
         LocalMonitor.status(chosen, "Monitor ativo. Aguardando a próxima leitura local.")
         while (LocalMonitor.current(chosen)) {
             delay(MONITOR_SAMPLE_MS)
@@ -111,7 +119,13 @@ class LocalUsageMonitorService : Service() {
                 end(chosen, "O fuso ou as notificações mudaram. Confira os ajustes e inicie novamente.")
                 return
             }
-            if (clockGap > 3_000L || end <= since || end - since > MAX_SAMPLE_GAP_MS) {
+            withContext(Dispatchers.IO) {
+                pielot.sample(LocalAdvice.authorization?.takeIf { it.profile == chosen.profile }, chosen.zone)
+            }
+            val focusActive = FocusStore.get(this).state.value.session?.status == "ativo"
+            val resetForFocus = focusActive || focusWasActive
+            focusWasActive = focusActive
+            if (resetForFocus || clockGap > 3_000L || end <= since || end - since > MAX_SAMPLE_GAP_MS) {
                 collector = UsageWindowCollector(chosen.intervalMs, ignored, end)
                 latest.value = MonitorReading(monotonic, null)
                 continue
@@ -135,6 +149,7 @@ class LocalUsageMonitorService : Service() {
 
     private suspend fun send(chosen: MonitorArm, window: UsageWindow) {
         val id = UUID.randomUUID().toString()
+        val auth = LocalAdvice.authorization?.takeIf { it.profile == chosen.profile } ?: return
         try {
             val response = withContext(Dispatchers.IO) {
                 if (!canDeliver(chosen, window)) return@withContext null
@@ -143,19 +158,28 @@ class LocalUsageMonitorService : Service() {
                 // Persiste só o fim da última tentativa. A próxima janela continua independente.
                 check(attempts.edit().putLong("ultimo_fim", window.until).commit())
                 if (!canDeliver(chosen, window)) return@withContext null
-                client.post(MONITOR_RECOMMENDATION, chosen.profile, window.payload(id, chosen))
+                val payload = window.payload(id, chosen)
+                SignalInputs.addPielot(this@LocalUsageMonitorService, auth, payload, window.until, chosen.zone)
+                currentCoroutineContext().ensureActive()
+                if (!LocalAdvice.eligible(this@LocalUsageMonitorService, auth) ||
+                    chosen.zone != ZoneId.systemDefault()
+                ) return@withContext null
+                client.post(MONITOR_RECOMMENDATION, chosen.profile, payload)
             } ?: return
             val returnedAt = SystemClock.elapsedRealtime()
-            if (!scope.isActive || !canDeliver(chosen, window)) return
-            val result = monitorResponse(response, id)
-            val approved = result.approvedMonitorCard()
+            if (!scope.isActive || !canDeliver(chosen, window) || !LocalAdvice.eligible(this, auth)) return
+            val result = localAutomaticResponse(response, id)
+            val approved = result.approvedLocalCard(MONITOR_KIND)
             val signals = response.optJSONObject("sinais")
+            val label = if (response.optBoolean("redes_simuladas")) " · insumos simulados" else ""
             val summary = if (signals == null) emptyList() else listOf(
-                "Pielot · ${signalDescription(signals.optString("pielot"))}",
-                "Sobrecarga · ${signalDescription(signals.optString("sobrecarga"))}",
+                "Pielot · ${signalDescription(signals.optString("pielot"))}$label",
+                "Sobrecarga · ${signalDescription(signals.optString("sobrecarga"))}$label",
             )
             LocalMonitor.status(chosen, when {
                 result.reasonCode == "recusada" -> "A revisão não aprovou orientação para esta observação."
+                result.reasonCode == "acao_sem_proposta" -> "A Ação não encontrou uma orientação sustentada."
+                result.reasonCode == "parecer_sem_indicacao_para_acao" -> "O parecer não indicou orientação para esta observação."
                 result.status == "error" -> "O servidor não concluiu a análise automática."
                 approved != null -> "Orientação revisada. Verificando se o uso continua."
                 result.status == "ok" -> "A resposta do servidor para esta janela é inválida."
@@ -166,18 +190,13 @@ class LocalUsageMonitorService : Service() {
             val reading = if (window.ongoing == null) null else withTimeoutOrNull(MONITOR_SAMPLE_MS + 5_000L) {
                 latest.first { it.startedAt > returnedAt }
             }
-            if (!canDeliver(chosen, window)) return
+            if (!canDeliver(chosen, window) || !LocalAdvice.eligible(this, auth)) return
             if (!window.continuesAfter(reading, returnedAt) || !screenAvailable()) {
                 LocalMonitor.status(chosen, "Continuidade do uso sem confirmação após a revisão. Nenhum aviso enviado.")
                 return
             }
-            LocalMonitor.approved(chosen, approved)
+            LocalAdvice.publish(this, auth, approved)
             LocalMonitor.status(chosen, "Orientação revisada disponível em Início.")
-            val content = approved.body to approved.chunkIds
-            if (lastNotified != content) {
-                notifications.notifyApproved()
-                lastNotified = content
-            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -187,7 +206,10 @@ class LocalUsageMonitorService : Service() {
 
     private fun canDeliver(chosen: MonitorArm, window: UsageWindow): Boolean {
         val now = Instant.now()
-        return LocalMonitor.current(chosen) && chosen.zone == ZoneId.systemDefault() &&
+        val session = FocusStore.get(this).state.value.session
+        val focusOwnsWindow = session != null &&
+            (session.status == "ativo" || (session.startMs < window.until && session.updatedMs > window.since))
+        return !focusOwnsWindow && LocalMonitor.current(chosen) && chosen.zone == ZoneId.systemDefault() &&
             LocalMonitor.usageGranted(this) && LocalMonitor.notificationsAllowed(this) &&
             now.toEpochMilli() - window.until in 0..300_000L &&
             chosen.quiet?.covers(now) != true
@@ -206,7 +228,7 @@ class LocalUsageMonitorService : Service() {
         pending?.cancel()
         scope.cancel()
         arm?.let { LocalMonitor.finish(it, "Monitor encerrado. Inicie novamente para retomar.") }
-        notifications.clearReview()
+        LocalAdvice.dismiss(this, MONITOR_KIND)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

@@ -31,13 +31,18 @@ internal data class LocalDemoSettings(
     val overload: Boolean = false,
     val gradual: Boolean = false,
 ) {
-    // O questionário completo permanece no aparelho. Só as restrições usadas
-    // pelo Analista entram no cadastro da ponte.
-    fun preferences(profile: UserProfile): JSONObject = JSONObject()
-        .put("preservar_mensagens", profile.answers["availability"] == "reachable")
-        .put("manter_apps", profile.answers["availability"] == "apps" ||
-            profile.answers["essential_use"] in setOf("study", "work"))
+    // O Mac recebe somente escolhas necessárias ao parecer, sem nome ou texto livre.
+    fun preferences(profile: UserProfile, includeContext: Boolean = analyze): JSONObject = JSONObject()
+        .put("preservar_mensagens", "reachable" in profile.answers["availability"].orEmpty())
+        .put("manter_apps", "apps" in profile.answers["availability"].orEmpty() ||
+            profile.answers["essential_use"].orEmpty().any { it == "study" || it == "work" })
         .put("reducao_gradual", gradual)
+        .put("questionario", if (includeContext) JSONObject()
+            .put("prioridade", JSONArray(profile.answers["priority"].orEmpty()))
+            .put("interrupcoes", JSONArray(profile.answers["interruption_period"].orEmpty()))
+            .put("impulso", profile.answers["impulse_frequency"]?.singleOrNull() ?: JSONObject.NULL)
+            .put("apoio", JSONArray(profile.answers["support_type"].orEmpty()))
+        else JSONObject.NULL)
 
     fun quietHours(): QuietHours? = if (quietStart.isEmpty() || quietEnd.isEmpty()) null else QuietHours(
         LocalTime.parse(quietStart), LocalTime.parse(quietEnd),

@@ -70,7 +70,8 @@ def registrar_ocorrencia(
     impressao = sha256(json.dumps(evidencias, sort_keys=True).encode()).hexdigest()
     alerta = AlertaObservado(
         alerta_id=entrada.alerta_id, ocorrido_em=entrada.alerta.horario_alerta, fuso=entrada.fuso,
-        tipo=evento.tipo if evento else None, pacote=evento.pacote if evento else None,
+        tipo=evento.tipo if evento else ('monitor_foco' if entrada.alerta.script_origem == 'monitor_foco' else None),
+        pacote=evento.pacote if evento else None,
         origem=uso.get('origem'), impressao_evidencia=impressao,
     )
     return base.registrar_alerta(
@@ -130,6 +131,7 @@ def executar_fluxo(
     propor: Callable[[dict], tuple[dict | None, list[dict], str]] = propor_com_rag,
     perfis: ConsultaPerfis,
     revisar: Callable[[dict, dict, list[dict]], dict],
+    exigir_busca_hibrida: bool = False,
 ) -> dict:
     """Recebe uma ocorrência, consulta a Ação quando permitido e registra a revisão."""
     resultado_analise = analisar_entrada(entrada, perfis)
@@ -208,7 +210,7 @@ def executar_fluxo(
 
     diagnostico = analista.completar_diagnostico(
         resultado_analise, entrada.dados_redes, confirmar_sinais=confirmar_sinais_para_parecer,
-        medicoes_anteriores=medicoes_parecer,
+        medicoes_anteriores=medicoes_parecer, exigir_busca_hibrida=exigir_busca_hibrida,
     )['diagnostico']
     if diagnostico['status'] == 'confirmado':
         instante, bloqueio = bloqueio_atual(analise, perfis, agora)

@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 import hashlib
+from math import isfinite
 from pathlib import Path
 from typing import Annotated
 
@@ -66,8 +67,12 @@ def classificar_sobrecarga(dados):
     medidas = MedidasSobrecarga.model_validate(dados).model_dump()
     linha = [[medidas[campo] for campo in COLUNAS]]
 
+    modelo = carregar_modelo()
     with threadpool_limits(limits=1):
-        classe = str(carregar_modelo().predict(linha)[0])
+        probabilidades = modelo.predict_proba(linha)[0]
+    if not all(map(isfinite, probabilidades)):
+        raise ValueError('A rede de sobrecarga retornou valores não finitos.')
+    classe = str(modelo.classes_[probabilidades.argmax()])
 
     return {
         'status': 'estimativa',

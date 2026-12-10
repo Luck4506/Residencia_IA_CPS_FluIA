@@ -18,9 +18,12 @@ os.environ.update(
 from agente_analista.agente import AgenteAnalista
 from agente_analista.perfil.cadastro import BasePerfisLocal, campos_unicos, validar_id
 
+from .focus import PedidoFoco, TentativasFoco
 from .monitor import PedidoMonitor, TentativasMonitor
 from .occurrence import PedidoAnalise
-from .service import Checkin, Configuracao, Preferencias, analisar, analisar_monitor, configurar, estado
+from .service import (
+    Checkin, Configuracao, Preferencias, analisar, analisar_foco, analisar_monitor, configurar, estado,
+)
 
 
 PORTA = 8766
@@ -57,6 +60,7 @@ def criar_servidor(
     base = BasePerfisLocal(diretorio / 'perfis')
     analista = analista or AgenteAnalista()
     tentativas = TentativasMonitor()
+    tentativas_foco = TentativasFoco()
     opcoes = {'propor': propor} if propor is not None else {}
 
     class Handler(BaseHTTPRequestHandler):
@@ -83,7 +87,7 @@ def criar_servidor(
                 return {'salvo': True}
             if self.path == '/local/preferencias':
                 preferencias = Preferencias.model_validate(dados)
-                if base.atualizar_preferencias(usuario, preferencias.campos()) is None:
+                if base.atualizar_preferencias(usuario, preferencias.campos(), preferencias.questionario) is None:
                     raise ValueError('Perfil indisponível.')
                 return {'salvo': True}
             if self.path == '/local/estado' and set(dados) == {'fuso'}:
@@ -98,6 +102,14 @@ def criar_servidor(
                 if base.registrar_checkin(usuario, pedido.fuso, pedido.respostas) is None:
                     raise ValueError('Perfil indisponível.')
                 return {'salvo': True}
+            if self.path == '/recommendations/local/foco':
+                if dados.get('consentimento_envio') is not True:
+                    raise PermissionError('Envio da rodada sem consentimento.')
+                return analisar_foco(
+                    base, usuario, PedidoFoco.model_validate(dados), tentativas=tentativas_foco,
+                    analista=analista, simulado=simulado, teste_monitor=teste_monitor,
+                    dados_redes_teste=dados_redes_teste, **opcoes,
+                )
             if self.path == '/recommendations/local/monitor':
                 if dados.get('consentimento_envio') is not True:
                     raise PermissionError('Envio da rodada sem consentimento.')

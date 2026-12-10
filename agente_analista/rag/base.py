@@ -1,7 +1,6 @@
 """Recupera evidências científicas do acervo local do Analista."""
 
 from collections import Counter
-from datetime import datetime
 from collections.abc import Iterable
 from math import log
 import os
@@ -130,12 +129,9 @@ def buscar_evidencias(consulta: str, limite: int = 3, minimo_termos: int = 2,
 
 
 def contexto_cientifico(
-    evento: dict, script_origem: str | None = None, *, modo: str | None = None, horario_alerta: str | None = None,
+    evento: dict, script_origem: str | None = None, *, modo: str | None = None,
 ) -> dict:
     # Só sinais com escopo definido formam consultas. O horário avulso não informa sono.
     tipo = evento.get('tipo') or ('interrupcoes_estudo' if script_origem == 'monitor_foco' else '')
     tema, consulta = CONSULTAS_EVENTO.get(tipo, (None, ''))
-    if tipo == 'resumo_uso_janela' and horario_alerta and datetime.fromisoformat(horario_alerta).hour < 5:
-        tema = 'sono'
-        consulta = 'smartphone phone usage night bedtime sleep latency association screen time'
     return recuperar(consulta, limite=3, minimo_termos=2, tema=tema, modo=modo)

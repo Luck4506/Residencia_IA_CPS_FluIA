@@ -14,6 +14,9 @@ from agente_analista.perfil.cadastro import PacoteAndroid
 from agente_analista.uso_android import horario_utc
 
 
+from .signals import PielotAndroid
+
+
 TIPO_MONITOR = 'resumo_uso_janela'
 PRECISAO = 'android_events_estimated'
 INTERVALO_TESTE = timedelta(seconds=30)
@@ -42,6 +45,7 @@ class PedidoMonitor(BaseModel):
     fonte: Literal['ANDROID_USAGE_EVENTS', 'SIMULATED']
     precisao: Literal['android_events_estimated']
     modo_teste: bool = False
+    pielot_android: PielotAndroid | None = None
 
     def para_ocorrencia(
         self, usuario: str, agora: datetime, *, minutos: int, teste: bool, simulado: bool,

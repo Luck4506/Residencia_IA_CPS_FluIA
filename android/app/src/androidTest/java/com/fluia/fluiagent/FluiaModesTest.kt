@@ -71,6 +71,9 @@ class FluiaModesTest {
                 }
             }
         }
+        // O perfil inicial antecede a tela principal; estes testes exercitam a navegação após pular.
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Depois").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Depois").performClick()
         compose.waitForIdle()
     }
 
@@ -123,13 +126,13 @@ class FluiaModesTest {
         launch()
         val before = queries
         compose.onNodeWithText("Metas").performClick()
-        compose.onNodeWithText("Objetivo").performScrollTo().performTextReplacement("Descansar melhor")
-        compose.onNodeWithText("Salvar e ativar").performScrollTo().performClick()
+        compose.onNodeWithText("O que você quer priorizar?").performScrollTo().performTextReplacement("Descansar melhor")
+        compose.onNodeWithText("Salvar meta diária").performScrollTo().performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals("Descansar melhor", goal?.objective) }
         compose.runOnIdle { realMode = false }
         compose.onNodeWithText("Metas").performClick()
-        compose.onNodeWithText("Objetivo").assertExists()
+        compose.onNodeWithText("O que você quer priorizar?").assertExists()
         compose.runOnIdle { realMode = true }
         compose.onNodeWithText("Hábitos").performClick()
         compose.onNodeWithText("Hoje").assertExists()

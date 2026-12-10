@@ -45,8 +45,8 @@ enum class UsageSource {
 
 /**
  * Relatório compartilhado pela tela e, futuramente, pelo monitor e pelos agentes.
- * requestedPeriod é o intervalo pedido, não uma garantia da cobertura exata:
- * o Android pode expandi-lo para seus intervalos de agregação.
+ * No leitor Android atual, durações são reconstruídas de eventos e recortadas
+ * em requestedPeriod. Eventos ausentes e multijanela limitam a cobertura.
  * collectedAt indica quando consultamos, não quando o Android atualizou os dados.
  * Uma lista vazia significa ausência de registros retornados, não prova de uso zero.
  */

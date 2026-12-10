@@ -21,6 +21,7 @@ from agente_analista.perfil.historico import (
     HistoricoMonitor, RegistroMonitor, RodadaMonitor, dias_confirmados, medir_adesao, registrar_resultado_interno,
 )
 from agente_analista.integracao_android import EntradaMonitor, HoraLocal, LimitacaoSilencio, PerfilIntegracao, PeriodoSilencio
+from agente_analista.perfil.questionario import ContextoQuestionario
 from agente_analista.perfil.medicoes import acumular_janela, resumo_para_analise
 from agente_analista.perfil.contrato import ConsentimentosPerfil, MetaUso
 
@@ -61,6 +62,7 @@ class CadastroPerfil(BaseModel):
 
     usuario_id: Annotated[str, StringConstraints(pattern=f'^{PADRAO_ID}$')]
     preferencias: list[Preferencia] = Field(default_factory=list, max_length=3)
+    questionario: ContextoQuestionario = Field(default_factory=ContextoQuestionario)
     monitor_intervalo_min: Annotated[int, Field(ge=5, le=60)] = 15
     aplicativos_meta: PacotesAndroid = Field(default_factory=list)
     limite_diario_minutos: Minutos | None = None
@@ -134,7 +136,8 @@ class CadastroPerfil(BaseModel):
 
         return PerfilIntegracao(
             usuario_id=self.usuario_id, metas=metas, limitacoes=limitacoes,
-            preferencias=[PREFERENCIAS[chave] for chave in self.preferencias],
+            preferencias=[PREFERENCIAS[chave] for chave in self.preferencias] + self.questionario.preferencias(),
+            habitos_uso=self.questionario.caracteristicas(),
             aplicativos_de_trabalho=self.aplicativos_de_trabalho, consentimentos=self.consentimentos,
             horario_habitual_dormir=self.horario_habitual_dormir,
             aplicativos_estudo_declarados=self.aplicativos_estudo_declarados,
@@ -362,9 +365,13 @@ class BasePerfisLocal:
                     self._salvar(cadastro, descritor)
             return cadastro
 
-    def atualizar_preferencias(self, usuario_id: str, preferencias: list[Preferencia]) -> CadastroPerfil | None:
+    def atualizar_preferencias(
+        self, usuario_id: str, preferencias: list[Preferencia], questionario: ContextoQuestionario | None = None,
+    ) -> CadastroPerfil | None:
         def alterar(cadastro: CadastroPerfil, _instante: datetime) -> None:
             cadastro.preferencias = preferencias
+            if questionario is not None and cadastro.consentimentos.analisar_uso_android:
+                cadastro.questionario = questionario
 
         return self._editar(usuario_id, alterar)
 

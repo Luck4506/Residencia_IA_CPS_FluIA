@@ -21,16 +21,16 @@ fun UsageResult.toJson(pretty: Boolean = true): String {
                     .put("end", report.requestedPeriod.end.toString())
                     .put("endExclusive", true))
                 .put("collectedAt", report.collectedAt.toString())
-                .put("precision", if (report.source == UsageSource.SIMULATED) "simulated" else "android_aggregated_not_exact")
+                .put("precision", if (report.source == UsageSource.SIMULATED) "simulated" else "android_events_estimated")
                 .put("eventsStatus", report.eventsStatus.name)
                 .put("eventsCoverage", "unknown")
                 .put("openingCountMethod", "observed_package_transitions_v1")
                 .put("filter", "foregroundTimeMs > 0")
                 .put("warnings", JSONArray(listOf(
-                    "Totais agregados podem ultrapassar o período solicitado.",
+                    "Durações estimadas por eventos, recortadas ao período; lacunas e multijanela limitam a precisão.",
                     "Entradas observadas são uma heurística, não o contador de lançamentos do Android.",
                     "Eventos têm retenção limitada; primeira abertura observada não garante primeira abertura real.",
-                    "null significa não observado ou indisponível, não zero. Último uso vem do agregado e pode estar fora do período.",
+                    "null significa não observado ou indisponível, não zero. Último uso é a última retomada observada e pode anteceder o período.",
                 )))
             val apps = JSONArray()
             report.apps.forEach { app ->

@@ -1,13 +1,11 @@
 package com.fluia.fluiagent
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
 import android.widget.Toast
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -16,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.fluia.fluiagent.chat.ChatViewModel
+import com.fluia.fluiagent.localdemo.LocalAdvice
 import com.fluia.fluiagent.localdemo.LocalDemoViewModel
 import com.fluia.fluiagent.localdemo.monitor.LocalMonitor
 import com.fluia.fluiagent.focus.FocusMonitorBootstrap
@@ -84,9 +83,23 @@ class MainActivity : ComponentActivity() {
     private var accessStatus by mutableStateOf(UsageAccessStatus.UNAVAILABLE)
     private var settingsError by mutableStateOf(false)
     private var resumeTick by mutableIntStateOf(0)
+    private var suggestionId by mutableStateOf<String?>(null)
+    private var suggestionScope by mutableStateOf<String?>(null)
+
+    private fun readSuggestionIntent(value: Intent) {
+        suggestionId = value.getStringExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SUGGESTION)
+        suggestionScope = value.getStringExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SCOPE)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readSuggestionIntent(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        readSuggestionIntent(intent)
         accessChecker = UsageAccessChecker(this)
         // A fábrica injeta o repositório real. O ViewModelProvider reutiliza o
         // mesmo ViewModel após rotação, sem iniciar uma nova consulta automaticamente.
@@ -140,6 +153,7 @@ class MainActivity : ComponentActivity() {
                     chatViewModel.refreshDeveloperRole()
                     if (localDemo == null) FocusMonitorBootstrap.startOnAppOpen(this@MainActivity)
                     else if (accessStatus != UsageAccessStatus.GRANTED) {
+                        LocalAdvice.dismiss(this@MainActivity)
                         LocalMonitor.stop(this@MainActivity, "Acesso ao uso indisponível. Autorize e inicie novamente.")
                     }
                 }
@@ -148,39 +162,38 @@ class MainActivity : ComponentActivity() {
                 var showTools by rememberSaveable { mutableStateOf(false) }
                 var askLocalNetwork by rememberSaveable { mutableStateOf(false) }
                 var realMode by rememberSaveable { mutableStateOf(true) }
-                var welcomeCompleted by remember { mutableStateOf(WelcomeStore.isCompleted(this@MainActivity)) }
-                var sessionEntered by remember {
+                val initialSession = remember {
+                    if (localDemo != null) true to true
+                    else SessionEntryStore.reconcileOnStart(this@MainActivity, chatViewModel.firebaseSignedIn)
+                }
+                var welcomeCompleted by remember {
                     mutableStateOf(
-                        localDemo != null || SessionEntryStore.hasEntered(this@MainActivity) || chatViewModel.firebaseSignedIn,
+                        localDemo != null || WelcomeStore.isCompleted(
+                            this@MainActivity,
+                            chatViewModel.firebaseSignedIn,
+                            chatViewModel.firebaseUid,
+                        ),
                     )
                 }
-                var guestSession by remember { mutableStateOf(SessionEntryStore.isGuest(this@MainActivity)) }
+                var sessionEntered by remember { mutableStateOf(initialSession.first) }
+                var guestSession by remember { mutableStateOf(initialSession.second) }
+                LaunchedEffect(suggestionId) {
+                    if (suggestionId != null) {
+                        showUsage = false
+                        showTools = false
+                        realMode = true
+                    }
+                }
                 val focusState by FocusStore.get(appContext).state.collectAsState()
                 LaunchedEffect(chatViewModel.firebaseSignedIn) {
-                    if (chatViewModel.firebaseSignedIn && !sessionEntered) {
+                    if (chatViewModel.firebaseSignedIn) {
                         SessionEntryStore.enterWithAccount(this@MainActivity)
                         sessionEntered = true
                         guestSession = false
+                    } else if (sessionEntered && !guestSession) {
+                        SessionEntryStore.clear(this@MainActivity)
+                        sessionEntered = false
                     }
-                }
-                // Monitor cruzou o limite: um pedido por sessão, sem botão na Início.
-                LaunchedEffect(focusState, chatViewModel.firebaseUid, chatViewModel.firebaseSignedIn,
-                    recommendationsModel.consentGranted, recommendationsModel.busy) {
-                    val session = focusState.session ?: return@LaunchedEffect
-                    if (!session.alerted) return@LaunchedEffect
-                    if (!chatViewModel.firebaseSignedIn) return@LaunchedEffect
-                    if (!recommendationsModel.consentGranted) return@LaunchedEffect
-                    val context = focusChatContext(
-                        focusState,
-                        System.currentTimeMillis(),
-                        UsageAccessChecker(appContext).checkAccess() == UsageAccessStatus.GRANTED,
-                    )
-                    recommendationsModel.requestSession(
-                        focusContextJson = context,
-                        signedIn = true,
-                        focusSessionId = session.id,
-                        userVisibleDiagnostics = false,
-                    )
                 }
                 fun setRealMode(real: Boolean) {
                     if (realMode == real) return
@@ -248,6 +261,14 @@ class MainActivity : ComponentActivity() {
                                     welcomeCompleted = true
                                 },
                                 resumeTick = resumeTick,
+                                requestedSuggestionId = suggestionId,
+                                requestedSuggestionScope = suggestionScope,
+                                onSuggestionOpened = {
+                                    suggestionId = null
+                                    suggestionScope = null
+                                    intent.removeExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SUGGESTION)
+                                    intent.removeExtra(com.fluia.fluiagent.recommendations.BackgroundSessionAnalysis.EXTRA_SCOPE)
+                                },
                                 sessionEntered = sessionEntered,
                                 isGuestSession = guestSession,
                                 onEnterAsGuest = {
@@ -378,15 +399,10 @@ class MainActivity : ComponentActivity() {
 
     private fun openUsageSettings() {
         settingsError = false
-        try {
-            // Abre a lista de acesso especial do Android. A escolha continua com
-            // o usuário; nenhum histórico é consultado ao tocar nesse botão.
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            settingsError = true
-        } catch (_: SecurityException) {
-            settingsError = true
-        }
+        // Abre a lista geral de acesso ao uso (sem deep link package:, que aciona UsageAccessDetails/ECM no One UI).
+        settingsError = !com.fluia.fluiagent.ui.openPermissionSettings(
+            this, com.fluia.fluiagent.ui.usageSettingsIntents(),
+        )
     }
 
     /** Copia somente por ação explícita, sem enviar o relatório a outro serviço. */
@@ -442,6 +458,9 @@ fun UsageAccessScreen(
         }
         TextButton(onClick = onRefresh) {
             Text(stringResource(R.string.usage_access_retry))
+        }
+        if (status != UsageAccessStatus.GRANTED) {
+            com.fluia.fluiagent.ui.UsageAccessHelp()
         }
     }
 }
