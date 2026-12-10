@@ -98,7 +98,11 @@ fun AgentToolsScreen(model: ToolsViewModel, modifier: Modifier = Modifier) {
         Button(enabled = !state.busy, onClick = {
             model.execute("consultar_historico", JSONObject().put("aplicativo", app).put("dias", days.toIntOrNull() ?: 0))
         }) { Text("Consultar histórico agora") }
-        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) { Text("Autorizar acesso ao uso") }
+        TextButton(onClick = {
+            if (!openPermissionSettings(context, usageSettingsIntents())) {
+                permissionMessage = "Abra as configurações do Android e autorize o acesso ao uso do FluIA."
+            }
+        }) { Text("Autorizar acesso ao uso") }
         HorizontalDivider()
         Text("Ponte externa de desenvolvimento", style = MaterialTheme.typography.titleMedium)
         Text("Ao ativar, um cliente no seu computador com o token pode executar as três ferramentas, inclusive ler histórico. Usa ADB, não a rede Wi-Fi. Desative ao terminar; não há envio ou gatilho automático.")

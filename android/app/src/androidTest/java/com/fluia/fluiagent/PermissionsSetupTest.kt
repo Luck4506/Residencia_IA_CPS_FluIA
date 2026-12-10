@@ -70,10 +70,11 @@ class PermissionsSetupTest {
         compose.onNodeWithText("Abrir ajustes de notificações").assertExists()
     }
 
-    @Test fun settingsIntentsTargetOwnPackageAndHaveFallback() {
-        val usage = usageSettingsIntents("com.fluia.fluiagent")
-        assertEquals("package:com.fluia.fluiagent", usage.first().data.toString())
-        assertNull(usage.last().data)
+    @Test fun usageSettingsIntentOpensGeneralListWithoutPackageDeepLink() {
+        val usage = usageSettingsIntents()
+        assertEquals(1, usage.size)
+        assertEquals(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS, usage.single().action)
+        assertNull(usage.single().data)
         val notifications = notificationSettingsIntents("com.fluia.fluiagent")
         assertEquals("com.fluia.fluiagent", notifications.first().getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
     }

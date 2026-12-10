@@ -254,7 +254,7 @@ fun UnifiedGoalsSection(
             if (!usageGranted) {
                 TextButton(
                     onClick = {
-                        if (!openPermissionSettings(context, usageSettingsIntents(context.packageName))) {
+                        if (!openPermissionSettings(context, usageSettingsIntents())) {
                             message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA."
                         }
                     },
@@ -363,7 +363,7 @@ private fun FocusDialog(
                     if (UsageAccessChecker(context).checkAccess() != UsageAccessStatus.GRANTED) {
                         TextButton(
                             onClick = {
-                                if (!openPermissionSettings(context, usageSettingsIntents(context.packageName))) {
+                                if (!openPermissionSettings(context, usageSettingsIntents())) {
                                     message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA."
                                 }
                             },

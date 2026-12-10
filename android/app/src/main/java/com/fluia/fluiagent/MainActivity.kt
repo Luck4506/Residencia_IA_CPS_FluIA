@@ -383,9 +383,9 @@ class MainActivity : ComponentActivity() {
 
     private fun openUsageSettings() {
         settingsError = false
-        // Tenta a tela do próprio app; fabricantes sem esse deep link usam a lista geral.
+        // Abre a lista geral de acesso ao uso (sem deep link package:, que aciona UsageAccessDetails/ECM no One UI).
         settingsError = !com.fluia.fluiagent.ui.openPermissionSettings(
-            this, com.fluia.fluiagent.ui.usageSettingsIntents(packageName),
+            this, com.fluia.fluiagent.ui.usageSettingsIntents(),
         )
     }
 
