@@ -152,13 +152,20 @@ class MainActivity : ComponentActivity() {
                 var showTools by rememberSaveable { mutableStateOf(false) }
                 var askLocalNetwork by rememberSaveable { mutableStateOf(false) }
                 var realMode by rememberSaveable { mutableStateOf(true) }
-                var welcomeCompleted by remember { mutableStateOf(WelcomeStore.isCompleted(this@MainActivity)) }
-                var sessionEntered by remember {
+                val initialSession = remember {
+                    SessionEntryStore.reconcileOnStart(this@MainActivity, chatViewModel.firebaseSignedIn)
+                }
+                var welcomeCompleted by remember {
                     mutableStateOf(
-                        SessionEntryStore.hasEntered(this@MainActivity) || chatViewModel.firebaseSignedIn,
+                        WelcomeStore.isCompleted(
+                            this@MainActivity,
+                            chatViewModel.firebaseSignedIn,
+                            chatViewModel.firebaseUid,
+                        ),
                     )
                 }
-                var guestSession by remember { mutableStateOf(SessionEntryStore.isGuest(this@MainActivity)) }
+                var sessionEntered by remember { mutableStateOf(initialSession.first) }
+                var guestSession by remember { mutableStateOf(initialSession.second) }
                 LaunchedEffect(suggestionId) {
                     if (suggestionId != null) {
                         showUsage = false
@@ -168,10 +175,13 @@ class MainActivity : ComponentActivity() {
                 }
                 val focusState by FocusStore.get(appContext).state.collectAsState()
                 LaunchedEffect(chatViewModel.firebaseSignedIn) {
-                    if (chatViewModel.firebaseSignedIn && !sessionEntered) {
+                    if (chatViewModel.firebaseSignedIn) {
                         SessionEntryStore.enterWithAccount(this@MainActivity)
                         sessionEntered = true
                         guestSession = false
+                    } else if (sessionEntered && !guestSession) {
+                        SessionEntryStore.clear(this@MainActivity)
+                        sessionEntered = false
                     }
                 }
                 fun setRealMode(real: Boolean) {

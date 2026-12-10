@@ -184,7 +184,15 @@ Referências: https://plugins.gradle.org/plugin/org.jetbrains.kotlin.plugin.comp
 Verificação local concluída em 09/12/2026:
 - `python3 scripts/test_gradle_ci.py`: 4 testes aprovados (retry único apenas em falha de resolução/rede).
 - `chat_service/.venv/bin/python -B -m unittest discover -s chat_service`: 94 testes aprovados.
-- `./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug --offline --no-configuration-cache -PfluiaChatUrl=https://residenciaiacpsfluia-production.up.railway.app/chat`: 101 testes JVM aprovados, `PermissionsSetupTest` (4 cenários) compilado, lint sem erros (35 avisos) e APK debug gerado.
+- `./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug --offline --no-configuration-cache -PfluiaChatUrl=https://residenciaiacpsfluia-production.up.railway.app/chat`: 107 testes JVM aprovados (incluindo `StartupSessionReconciliationTest`), `PermissionsSetupTest` (4 cenários) compilado, lint sem erros e APK debug gerado.
+
+### Correção complementar (`1.1-ci.22`) — abertura pós-instalação e Auto Backup
+
+Na homologação da `1.1-ci.21` via Firebase App Tester em Samsung One UI 7 (Android 15):
+1. **Numeração `19 → 21`:** o sufixo segue `github.run_number`; a `ci.20` falhou no Gradle antes de gerar APK e portanto nunca entrou no Firebase.
+2. **Bloqueio de configurações restritas:** APKs instalados via ADB (`installDebug`) não sofrem o bloqueio do *Enhanced Confirmation Mode* do Android 15 (e atualizações por cima preservavam a concessão). Já ao instalar pelo **Firebase App Tester** (classificado pelo Android como fonte fora da Play Store/Galaxy Store), o sistema exibe *“Acesso negado ao app / Controlado pelas configurações restritas”* até que o usuário libere **uma única vez** em **Informações do app → ⋮ → Permitir configurações restritas** (opção habilitada pelo Android após o primeiro aviso de bloqueio).
+3. **Abertura direta na conversa de perfil em vez do Login:** `AndroidManifest.xml` permitia Auto Backup padrão sobre `shared_prefs` (`fluia-session-entry.xml` e `fluia-welcome.xml`), enquanto `noBackupFilesDir` (perfil JSON) e a chave Keystore do Firebase Auth não são restaurados em reinstalações. Com `mode="account"` ou `"guest"` e `completed=true` restaurados da nuvem sem sessão Firebase ativa nem perfil local, o app pulava `LoginScreen` e `PermissionsSetupScreen` e caía direto nos balões de conversa de `ProfileOnboardingScreen`. Além disso, **Sair da conta** em Privacidade não limpava `SessionEntryStore`.
+4. **Correção aplicada:** `SessionEntryStore` e `WelcomeStore` agora persistem em `noBackupFilesDir`, reconciliam `MODE_ACCOUNT` contra `firebaseSignedIn`, ignoram/limpam `SharedPreferences` legadas sem evidência local em `noBackupFilesDir`, limpam a sessão ao sair da conta e `backup_rules.xml` / `data_extraction_rules.xml` excluem `sharedpref` do backup em nuvem e transferência.
 
 Nenhum emulador/aparelho estava conectado (`adb devices` vazio); a execução de
 `connectedDebugAndroidTest` e a validação da restrição do fabricante continuam

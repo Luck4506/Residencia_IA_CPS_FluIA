@@ -51,10 +51,10 @@ internal fun UsageAccessHelp() {
         title = { Text("Acesso especial ao uso") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Esse acesso fica em Acesso especial → Acesso ao uso, separado da lista de permissões comuns.")
-                Text("Se o Android mostrar ‘Configuração restrita’ ou ‘App was denied access’, ele aplicou uma proteção à instalação. O FluIA não pode liberá-la automaticamente.")
-                Text("Se você reconhece a versão de teste enviada pela equipe e deseja autorizar: abra Informações do app → menu ⋮ → Permitir configurações restritas. Confirme no Android e depois volte ao Acesso ao uso para habilitar FluIA.")
-                Text("Os nomes variam por aparelho. Se a opção não existir ou houver administração do dispositivo, peça orientação à equipe. Você pode continuar sem conceder acesso.")
+                Text("Esse acesso fica em Acesso especial → Acessar dados de uso, separado da lista de permissões comuns.")
+                Text("Em instalações pelo Firebase App Tester (fora da Play Store), o Android 13–15 mostra ‘Acesso negado ao app’ / ‘Controlado pelas configurações restritas’. O FluIA não pode desativar essa proteção sozinho.")
+                Text("Como liberar uma única vez (Samsung One UI / Android 13+):\n1. Depois que o aviso ‘Acesso negado ao app’ aparecer uma vez, toque em Fechar.\n2. Toque em ‘Informações do app’ abaixo → menu ⋮ (canto superior direito, ou Mais) → Permitir configurações restritas e confirme com digital/PIN.\n3. Volte ao FluIA, abra os ajustes de uso novamente e ative ‘Autorizar permissão’. Atualizações futuras sem desinstalar mantêm o acesso.")
+                Text("Se a opção não existir ou houver administração do dispositivo, peça orientação à equipe. Você pode continuar sem conceder acesso.")
                 Text("FluIA ${com.fluia.fluiagent.BuildConfig.VERSION_NAME} (${com.fluia.fluiagent.BuildConfig.VERSION_CODE}) · Android ${android.os.Build.VERSION.RELEASE}", style = MaterialTheme.typography.bodySmall)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

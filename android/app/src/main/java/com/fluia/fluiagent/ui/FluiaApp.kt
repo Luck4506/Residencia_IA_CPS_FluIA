@@ -680,11 +680,15 @@ fun FluiaApp(
                                 Text("Conta conectada", style = MaterialTheme.typography.titleMedium)
                                 Text(model.firebaseEmail ?: "Conta do time")
                                 TextButton(
-                                    onClick = model::signOut,
+                                    onClick = {
+                                        model.signOut()
+                                        onReturnToLogin()
+                                        page = "login"
+                                    },
                                     enabled = !model.loading && !model.authBusy,
                                 ) { Text("Sair da conta") }
                             }
-                        } else if (isGuestSession) {
+                        } else {
                             Panel {
                                 Text("Sessão sem login", style = MaterialTheme.typography.titleMedium)
                                 Text("Para entrar com a conta do time depois, use o botão abaixo.")
@@ -1120,6 +1124,7 @@ internal fun PermissionsSetupScreen(
         actionLabel = "Abrir ajustes do Android",
         onAction = onOpenUsageSettings,
     )
+    if (accessStatus != UsageAccessStatus.GRANTED) UsageAccessHelp()
     run {
         PermissionStatusCard(
             title = "Notificações",
@@ -1141,7 +1146,6 @@ internal fun PermissionsSetupScreen(
         Text("Se o pedido não aparecer ou já tiver sido negado, autorize pelos ajustes de notificações. Você também pode continuar sem avisos.",
             style = MaterialTheme.typography.bodySmall)
     }
-    if (accessStatus != UsageAccessStatus.GRANTED) UsageAccessHelp()
     settingsMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (showLocalNetwork) {
         PermissionStatusCard(
