@@ -53,9 +53,20 @@ val profileQuestions = listOf(
         "later" to "Quero decidir depois"),
 )
 
+const val MAX_PREFERRED_NAME_LENGTH = 40
+const val NAME_QUESTION_TITLE = "Como você gostaria de ser chamado(a)?"
+
+/** Normaliza o nome/apelido opcional apenas para exibição local; nunca enviado à rede. */
+fun normalizePreferredName(raw: String?): String? =
+    raw?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_PREFERRED_NAME_LENGTH)?.takeIf { it.isNotEmpty() }
+
+val totalProfileSteps: Int get() = 1 + profileQuestions.size
+
 /** Perfil declarado, não diagnóstico nem configuração automática de metas/monitor. */
 data class UserProfile(
     val id: String = UUID.randomUUID().toString(),
+    val preferredName: String? = null,
+    val namePromptAnswered: Boolean = preferredName != null,
     val answers: Map<String, List<String>> = emptyMap(),
     val completed: Boolean = false,
     val createdAtMs: Long = System.currentTimeMillis(),
@@ -63,14 +74,32 @@ data class UserProfile(
 ) {
     init {
         require(id.isNotBlank() && createdAtMs >= 0 && updatedAtMs >= createdAtMs)
+        require(preferredName == null || (preferredName == normalizePreferredName(preferredName) && namePromptAnswered))
         require(answers.all { (key, value) -> profileQuestions.any { q -> q.id == key && q.accepts(value) } })
         require(!completed || answers.size == profileQuestions.size)
+    }
+    fun withPreferredName(rawName: String?, now: Long = System.currentTimeMillis()): UserProfile {
+        val cleaned = normalizePreferredName(rawName)
+        return copy(
+            preferredName = cleaned,
+            namePromptAnswered = true,
+            completed = false,
+            updatedAtMs = maxOf(now, updatedAtMs),
+        )
     }
     fun answer(question: String, option: String, now: Long = System.currentTimeMillis()) =
         answer(question, listOf(option), now)
     fun answer(question: String, options: List<String>, now: Long = System.currentTimeMillis()) =
         copy(answers = answers + (question to options.toList()), completed = false, updatedAtMs = maxOf(now, updatedAtMs))
     fun finish(now: Long = System.currentTimeMillis()) = copy(completed = true, updatedAtMs = maxOf(now, updatedAtMs))
+}
+
+/** Calcula o passo inicial: 0 = nome/apelido, 1..7 = perguntas fechadas, 8 = revisão final. */
+fun initialProfileCursor(profile: UserProfile): Int {
+    if (profile.completed) return totalProfileSteps
+    if (!profile.namePromptAnswered) return 0
+    val missingIndex = profileQuestions.indexOfFirst { it.id !in profile.answers }
+    return if (missingIndex >= 0) missingIndex + 1 else totalProfileSteps
 }
 
 /** Conta e convidado têm arquivos separados; nunca usamos e-mail como identidade. */
@@ -83,17 +112,34 @@ fun profileStorageKey(scope: String): String {
 object ProfileJson {
     fun encode(profile: UserProfile): String = JSONObject()
         .put("schemaVersion", 2).put("questionnaireVersion", 2).put("id", profile.id)
+        .apply {
+            if (profile.preferredName != null) put("preferredName", profile.preferredName)
+            if (profile.namePromptAnswered) put("namePromptAnswered", true)
+        }
         .put("answers", JSONObject(profile.answers)).put("completed", profile.completed)
         .put("createdAtMs", profile.createdAtMs).put("updatedAtMs", profile.updatedAtMs).toString()
     fun decode(text: String): UserProfile {
         val json = JSONObject(text)
         val version = json.getInt("schemaVersion")
         require(version in 1..2 && json.getInt("questionnaireVersion") == version)
+        val rawName = if (json.has("preferredName") && !json.isNull("preferredName")) {
+            json.getString("preferredName")
+        } else null
+        val preferredName = normalizePreferredName(rawName)
+        require(rawName == null || preferredName == rawName)
+        val namePromptAnswered = json.optBoolean("namePromptAnswered", false) || preferredName != null
         val answers = json.getJSONObject("answers")
-        return UserProfile(json.getString("id"), answers.keys().asSequence().associateWith { key ->
-            if (version == 1) listOf(answers.getString(key))
-            else answers.getJSONArray(key).let { values -> List(values.length()) { values.getString(it) } }
-        },
-            json.getBoolean("completed"), json.getLong("createdAtMs"), json.getLong("updatedAtMs"))
+        return UserProfile(
+            id = json.getString("id"),
+            preferredName = preferredName,
+            namePromptAnswered = namePromptAnswered,
+            answers = answers.keys().asSequence().associateWith { key ->
+                if (version == 1) listOf(answers.getString(key))
+                else answers.getJSONArray(key).let { values -> List(values.length()) { values.getString(it) } }
+            },
+            completed = json.getBoolean("completed"),
+            createdAtMs = json.getLong("createdAtMs"),
+            updatedAtMs = json.getLong("updatedAtMs"),
+        )
     }
 }

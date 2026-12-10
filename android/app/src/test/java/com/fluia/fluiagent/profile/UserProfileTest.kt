@@ -80,4 +80,25 @@ class UserProfileTest {
         assertEquals(listOf("care"), question.toggle(listOf("none"), "care"))
         assertEquals(emptyList<String>(), question.toggle(listOf("care"), "care"))
     }
+
+    @Test fun `nome preferido opcional persiste localmente e controla o cursor inicial`() {
+        val fresh = UserProfile(id = "synthetic", createdAtMs = 100, updatedAtMs = 100)
+        assertEquals(0, initialProfileCursor(fresh))
+
+        val named = fresh.withPreferredName("  Niko   Borba  ", now = 150)
+        assertEquals("Niko Borba", named.preferredName)
+        assertTrue(named.namePromptAnswered)
+        assertEquals(1, initialProfileCursor(named))
+        assertEquals(named, ProfileJson.decode(ProfileJson.encode(named)))
+
+        val skippedName = fresh.withPreferredName("   ", now = 160)
+        assertNull(skippedName.preferredName)
+        assertTrue(skippedName.namePromptAnswered)
+        assertEquals(1, initialProfileCursor(skippedName))
+        assertEquals(skippedName, ProfileJson.decode(ProfileJson.encode(skippedName)))
+
+        val completed = named.copy(answers = completeAnswers()).finish(200)
+        assertEquals(totalProfileSteps, initialProfileCursor(completed))
+        assertEquals(completed, ProfileJson.decode(ProfileJson.encode(completed)))
+    }
 }

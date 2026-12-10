@@ -50,10 +50,12 @@ class RemoteSuggestionsTest {
 
     @Test fun `payload v2 preserva todas as escolhas do perfil`() {
         val profile = com.fluia.fluiagent.profile.UserProfile()
+            .withPreferredName("Niko")
             .answer("priority", listOf("study", "night"))
         val payload = buildInitialRecommendationsPayload(profile, null, null, null, null, null, null, emptyList(), true)
         val encoded = payload.getJSONObject("profile")
         assertEquals(2, encoded.getInt("schemaVersion"))
+        assertFalse(encoded.has("preferredName"))
         val choices = encoded.getJSONObject("answers").getJSONArray("priority")
         assertEquals(2, choices.length())
         assertEquals("study", choices.getString(0))

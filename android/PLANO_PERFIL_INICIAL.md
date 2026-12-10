@@ -147,11 +147,14 @@ estáveis; sono, energia e humor foram considerados check-in posterior. A triage
 emocional não foi copiada nem apresentada como instrumento validado. Em 09/12,
 algumas respostas passaram a aceitar múltiplas escolhas após feedback de uso.
 
-O nome não foi incluído no perfil Android. Não há justificativa específica dessa
-omissão registrada no plano consultado. A conta usa UID Firebase (o convidado tem
-escopo local), não nome; isso explica a identificação técnica atual, mas não prova
-que esse tenha sido o motivo histórico de retirar a pergunta. Nome/apelido opcional
-para personalizar a conversa seria uma mudança posterior, não realizada aqui.
+O nome não havia sido incluído inicialmente no perfil Android. Em 10/12/2026, a
+pergunta opcional *“Como você gostaria de ser chamado(a)?”* foi incorporada como
+primeiro passo da conversa guiada (`totalProfileSteps = 8`: 1 pergunta opcional
+de nome/apelido + 7 perguntas fechadas de rotina), com opção explícita *“Prefiro
+não informar”* e edição na tela de revisão. O valor `preferredName` fica apenas
+no `UserProfile` local (por escopo `account:{uid}` ou `guest`), nunca é enviado
+em `POST /recommendations/initial` e alimenta prioritariamente a saudação da
+tela `Início` (`homeGreeting`).
 
 Formulação correta: “As perguntas partiram da POC do Higor e foram reformuladas
 para o perfil inicial do app; não são as oito perguntas originais de check-in.”

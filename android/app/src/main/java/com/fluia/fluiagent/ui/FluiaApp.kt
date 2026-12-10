@@ -50,11 +50,15 @@ import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.R
 import com.fluia.fluiagent.chat.ChatViewModel
 import com.fluia.fluiagent.goals.DailyGoal
+import com.fluia.fluiagent.profile.LocalProfileRepository
+import com.fluia.fluiagent.profile.normalizePreferredName
 import com.fluia.fluiagent.usage.*
 import androidx.compose.ui.platform.testTag
 import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
 import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
 import com.fluia.fluiagent.ui.theme.minTouchHeight
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalTime
 
 /** Protótipo local: nenhum dos dados demonstrativos passa pelos repositórios reais. */
@@ -83,6 +87,18 @@ internal fun displayNameFromEmail(email: String?): String? {
             part.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
         }
         .takeIf { it.isNotBlank() }
+}
+
+/** Prioriza como a pessoa pediu para ser chamada no perfil local; respeita recusa explícita. */
+internal fun resolveGreetingName(
+    preferredName: String?,
+    namePromptAnswered: Boolean = preferredName != null,
+    firebaseSignedIn: Boolean = false,
+    firebaseEmail: String? = null,
+): String? {
+    normalizePreferredName(preferredName)?.let { return it }
+    if (namePromptAnswered) return null
+    return if (firebaseSignedIn) displayNameFromEmail(firebaseEmail) else null
 }
 
 /** Ex.: "Olá Maria, boa tarde!" ou "Olá, boa noite!". */
@@ -232,9 +248,27 @@ fun FluiaApp(
         page = if (welcomeCompleted) "profile" else "welcome"
     }
     val profileScope = if (model.firebaseSignedIn) model.firebaseUid?.let { "account:$it" } else "guest"
+    var preferredName by remember(profileScope) { mutableStateOf<String?>(null) }
+    var namePromptAnswered by remember(profileScope) { mutableStateOf(false) }
     LaunchedEffect(profileScope) {
-        if (profileScope != null) recommendations?.bindScope(profileScope)
+        if (profileScope != null) {
+            recommendations?.bindScope(profileScope)
+            val savedProfile = withContext(Dispatchers.IO) {
+                runCatching { LocalProfileRepository(context, profileScope).read() }.getOrNull()
+            }
+            preferredName = savedProfile?.preferredName
+            namePromptAnswered = savedProfile?.namePromptAnswered == true
+        } else {
+            preferredName = null
+            namePromptAnswered = false
+        }
     }
+    val greetingName = resolveGreetingName(
+        preferredName = preferredName,
+        namePromptAnswered = namePromptAnswered,
+        firebaseSignedIn = model.firebaseSignedIn,
+        firebaseEmail = model.firebaseEmail,
+    )
     // O link carrega apenas IDs. O conteúdo é lido do armazenamento da conta atual.
     val requestedSuggestion = recommendations?.suggestions?.firstOrNull {
         it.id == requestedSuggestionId && requestedSuggestionScope == profileScope && model.firebaseSignedIn
@@ -293,6 +327,10 @@ fun FluiaApp(
                 scope = profileScope,
                 skipCompleted = !editProfile,
                 accessStatus = accessStatus,
+                onProfileChanged = { updated ->
+                    preferredName = updated?.preferredName
+                    namePromptAnswered = updated?.namePromptAnswered == true
+                },
                 onDone = { page = "main" },
                 modifier = modifier,
             )
@@ -477,11 +515,7 @@ fun FluiaApp(
                                         onOpenHabits = { tab = 1 },
                                         refreshProgress = refreshProgress,
                                         onRefreshNow = onRefreshUsageNow,
-                                        userName = if (model.firebaseSignedIn) {
-                                            displayNameFromEmail(model.firebaseEmail)
-                                        } else {
-                                            null
-                                        },
+                                        userName = greetingName,
                                         suggestionSlot = if (tab == 0) {
                                             {
                                                 RecommendationsSection(
@@ -505,9 +539,7 @@ fun FluiaApp(
                         } else when (tab) {
                             0 -> {
                                 Heading(
-                                    homeGreeting(
-                                        if (model.firebaseSignedIn) displayNameFromEmail(model.firebaseEmail) else null,
-                                    ),
+                                    homeGreeting(greetingName),
                                     "Veja como está o seu uso hoje em relação à sua meta.",
                                 )
                                 Panel {
