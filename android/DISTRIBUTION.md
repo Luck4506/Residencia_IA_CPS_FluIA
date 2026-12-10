@@ -164,17 +164,17 @@ Android e confirmação exata do instalador usado, essas causas permanecem hipó
 
 A [ci.20](https://github.com/nkborba/Residencia_IA_CPS_FluIA/actions/runs/48428746512)
 falhou antes de compilar, resolvendo o marker do plugin Compose `2.2.10`; nenhum
-APK dessa execução foi distribuído. O log original não preservou a causa HTTP.
-Em 09/12, os POMs oficiais do marker e da implementação no Maven Central e do
-marker no Plugin Portal responderam HTTP 200. A versão existe; não há evidência
-suficiente para atribuir a falha a incompatibilidade do código Kotlin.
+APK dessa execução foi distribuído. Com `--info` ativado, a
+[ci.22](https://github.com/nkborba/Residencia_IA_CPS_FluIA/actions/runs/48452541141)
+revelou a causa HTTP exata: `HTTP 429` em `repo.maven.apache.org` a partir de IPs
+compartilhados dos runners do GitHub Actions (`us-east-1`). Quando o IP da VM sofre
+rate-limit por minutos, mesmo a nova tentativa local no mesmo runner volta a receber 429.
 
-Mitigação: resolução explícita do mesmo módulo/versão
-`org.jetbrains.kotlin:compose-compiler-gradle-plugin`, sem atualizar Kotlin/AGP.
-A CI usa `scripts/gradle_ci.sh`: logs com stacktrace/info e **uma** repetição apenas
-em falha de resolução/download. Falhas de testes/compilação não são repetidas nem
-ignoradas. Logs de falha ficam em artefato por sete dias. Assinatura, numeração e
-controle de distribuição permanecem iguais.
+Mitigação definitiva:
+1. Resolução explícita do módulo `org.jetbrains.kotlin:compose-compiler-gradle-plugin` mantendo Kotlin `2.2.10`.
+2. Espelho oficial Google do Maven Central (`https://maven-central.storage-download.googleapis.com/maven2/`) antes de `mavenCentral()` em `settings.gradle.kts` (tanto em `pluginManagement` quanto em `dependencyResolutionManagement`), eliminando o bloqueio `HTTP 429` de `repo.maven.apache.org`.
+3. Cache de módulos públicos do Gradle (`actions/cache@v4` em `~/.gradle/wrapper` e `~/.gradle/caches/modules-2/files-2.1`, sem incluir segredos ou keystore) no workflow.
+4. `scripts/gradle_ci.sh` com `--stacktrace --info`, preservação de logs por sete dias em caso de falha e uma repetição apenas para erro de rede/resolução.
 
 Referências: https://plugins.gradle.org/plugin/org.jetbrains.kotlin.plugin.compose/2.2.10
  e https://docs.gradle.org/current/userguide/plugins_intermediate.html#sec:plugin_resolution_rules.
@@ -186,7 +186,7 @@ Verificação local concluída em 09/12/2026:
 - `chat_service/.venv/bin/python -B -m unittest discover -s chat_service`: 94 testes aprovados.
 - `./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug --offline --no-configuration-cache -PfluiaChatUrl=https://residenciaiacpsfluia-production.up.railway.app/chat`: 107 testes JVM aprovados (incluindo `StartupSessionReconciliationTest`), `PermissionsSetupTest` (4 cenários) compilado, lint sem erros e APK debug gerado.
 
-### Correção complementar (`1.1-ci.22`) — abertura pós-instalação e Auto Backup
+### Correção complementar (`1.1-ci.23`) — abertura pós-instalação e Auto Backup
 
 Na homologação da `1.1-ci.21` via Firebase App Tester em Samsung One UI 7 (Android 15):
 1. **Numeração `19 → 21`:** o sufixo segue `github.run_number`; a `ci.20` falhou no Gradle antes de gerar APK e portanto nunca entrou no Firebase.

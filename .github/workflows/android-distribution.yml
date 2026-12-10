@@ -47,6 +47,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Cache public Gradle wrapper and Maven modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+          key: gradle-modules-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle/libs.versions.toml', 'android/settings.gradle.kts', 'android/build.gradle.kts', 'android/app/build.gradle.kts') }}
+          restore-keys: |
+            gradle-modules-${{ runner.os }}-
       - uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 17093898
