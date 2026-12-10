@@ -19,6 +19,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.focus.*
 import com.fluia.fluiagent.goals.DailyGoal
+import com.fluia.fluiagent.goals.GoalMonitorService
+import com.fluia.fluiagent.goals.GoalMonitorSettings
+import com.fluia.fluiagent.goals.GoalMonitorSettingsStore
 import com.fluia.fluiagent.ui.theme.FluiaTextFieldShape
 import com.fluia.fluiagent.ui.theme.fluiaOutlinedFieldColors
 import com.fluia.fluiagent.usage.UsageAccessChecker
@@ -107,6 +110,10 @@ fun UnifiedGoalsSection(
     var packages by remember(state.config.allowedPackages) {
         mutableStateOf(state.config.allowedPackages)
     }
+    var routine by remember { mutableStateOf(GoalMonitorSettingsStore.read(context)) }
+    var bedtimeText by remember { mutableStateOf(routine.bedtime) }
+    var graceText by remember { mutableStateOf(routine.graceMinutes.toString()) }
+    var routineMessage by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val locked = sessionActive || busy || goalBusy
@@ -124,6 +131,21 @@ fun UnifiedGoalsSection(
         } else {
             message = "Notificações recusadas. O monitor em espera precisa delas para ficar visível."
         }
+    }
+
+    fun persistRoutine(value: GoalMonitorSettings) {
+        try {
+            GoalMonitorSettingsStore.save(context, value)
+            routine = value
+            GoalMonitorService.refresh(context)
+            routineMessage = if (value.enabled) "Monitor de metas ativado." else "Configuração de rotina salva."
+        } catch (_: Exception) {
+            routineMessage = "Não foi possível salvar o monitor de metas."
+        }
+    }
+    val routinePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) persistRoutine(routine.copy(enabled = true))
+        else routineMessage = "Autorize notificações para ativar os avisos de metas."
     }
 
     fun save(arm: Boolean) {
@@ -210,7 +232,47 @@ fun UnifiedGoalsSection(
             }
         }
         HorizontalDivider()
-        Text("2. Sessão de foco (opcional)", style = MaterialTheme.typography.titleMedium)
+        Text("2. Horário de descanso (opcional)", style = MaterialTheme.typography.titleMedium)
+        Text("Inspirado no cenário de madrugada: escolha a hora em que pretende encerrar o uso. Um aviso pode aparecer se houver uso observado nas 8 horas seguintes.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            bedtimeText, { bedtimeText = it.take(5) }, enabled = !goalBusy,
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Horário planejado (HH:mm)") },
+            placeholder = { Text("22:00") },
+            supportingText = { Text("Deixe em branco para acompanhar só a meta diária.") },
+        )
+        OutlinedTextField(
+            graceText, { graceText = it.filter(Char::isDigit).take(2) }, enabled = !goalBusy,
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Avisar após quantos minutos de uso?") },
+        )
+        val validTime = bedtimeText.isBlank() || bedtimeText.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))
+        val validGrace = graceText.toIntOrNull() in 1..60
+        Button(
+            onClick = { persistRoutine(routine.copy(bedtime = bedtimeText, graceMinutes = graceText.toInt())) },
+            enabled = !goalBusy && validTime && validGrace,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Salvar horário de descanso") }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Avisos automáticos das metas", modifier = Modifier.weight(1f))
+            Switch(checked = routine.enabled, onCheckedChange = { enabled ->
+                if (!enabled) persistRoutine(routine.copy(enabled = false))
+                else if (!usageGranted) routineMessage = "Autorize o acesso ao uso antes de ativar o monitor."
+                else if (dailyGoal?.active != true && routine.bedtime.isBlank())
+                    routineMessage = "Salve uma meta diária ou um horário de descanso antes de ativar."
+                else if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                    routinePermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else persistRoutine(routine.copy(enabled = true))
+            })
+        }
+        routineMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Text("O monitor usa dados locais e não envia esse aviso ao servidor. O Android pode atrasar verificações em repouso; o aviso não indica se você dormiu.",
+            style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Text("3. Sessão de foco (opcional)", style = MaterialTheme.typography.titleMedium)
         Text("Acompanhe um período de estudo ou trabalho. O FluIA avisa ao ultrapassar o tempo fora dos apps escolhidos; todos os apps continuam acessíveis.",
             style = MaterialTheme.typography.bodySmall)
         Text("Duração da sessão: ${minutesLabel(minutes.toInt())}")

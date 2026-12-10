@@ -41,6 +41,11 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started bounded study session: observe app usage locally and notify when the chosen distraction budget is exceeded." />
         </service>
+        <service android:name=".goals.GoalMonitorService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled monitoring of personal daily and bedtime usage goals with local notifications." />
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true"

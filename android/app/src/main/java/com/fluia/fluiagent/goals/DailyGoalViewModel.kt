@@ -1,6 +1,7 @@
 package com.fluia.fluiagent.goals
 
 import android.app.Application
+import android.content.Context
 import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,16 @@ data class DailyGoal(val minutes: Int, val objective: String, val active: Boolea
     }
 }
 
+/** Mesma leitura para a tela e o monitor; nenhum dado de uso é gravado aqui. */
+internal fun readDailyGoal(context: Context): DailyGoal? {
+    val file = AtomicFile(File(context.noBackupFilesDir, "daily-goal.json"))
+    if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return null
+    return file.openRead().use {
+        val json = JSONObject(it.readBytes().toString(Charsets.UTF_8))
+        DailyGoal(json.getInt("minutes"), json.getString("objective"), json.getBoolean("active"))
+    }
+}
+
 class DailyGoalViewModel(application: Application) : AndroidViewModel(application) {
     private val file = AtomicFile(File(application.noBackupFilesDir, "daily-goal.json"))
     var goal by mutableStateOf<DailyGoal?>(null)
@@ -34,11 +45,7 @@ class DailyGoalViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 goal = withContext(Dispatchers.IO) {
-                    if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) null
-                    else file.openRead().use {
-                        val json = JSONObject(it.readBytes().toString(Charsets.UTF_8))
-                        DailyGoal(json.getInt("minutes"), json.getString("objective"), json.getBoolean("active"))
-                    }
+                    readDailyGoal(application)
                 }
             } catch (_: Exception) { error = "Não foi possível ler a meta salva. Você pode definir uma nova meta." }
             finally { busy = false }

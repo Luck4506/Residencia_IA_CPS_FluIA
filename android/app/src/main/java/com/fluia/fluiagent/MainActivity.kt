@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import com.fluia.fluiagent.goals.DailyGoalViewModel
+import com.fluia.fluiagent.goals.GoalMonitorService
 import com.fluia.fluiagent.recommendations.RecommendationsViewModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -146,6 +147,8 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(resumeTick) {
                     chatViewModel.refreshDeveloperRole()
                     FocusMonitorBootstrap.startOnAppOpen(this@MainActivity)
+                    // Retoma apenas o monitor de metas que a pessoa ativou em Metas.
+                    GoalMonitorService.refresh(this@MainActivity)
                 }
                 val screenState = rememberSaveableStateHolder()
                 var showUsage by rememberSaveable { mutableStateOf(false) }

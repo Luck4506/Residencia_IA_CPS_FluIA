@@ -41,8 +41,8 @@ android {
         buildConfigField("boolean", "FIREBASE_AUTH_ENABLED", "$firebaseAuthEnabled")
         minSdk = 26
         targetSdk = 37
-        versionCode = ciVersionCode ?: 2
-        versionName = providers.gradleProperty("fluiaVersionName").getOrElse("1.1")
+        versionCode = ciVersionCode ?: 3
+        versionName = providers.gradleProperty("fluiaVersionName").getOrElse("1.2")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
