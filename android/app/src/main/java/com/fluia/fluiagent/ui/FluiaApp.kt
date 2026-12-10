@@ -185,10 +185,16 @@ fun FluiaApp(
         editProfile = false
         page = "profile"
     }
+    var permissionRefresh by remember { mutableIntStateOf(0) }
+    val notificationsAllowed = remember(permissionRefresh, resumeTick) {
+        androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionRefresh++
         onRefreshAccess()
     }
     val networkPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionRefresh++
         onRefreshAccess()
     }
     LaunchedEffect(resumeTick) {
@@ -367,8 +373,7 @@ fun FluiaApp(
                         PermissionsSetupScreen(
                             accessStatus = accessStatus,
                             settingsError = settingsError,
-                            notificationsGranted = Build.VERSION.SDK_INT < 33 ||
-                                permissionGranted(Manifest.permission.POST_NOTIFICATIONS),
+                            notificationsGranted = notificationsAllowed,
                             showLocalNetwork = needsLocalNetwork,
                             localNetworkGranted = !needsLocalNetwork ||
                                 permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
@@ -382,7 +387,9 @@ fun FluiaApp(
                             },
                             onRefreshAccess = onRefreshAccess,
                             onRequestNotifications = {
-                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (Build.VERSION.SDK_INT >= 33) {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             },
                             onRequestLocalNetwork = {
                                 networkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK")
@@ -436,8 +443,7 @@ fun FluiaApp(
                         PermissionsSetupScreen(
                             accessStatus = accessStatus,
                             settingsError = settingsError,
-                            notificationsGranted = Build.VERSION.SDK_INT < 33 ||
-                                permissionGranted(Manifest.permission.POST_NOTIFICATIONS),
+                            notificationsGranted = notificationsAllowed,
                             showLocalNetwork = needsLocalNetwork,
                             localNetworkGranted = !needsLocalNetwork ||
                                 permissionGranted("android.permission.ACCESS_LOCAL_NETWORK"),
@@ -1059,7 +1065,7 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun PermissionsSetupScreen(
+internal fun PermissionsSetupScreen(
     accessStatus: UsageAccessStatus,
     settingsError: Boolean,
     notificationsGranted: Boolean,
@@ -1114,16 +1120,29 @@ private fun PermissionsSetupScreen(
         actionLabel = "Abrir ajustes do Android",
         onAction = onOpenUsageSettings,
     )
-    if (Build.VERSION.SDK_INT >= 33) {
+    run {
         PermissionStatusCard(
             title = "Notificações",
             granted = notificationsGranted,
             statusLabel = if (notificationsGranted) "Concedida" else "Não concedida",
             description = "Mantém o monitor visível e avisa quando o limite fora do foco é ultrapassado.",
-            actionLabel = if (notificationsGranted) null else "Permitir notificações",
+            actionLabel = if (!notificationsGranted && Build.VERSION.SDK_INT >= 33) "Permitir notificações" else null,
             onAction = onRequestNotifications,
         )
     }
+    val permissionContext = LocalContext.current
+    var settingsMessage by remember { mutableStateOf<String?>(null) }
+    TextButton(onClick = {
+        if (!openPermissionSettings(permissionContext, notificationSettingsIntents(permissionContext.packageName))) {
+            settingsMessage = "Abra Configurações → Apps → FluIA → Notificações."
+        }
+    }, modifier = Modifier.minTouchHeight()) { Text("Abrir ajustes de notificações") }
+    if (!notificationsGranted) {
+        Text("Se o pedido não aparecer ou já tiver sido negado, autorize pelos ajustes de notificações. Você também pode continuar sem avisos.",
+            style = MaterialTheme.typography.bodySmall)
+    }
+    if (accessStatus != UsageAccessStatus.GRANTED) UsageAccessHelp()
+    settingsMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (showLocalNetwork) {
         PermissionStatusCard(
             title = "Rede local",
@@ -1143,7 +1162,7 @@ private fun PermissionsSetupScreen(
             else -> "Não concedida"
         },
         description = if (signedIn) {
-            "Envia só o perfil e o resumo de uso já coletados neste aparelho para o FluIA sugerir ajustes. Nada é executado no aparelho sem um toque seu."
+            "Envia o perfil e resumos de uso ao servidor para gerar sugestões. Durante uma sessão, o monitor também pode pedir análise em segundo plano e avisar quando a sugestão estiver pronta, conforme suas preferências."
         } else {
             "Disponível após entrar com conta. No modo convidado o perfil e o uso ficam só neste aparelho."
         },
@@ -1166,33 +1185,15 @@ private fun PermissionsSetupScreen(
             color = MaterialTheme.colorScheme.error,
         )
     }
-    val canEnter = accessStatus == UsageAccessStatus.GRANTED
-    fun requestMissingPermissions() {
-        if (accessStatus != UsageAccessStatus.GRANTED) onOpenUsageSettings()
-        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) onRequestNotifications()
-        if (showLocalNetwork && !localNetworkGranted) onRequestLocalNetwork()
-    }
-    if (welcomeCompleted && compact) {
-        PrimaryAction("Voltar") { onBackToMain() }
-    } else if (welcomeCompleted) {
-        PrimaryAction("Voltar ao FluIA") { onBackToMain() }
+    // Cada autorização tem sua própria ação. Nunca abrir ajustes e um diálogo runtime juntos.
+    if (welcomeCompleted) {
+        PrimaryAction(if (compact) "Voltar" else "Voltar ao FluIA", onBackToMain)
     } else {
-        Button(
-            onClick = {
-                if (!canEnter ||
-                    (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) ||
-                    (showLocalNetwork && !localNetworkGranted)
-                ) {
-                    requestMissingPermissions()
-                }
-                if (canEnter) onContinue()
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            Text("Continuar", style = MaterialTheme.typography.labelLarge)
-        }
-        if (!canEnter) TextButton(onClick = onContinue) { Text("Continuar sem acesso ao uso por enquanto") }
+        Text("Você pode continuar com os acessos escolhidos. Sem acesso ao uso, não haverá estatísticas reais nem monitoramento de foco.",
+            style = MaterialTheme.typography.bodySmall)
+        PrimaryAction("Continuar", onContinue)
     }
+
 }
 
 @Composable

@@ -1,13 +1,11 @@
 package com.fluia.fluiagent
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
 import android.widget.Toast
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -375,15 +373,10 @@ class MainActivity : ComponentActivity() {
 
     private fun openUsageSettings() {
         settingsError = false
-        try {
-            // Abre a lista de acesso especial do Android. A escolha continua com
-            // o usuário; nenhum histórico é consultado ao tocar nesse botão.
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            settingsError = true
-        } catch (_: SecurityException) {
-            settingsError = true
-        }
+        // Tenta a tela do próprio app; fabricantes sem esse deep link usam a lista geral.
+        settingsError = !com.fluia.fluiagent.ui.openPermissionSettings(
+            this, com.fluia.fluiagent.ui.usageSettingsIntents(packageName),
+        )
     }
 
     /** Copia somente por ação explícita, sem enviar o relatório a outro serviço. */
@@ -439,6 +432,9 @@ fun UsageAccessScreen(
         }
         TextButton(onClick = onRefresh) {
             Text(stringResource(R.string.usage_access_retry))
+        }
+        if (status != UsageAccessStatus.GRANTED) {
+            com.fluia.fluiagent.ui.UsageAccessHelp()
         }
     }
 }

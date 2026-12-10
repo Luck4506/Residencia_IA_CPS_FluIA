@@ -46,6 +46,7 @@ internal fun RealUsageContent(
             Text("Nos ajustes do Android, selecione FluIA e permita o acesso ao uso. Isso lê tempos em primeiro plano; não lê mensagens, fotos ou senhas.")
             PrimaryAction("Permitir acesso ao uso", onManageAccess)
             TextButton(onClick = onRefreshAccess) { Text("Verificar autorização novamente") }
+            UsageAccessHelp()
         }
         if (settingsError) {
             Text("Abra as configurações do Android e procure Acesso ao uso.", color = MaterialTheme.colorScheme.error)

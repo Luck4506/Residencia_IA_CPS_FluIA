@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -255,10 +254,12 @@ fun UnifiedGoalsSection(
             if (!usageGranted) {
                 TextButton(
                     onClick = {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                            .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
+                        if (!openPermissionSettings(context, usageSettingsIntents(context.packageName))) {
+                            message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA."
+                        }
                     },
                 ) { Text("Autorizar acesso ao uso") }
+                UsageAccessHelp()
             }
             Button(
                 onClick = { save(arm = true) },
@@ -362,17 +363,18 @@ private fun FocusDialog(
                     if (UsageAccessChecker(context).checkAccess() != UsageAccessStatus.GRANTED) {
                         TextButton(
                             onClick = {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                                    .onFailure { message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA." }
+                                if (!openPermissionSettings(context, usageSettingsIntents(context.packageName))) {
+                                    message = "Abra as configurações do Android e autorize o acesso ao uso do FluIA."
+                                }
                             },
                         ) { Text("Autorizar acesso ao uso") }
+                        UsageAccessHelp()
                     }
                     TextButton(
                         onClick = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                            )
+                            if (!openPermissionSettings(context, notificationSettingsIntents(context.packageName))) {
+                                message = "Abra Configurações → Apps → FluIA → Notificações."
+                            }
                         },
                     ) { Text("Permissões de notificação") }
                     Button(

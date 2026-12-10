@@ -116,3 +116,77 @@ Fontes:
 - https://firebase.google.com/docs/app-distribution/android/distribute-cli?apptype=apk
 - https://firebase.google.com/docs/app-distribution/add-remove-testers?platform=android
 - https://github.com/google-github-actions/auth
+
+
+## Incidente de permissões e resolução Gradle — 09/12/2026
+
+### Permissões / instalação
+
+Relato: tester em **1.1-ci.19 (10019)**, instalação pelo Firebase ainda não confirmada.
+A imagem mostra “Controlled by Restricted Setting” no acesso ao uso. A instalação
+já ocorreu; não há mensagem de incompatibilidade de APK ou assinatura nas imagens.
+A build/distribuição [ci.19](https://github.com/nkborba/Residencia_IA_CPS_FluIA/actions/runs/48353659038)
+passou, inclusive a conferência de assinatura. O commit `026b804` não mudou manifest,
+SDK alvo ou assinatura. Ainda faltam modelo, versão Android e confirmação do caminho
+de instalação para explicar por que só essa atualização foi restringida.
+
+O acesso ao uso é especial, separado da lista comum de permissões. Notificações
+negadas nessa lista não provam que o manifest deixou de declarar acesso ao uso.
+O Android pode restringir acessos conforme a instalação. O app não concede nem
+remove essa proteção por conta própria. Orientação oficial:
+https://support.google.com/android/answer/12623953?hl=pt-BR.
+
+Se o tester reconhecer a versão da equipe e decidir autorizar: Configurações →
+Apps → FluIA → Informações do app → menu ⋮ → Permitir configurações restritas;
+depois voltar a Acesso especial → Acesso ao uso e habilitar FluIA. Nomes/opções
+variam por fabricante e política do aparelho. Não é necessário desinstalar/apagar
+os dados nem desligar o Play Protect para executar esse procedimento.
+
+Correção no aplicativo: cada acesso tem sua própria ação, “Continuar” não dispara
+ajustes externos e diálogos runtime simultaneamente. Há ajuda contextual para
+restrição e atalho aos detalhes do app (`Informações do app`) tanto no onboarding
+quanto nas telas principais (`Início`, `Hábitos`, `Metas` e tela de acesso), cobrindo
+também testers que já haviam concluído o onboarding antes de atualizar. Notificações
+usam `NotificationManagerCompat.areNotificationsEnabled()`, têm atalho permanente aos
+ajustes quando o prompt não aparece após recusa, e o estado é reconsultado na volta.
+Também é possível continuar sem permissões; isso não cria estatísticas fictícias.
+
+Hipóteses técnicas para a restrição ter surgido apenas nessa atualização no aparelho:
+no Android 13+ (ampliado em Android 14/15 e skins OEM), o sistema aplica
+`OP_ACCESS_RESTRICTED_SETTINGS` a `PACKAGE_USAGE_STATS` quando a instalação é
+classificada como arquivo baixado/local (`PACKAGE_SOURCE_DOWNLOADED_FILE` /
+`PACKAGE_SOURCE_LOCAL_FILE` — por exemplo, abrir o link do e-mail do Firebase no
+navegador em vez do app Firebase App Tester, reinstalar após desinstalação ou
+atualização de política do Play Protect/sistema operacional). Sem modelo, versão do
+Android e confirmação exata do instalador usado, essas causas permanecem hipóteses.
+
+### Build
+
+A [ci.20](https://github.com/nkborba/Residencia_IA_CPS_FluIA/actions/runs/48428746512)
+falhou antes de compilar, resolvendo o marker do plugin Compose `2.2.10`; nenhum
+APK dessa execução foi distribuído. O log original não preservou a causa HTTP.
+Em 09/12, os POMs oficiais do marker e da implementação no Maven Central e do
+marker no Plugin Portal responderam HTTP 200. A versão existe; não há evidência
+suficiente para atribuir a falha a incompatibilidade do código Kotlin.
+
+Mitigação: resolução explícita do mesmo módulo/versão
+`org.jetbrains.kotlin:compose-compiler-gradle-plugin`, sem atualizar Kotlin/AGP.
+A CI usa `scripts/gradle_ci.sh`: logs com stacktrace/info e **uma** repetição apenas
+em falha de resolução/download. Falhas de testes/compilação não são repetidas nem
+ignoradas. Logs de falha ficam em artefato por sete dias. Assinatura, numeração e
+controle de distribuição permanecem iguais.
+
+Referências: https://plugins.gradle.org/plugin/org.jetbrains.kotlin.plugin.compose/2.2.10
+ e https://docs.gradle.org/current/userguide/plugins_intermediate.html#sec:plugin_resolution_rules.
+
+### Verificação executada e pendências manuais
+
+Verificação local concluída em 09/12/2026:
+- `python3 scripts/test_gradle_ci.py`: 4 testes aprovados (retry único apenas em falha de resolução/rede).
+- `chat_service/.venv/bin/python -B -m unittest discover -s chat_service`: 94 testes aprovados.
+- `./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug --offline --no-configuration-cache -PfluiaChatUrl=https://residenciaiacpsfluia-production.up.railway.app/chat`: 101 testes JVM aprovados, `PermissionsSetupTest` (4 cenários) compilado, lint sem erros (35 avisos) e APK debug gerado.
+
+Nenhum emulador/aparelho estava conectado (`adb devices` vazio); a execução de
+`connectedDebugAndroidTest` e a validação da restrição do fabricante continuam
+pendentes em dispositivo físico (incluindo notificações concedidas, negadas e
+desativadas pelos ajustes, além do retorno ao app).
