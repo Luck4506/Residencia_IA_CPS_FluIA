@@ -94,7 +94,7 @@ jobs:
             --no-daemon --no-configuration-cache \
             -PfluiaChatUrl="$FLUIA_CHAT_URL" \
             -PfluiaVersionCode="$((10000 + GITHUB_RUN_NUMBER))" \
-            -PfluiaVersionName="1.1-ci.${GITHUB_RUN_NUMBER}"
+            -PfluiaVersionName="1.2-ci.${GITHUB_RUN_NUMBER}"
       - name: Preserve Gradle diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
