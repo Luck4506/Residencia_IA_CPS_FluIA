@@ -1,0 +1,165 @@
+Versão 1.0 • Atualizada em 11 de dezembro de 2026
+
+Visão geral
+
+Estes Termos de Uso se aplicam ao FluIA, aplicativo Android da Residência Tecnológica em IA, e aos serviços que o fazem funcionar. Quando dizemos “nós”, falamos da equipe FluIA. O aplicativo ajuda você a entender seus hábitos de uso do celular e acompanhar os objetivos que escolheu. Leia estes termos antes de aceitá-los. Use o FluIA somente se concordar com eles. O aceite é separado das permissões do Android e da autorização para análise remota. Consulte a Política de Privacidade para saber como os dados pessoais são tratados. Neste documento, as seções 1 e 2 explicam os recursos e as regras de uso. A seção 3 trata de mudanças, falhas e formas de resolver problemas.
+
+1 Os serviços que oferecemos
+
+O FluIA oferece formas de acompanhar seu uso do celular. Você escolhe os recursos adequados à sua rotina e as permissões que deseja conceder.
+
+1.1 Uma experiência ajustada às suas escolhas
+
+• Hábitos de uso. Com acesso às estatísticas do Android, o FluIA mostra estimativas por aplicativo e por período, como hoje ou nas últimas 24 horas.
+
+• Metas pessoais. Você pode definir uma referência diária de uso e um horário de descanso com uma tolerância de uso. Se ativar os avisos em Metas e conceder as permissões necessárias, o FluIA pode avisar quando o uso observado passar do limite escolhido.
+
+• Sessões de foco. Você escolhe o objetivo, a duração, os aplicativos que pretende usar e o limite de tempo fora da lista. Você pode receber um aviso se ultrapassar esse limite e mantém o acesso aos demais aplicativos.
+
+1.2 Registro de objetivos e preferências
+
+Você pode registrar objetivos e responder a perguntas sobre suas prioridades, rotina e tipo de apoio que prefere. O FluIA usa essas informações para ajustar os recursos que você escolheu. Você pode rever o perfil em Privacidade e suas metas em Metas. A seção 2.3 explica quando essas informações podem ser enviadas para análise remota.
+
+1.3 Segurança e integridade do serviço
+
+O FluIA verifica a conta e a autorização antes de enviar um pedido de análise remota. Você pode consultar e gerenciar as autorizações em Privacidade. Se suspeitar de acesso indevido ou notar um problema de segurança, consulte a seção 3.4. A seção 3.2 explica quando o acesso pode ser restringido e como pedir revisão.
+
+1.4 Tecnologia usada nas estimativas e sugestões
+
+O FluIA estima o tempo de uso com base nos registros disponíveis no Android. Se você autorizar a análise remota, o aplicativo pode usar inteligência artificial para sugerir ações a partir do seu perfil ou da sessão de foco. Você decide se quer segui-la ou descartá-la.
+
+1.5 Ajustes e melhorias no aplicativo
+
+Podemos corrigir falhas, acrescentar, alterar ou descontinuar recursos. Se uma mudança ou descontinuação afetar de forma relevante o uso do FluIA, informaremos o que muda e a partir de quando, com antecedência sempre que possível. Uma medida urgente para proteger a segurança, conter abuso ou cumprir a lei pode exigir ação imediata; nesses casos, comunicaremos o que for possível depois, conforme a lei. As regras para atualização do aplicativo e destes termos estão nas seções 2.3.4 e 3.1.
+
+1.6 Acesso aos recursos locais e remotos
+
+Você pode usar recursos locais sem login, respeitadas as permissões de cada um. Para receber sugestões remotas, é necessário ter uma conta autorizada, habilitar a análise remota e ter conexão à internet. A conexão pode consumir dados do seu plano móvel. A seção 3.3 explica como o estado do aparelho e a disponibilidade do serviço afetam a experiência.
+
+2 Seus compromissos ao usar o FluIA
+
+2.1 Quem pode usar o FluIA
+
+O FluIA é destinado a pessoas adultas. Para usar o aplicativo, você deve:
+
+• Usar um aparelho Android compatível que você tenha autorização para utilizar.
+
+• Se o recurso pedir login, usar uma conta legítima e fornecer informações corretas.
+
+• Se fizer login, manter as credenciais em sigilo e relatar suspeitas de uso indevido.
+
+Você não pode usar o FluIA se:
+
+• Tiver menos de 18 anos.
+
+• Estiver legalmente impedido de usar o serviço.
+
+• Seu acesso estiver suspenso. Se a medida se limitar a um recurso, a restrição vale para esse recurso, conforme a seção 3.2.
+
+2.2 O que você pode inserir e fazer no FluIA
+
+Use o FluIA de forma lícita para acompanhar seus hábitos e metas. Você não pode praticar nem ajudar outras pessoas a praticar as seguintes condutas:
+
+1. Usar os campos do aplicativo para enganar, fraudar, ameaçar, discriminar ou inserir informações ou materiais em violação de direitos de terceiros. Informe apenas o necessário para o recurso. Evite inserir informações de saúde, dados bancários, senhas ou dados privados de outras pessoas.
+
+2. Inserir código malicioso ou interferir no funcionamento do aplicativo ou dos serviços, inclusive com solicitações que os sobrecarreguem.
+
+3. Acessar ou tentar acessar contas, perfis ou dados sem autorização. Coletar dados do serviço por meios automatizados exige autorização.
+
+4. Pedir, coletar ou usar indevidamente senhas e outras credenciais de acesso de terceiros.
+
+5. Apresentar relatos ou pedidos de revisão deliberadamente falsos.
+
+6. Burlar permissões, suspensões ou controles de acesso, inclusive por outra conta.
+
+7. Apresentar uma sugestão de IA como avaliação humana ou profissional para enganar outra pessoa. Respeite a privacidade de terceiros ao compartilhar capturas, relatórios ou sugestões.
+
+Você pode relatar violações de direitos, inclusive de propriedade intelectual, conforme a seção 3.4. Para medidas por infrações relevantes, consulte a seção 3.2.
+
+2.3 Permissões que você nos concede
+
+O FluIA pede permissões de acordo com o recurso. O aceite destes termos é separado das permissões concedidas nos ajustes do Android e da autorização para análise remota em Privacidade.
+
+2.3.1 Seus textos
+
+Você mantém os direitos que tem sobre os textos que escreve no aplicativo, como o objetivo de uma sessão de foco. Você decide se quer usar esses textos também fora do FluIA, desde que respeite os direitos de outras pessoas.
+
+2.3.2 Uso dos textos e permissões para os recursos
+
+Usamos as informações que você fornece para entregar o recurso escolhido. Por exemplo, usamos o objetivo que você escreve para acompanhar a sessão de foco e podemos incluí-lo no pedido de sugestão se você autorizar a análise remota.
+
+• Estatísticas de uso. Se você permitir, o FluIA consulta quais aplicativos estiveram em uso, em que horários e por quanto tempo. Também consulta eventos como a troca de aplicativo ou o bloqueio da tela. Essa permissão não dá acesso a mensagens, fotos, senhas ou ao que você digita em outros aplicativos.
+
+• Notificações. Com essa permissão, o FluIA exibe seus avisos sem ler os de outros apps. Você precisa dela para iniciar o monitor de foco e receber avisos automáticos de metas. Os avisos de sugestões dependem também da preferência no perfil.
+
+• Perfil, metas e foco. O FluIA usa as prioridades, a rotina e as preferências que você informa no perfil. Usa a referência diária, o horário de descanso e a tolerância nas metas. Na sessão de foco, usa o objetivo, a duração, a lista de apps escolhidos e o limite de uso fora dela.
+
+• Conta e análise remota. O login usa e-mail e senha. Se você autorizar a análise remota, o FluIA envia uma credencial da conta para validar o acesso ao serviço. Os pedidos de sugestão não incluem sua senha. O que mais é enviado depende do fluxo:
+
+– Sugestão inicial. As respostas e um identificador do perfil e, quando disponíveis, o período, o fuso horário e o resultado da consulta de uso. Se houver um resumo de uso, ele pode incluir nomes, identificadores e tempos de uso dos aplicativos. O nome ou apelido informado no perfil fica no aparelho.
+
+– Sugestão de foco. O pedido pode ser feito em segundo plano durante uma sessão ativa. O envio inclui objetivo, duração, limite, lista de apps escolhidos, horários da sessão, tempo fora da lista e contagem de eventos. Os registros individuais dos eventos ficam no aparelho.
+
+2.3.3 Como revogar permissões ou excluir dados
+
+• Use Acesso ao uso, nos ajustes do Android, para impedir novas leituras do FluIA. Nos ajustes de notificações do Android, você pode desligar os avisos do aplicativo. Use Metas para desligar apenas seus avisos automáticos.
+
+• Abra Privacidade para revisar ou excluir seu perfil no aparelho. Para interromper novos pedidos remotos, toque em Gerenciar autorizações e escolha Revogar análise remota.
+
+• Revogar a autorização ou remover o perfil local não apaga automaticamente os dados já enviados. Para pedir acesso, correção ou exclusão de dados pessoais, conforme o caso, consulte a Política de Privacidade. Esses pedidos são diferentes de sair da conta ou limpar informações no aparelho.
+
+2.3.4 Atualizações do aplicativo
+
+Para instalar ou atualizar o FluIA, siga as instruções da distribuição que você utiliza e verifique a compatibilidade com o Android. Aceitar estes termos não autoriza a instalação automática de atualizações pelo FluIA.
+
+2.4 Uso do software, das marcas e dos materiais do FluIA
+
+Os direitos sobre o software, a interface, as marcas e os materiais do FluIA permanecem com seus titulares. Para usar marcas ou materiais protegidos fora do aplicativo, observe a autorização ou a licença do titular e os usos permitidos em lei. O uso, a cópia e a modificação de componentes com licenças próprias, inclusive de código aberto, seguem as condições dessas licenças. Estes termos não restringem permissões concedidas por uma licença de código aberto para o componente a que ela se refere. Uma sugestão pode apontar para uma referência externa. A indicação não significa endosso da fonte nem cria vínculo com quem a publica. Ao abrir um site externo, consulte as condições e as informações de privacidade desse site.
+
+3 Disposições adicionais
+
+3.1 Atualização dos Termos de Uso
+
+Podemos atualizar estes termos para refletir mudanças no aplicativo, esclarecer condições de uso, tratar questões de segurança ou atender a exigências legais. Quando houver uma mudança relevante:
+
+• Informaremos o que mudou e quando a nova versão começa a valer, pelos meios oficiais de comunicação disponíveis.
+
+• Você poderá consultar a nova versão antes da vigência, salvo se a lei exigir aplicação imediata.
+
+• Se a mudança exigir novo aceite ou nova autorização para um recurso, cada escolha necessária será solicitada separadamente.
+
+A data no início deste documento indica quando o texto foi atualizado. Se você não concordar com a nova versão, pode deixar de usar o FluIA.
+
+3.2 Suspensão ou encerramento da conta e do acesso
+
+O acesso pode ser restringido ou suspenso na medida necessária em caso de descumprimento relevante ou repetido destes termos, risco à segurança das pessoas, dos dados ou do serviço, ou obrigação legal. Isso pode incluir a restrição de um recurso conectado, sem impedir o uso dos demais, quando a medida puder ser limitada àquele recurso. Quando for possível agir sem aumentar o risco e dentro do que a lei permite, a equipe avisará antes de restringir o acesso e dará a você a oportunidade de esclarecer ou corrigir o problema. Se for necessário agir imediatamente, informaremos depois, quando permitido, o motivo, o alcance da medida e como pedir revisão. A seção 3.4 explica como contestar a decisão. Avisos sobre uma restrição são diferentes das notificações de foco e de metas. Você pode deixar de usar o aplicativo quando quiser. Sair da conta ou desinstalar o FluIA não exclui automaticamente a conta nem os dados já enviados. Para pedidos sobre a conta, consulte a seção 3.4. Para pedidos de exclusão de dados pessoais, consulte a seção 2.3.3 e a Política de Privacidade.
+
+3.3 Limites de responsabilidade
+
+O funcionamento do FluIA depende das condições em que cada recurso é usado. Em especial:
+
+• Android. Os relatórios são estimativas baseadas nos registros disponíveis no aparelho. Eles não medem sua atenção. Permissões desativadas, economia de bateria ou interrupção do monitor podem atrasar ou impedir leituras e avisos. Se um aviso atrasar, você pode ultrapassar um limite de uso antes de recebê-lo.
+
+• Conexão e disponibilidade. Quando a conexão falha ou o serviço remoto está indisponível, um pedido de sugestão pode atrasar ou não ser atendido.
+
+• Sugestões de IA. Uma sugestão pode estar incompleta, conter erros ou não servir à sua situação. Use-a como apoio para decidir sobre seus hábitos digitais. Confira se a sugestão é adequada à sua situação antes de agir. O FluIA não fornece diagnóstico, tratamento nem orientação profissional de saúde. Não use estimativas ou sugestões como única base para decisões importantes sobre você ou outras pessoas.
+
+Cabe à equipe prestar o serviço com o cuidado devido, explicar como os recursos funcionam, adotar as medidas de segurança exigidas por lei e tomar as providências cabíveis diante de falhas. Cabe a você usar o aplicativo conforme estes termos, proteger suas credenciais e decidir como aplicar as sugestões. Se uma falha do serviço ou informação insuficiente sobre seu uso ou seus riscos causar dano, a responsabilidade e a reparação cabível seguem a legislação aplicável. A responsabilidade pela conduta de quem usa o aplicativo ou de terceiros também é definida pela lei. Os limites descritos nesta seção não reduzem as garantias, os direitos nem a reparação que a lei assegura.
+
+3.4 Solução de conflitos
+
+Se houver um meio de contato do FluIA informado na distribuição, você pode usá-lo para tirar dúvidas, relatar falhas ou uso indevido e pedir revisão de uma medida de acesso. Ao relatar um problema, descreva o recurso, o que aconteceu e, se souber, a versão do aplicativo. Se precisar anexar uma captura, esconda dados que não sejam necessários para entender o problema. Não envie senhas ou credenciais. Para exercer direitos sobre dados pessoais, consulte a Política de Privacidade. No Brasil, você pode recorrer aos órgãos de defesa do consumidor, como o Procon, quando se tratar de uma relação de consumo, e à Justiça competente de acordo com a lei. Você pode usar as vias legais cabíveis mesmo que não tenha procurado a equipe primeiro.
+
+3.5 Disposições gerais
+
+a) Documentos complementares. A Política de Privacidade complementa estes termos. As licenças próprias regem o uso dos componentes a que se referem, conforme a seção 2.4.
+
+b) Autonomia das cláusulas. Se uma cláusula for inválida, as demais podem continuar a valer quando forem independentes e a lei permitir. A decisão sobre um caso específico não altera o texto destes termos. As atualizações seguem a seção 3.1.
+
+c) Comentários sobre o aplicativo. Você pode enviar comentários pelo meio de contato indicado na distribuição, se houver. A equipe pode usar o retorno enviado por você para entender o problema ou avaliar melhorias. O envio não transfere os direitos sobre o texto nem autoriza sua publicação. Se o comentário contiver dados pessoais, aplica-se a Política de Privacidade.
+
+4 Outros termos e políticas aplicáveis
+
+• Política de Privacidade. Explica as finalidades de uso dos dados pessoais, seu compartilhamento, os critérios de conservação e como exercer seus direitos.
+
+• Licenças de componentes. Estabelecem as condições de uso dos componentes do aplicativo distribuídos sob licença própria.

@@ -1212,6 +1212,7 @@ internal fun PermissionsSetupScreen(
             color = MaterialTheme.colorScheme.error,
         )
     }
+    LegalDocumentsNotice()
     // Cada autorização tem sua própria ação. Nunca abrir ajustes e um diálogo runtime juntos.
     if (welcomeCompleted) {
         PrimaryAction(if (compact) "Voltar" else "Voltar ao FluIA", onBackToMain)

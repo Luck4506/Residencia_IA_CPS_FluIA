@@ -1,0 +1,137 @@
+Versão 1.0 • 11 de dezembro de 2026
+
+1 O que esta Política abrange?
+
+Esta Política explica como o FluIA, aplicativo Android do projeto da Residência Tecnológica em IA, usa informações para mostrar hábitos de uso, acompanhar metas e sessões de foco e oferecer sugestões. Ela se refere à versão experimental entregue pela equipe, um MVP, ou seja, uma primeira versão com funcionalidades limitadas. O FluIA ainda não está disponível na Google Play Store. Controles como exportação de dados e exclusão remota não são oferecidos automaticamente nessa versão. O FluIA é voltado a pessoas com 18 anos ou mais. Esta Política é separada dos Termos de Uso. Aceitar os Termos não concede acesso às estatísticas do Android, não ativa as notificações e não liga a análise remota. Você escolhe cada uma dessas opções separadamente.
+
+O que é importante saber
+
+• Você pode usar recursos locais sem login, conforme as permissões do aparelho. Entrar na conta e autorizar análise remota são escolhas distintas.
+
+• Quando você habilita a análise remota, o servidor pode receber respostas do perfil ou um resumo da sessão de foco, de acordo com o recurso. A leitura das estatísticas de uso não dá acesso ao conteúdo de suas mensagens, fotos ou senhas.
+
+• Desativar a análise remota interrompe novos pedidos desse tipo. Isso não apaga o que já foi enviado. Você pode falar com a equipe para pedir informações ou exercer seus direitos, conforme as seções 6 e 12.
+
+2 Quais informações usamos e de onde vêm?
+
+2.1 O que você fornece
+
+• Conta. Se você entrar, informa e-mail e senha ao recurso de login. O provedor de autenticação verifica a conta. O serviço de recomendações recebe uma credencial temporária para validar seu acesso, não a senha da conta.
+
+• Perfil. Você pode informar um nome ou apelido e responder perguntas sobre prioridades, rotina, usos que considera essenciais e tipo de ajuda ou aviso que prefere. Nome e apelido do perfil ficam no aplicativo e não integram os pedidos de sugestão descritos nesta Política.
+
+• Metas e foco. Você escolhe uma referência diária de uso, horário de descanso, tolerância e preferências de avisos. Ao configurar o foco, informa objetivo, duração, aplicativos escolhidos e o limite de tempo fora da lista. O objetivo é um campo de texto livre: não inclua senhas, detalhes de saúde, informações bancárias nem dados desnecessários de outras pessoas.
+
+• Contato com a equipe. Ao escrever para os canais informados nesta Política, você nos fornece seu endereço de e-mail, sua mensagem e eventuais anexos. Envie somente o necessário para explicar o pedido.
+
+2.2 O que obtemos do Android e do funcionamento do app
+
+• Estatísticas e eventos de uso. Com a permissão de acesso ao uso, o FluIA pode ler quais aplicativos estiveram em uso, seus nomes ou identificadores, horários e durações estimadas. Também pode usar eventos como uma troca de aplicativo ou o bloqueio da tela para estimar os períodos de uso. Isso não revela o conteúdo aberto dentro deles, o que foi digitado ou o motivo real do uso.
+
+• Estado dos recursos. O FluIA pode manter localmente o estado de uma sessão ou dos avisos, o resumo de uso consultado, cartões recebidos ou descartados e as preferências necessárias para cada recurso. Os eventos individuais do Android não fazem parte dos pedidos remotos descritos abaixo.
+
+• Dados técnicos. Na comunicação com o servidor, o serviço pode usar um identificador do pedido e informações técnicas da conexão. Registros operacionais do serviço foram projetados para registrar o funcionamento, como tempo de resposta e códigos de erro, sem incluir conteúdo de pedidos, perfil ou credencial nos registros do próprio aplicativo verificados. Essa descrição não é uma garantia sobre todos os registros dos provedores externos.
+
+2.3 O que muda se você não conceder acesso?
+
+Sem acesso ao uso, o FluIA não consegue atualizar estatísticas nem acompanhar uma sessão de foco a partir de dados reais. Sem notificações, você não recebe avisos do FluIA e o monitor de foco e os avisos automáticos de metas podem depender dessa permissão para iniciar. Sem conta ou sem autorizar análise remota, você não recebe sugestões que dependem do servidor. A autorização do Android para notificações não permite ao FluIA ler notificações de outros aplicativos.
+
+3 Por que e como usamos essas informações?
+
+• Mostrar hábitos, metas e foco. Usamos eventos e totais estimados para montar os resumos de uso, comparar medidas com as metas que você escolheu e verificar o tempo fora dos aplicativos permitidos durante uma sessão. Os avisos locais de metas não precisam de análise remota.
+
+• Personalizar sugestões solicitadas ou autorizadas. Se habilitar a análise remota, podemos considerar as respostas do perfil ou o resumo de foco para recomendar um próximo passo. Um aviso só pode aparecer conforme o recurso, a configuração e as permissões aplicáveis. A sugestão não é um diagnóstico nem representa uma decisão obrigatória sobre você.
+
+• Proteger a conta e operar o serviço. A autenticação e a validação dos pedidos ajudam a impedir acesso por outra conta ou sem autorização. Registros técnicos podem servir para investigar falhas e medir o funcionamento do serviço.
+
+• Responder a pedidos. Usamos os dados da sua mensagem para entender e responder à dúvida, corrigir um problema ou encaminhar uma solicitação de privacidade ao responsável.
+
+Exemplo: você pode consultar as estatísticas e configurar uma meta no Android sem configurar análise remota. Já se habilitar uma sugestão para uma sessão de estudo, o objetivo que você escreveu pode seguir com o resumo, porque ajuda a entender o contexto.
+
+4 O que sai do aparelho e quando?
+
+Os fluxos conectados não funcionam todos do mesmo jeito. Além da conexão, um pedido de recomendação remota exige conta autorizada e a opção de análise remota ativa.
+
+• Login. O serviço de autenticação processa a entrada na conta. A credencial de sessão é usada nas chamadas conectadas que exigem identificação.
+
+• Sugestão inicial. O pedido pode incluir as respostas e um identificador do perfil, o período, o fuso horário e o resultado da consulta de uso. Quando há resumo de uso, ele pode conter nomes ou identificadores dos aplicativos e tempo de uso em primeiro plano.
+
+• Sugestão durante o foco. Durante uma sessão ativa, o app pode enviar objetivo, duração, limite, lista de aplicativos escolhidos, horários da sessão, tempo total fora da lista e contagem de eventos. Os detalhes de cada evento observado não são enviados nesse fluxo. O app tenta verificar novamente conta e autorização ao enviar e ao receber a resposta.
+
+Uma lista de aplicativos e seus horários pode revelar hábitos, mesmo sem mostrar o conteúdo que você abriu. Por isso, trate o resumo como informação pessoal. A análise usa as informações relevantes ao pedido para executar uma recomendação. Esta Política não autoriza um uso adicional para publicidade ou treinamento próprio de modelos pelo FluIA. Eventuais regras de uso e retenção pelos provedores externos dependem do serviço e da configuração contratados.
+
+5 Com quem essas informações podem ser compartilhadas?
+
+O FluIA não oferece feed público, rede de contatos nem compartilhamento social embutido nos fluxos descritos. Quando você escolhe copiar uma sugestão ou compartilhar uma captura por conta própria, o envio ocorre fora desses fluxos. Reduza ou oculte os dados pessoais antes de compartilhar. Na configuração hospedada documentada para o MVP, os serviços a seguir têm funções distintas:
+
+• Google Firebase Authentication: verifica o login e emite a credencial usada para identificar a conta.
+
+• Railway: hospeda o serviço que recebe o pedido autorizado e devolve a recomendação.
+
+• Google Gemini API: quando a configuração usa esse serviço, recebe o contexto selecionado pelo servidor para gerar ou revisar uma orientação. O contexto de uma resposta de IA não é o mesmo que o histórico bruto do Android.
+
+Esses fornecedores não são o canal de privacidade do FluIA. Os termos, as regiões de processamento e os prazos efetivos variam conforme a configuração e devem ser confirmados antes de uma distribuição mais ampla. O contato institucional da Residência não significa que o Instituto ou a PUC recebem automaticamente estatísticas, perfil ou resumos de foco.
+
+6 Como você controla, corrige ou exclui suas informações?
+
+• Interromper o acesso às estatísticas: nos ajustes do Android, desative o acesso especial Acesso ao uso para o FluIA. Isso impede novas leituras pelo aplicativo; não apaga os registros que o Android mantém.
+
+• Mudar avisos: ajuste as preferências no perfil, desligue avisos automáticos em Metas ou desative as notificações do FluIA nos ajustes do Android.
+
+• Gerenciar o perfil: em Privacidade, consulte, revise ou exclua o perfil local pelas opções disponíveis. Metas e sessões têm controles próprios.
+
+• Parar a análise remota: em Privacidade, abra Gerenciar autorizações e escolha Revogar análise remota. Isso impede novos pedidos desse tipo. Se você sair da conta, desinstalar o app ou excluir o perfil local, a conta e os dados que já foram enviados não são excluídos automaticamente.
+
+• Pedir acesso, correção ou exclusão de dados remotos: envie uma solicitação à equipe conforme a seção 12. A versão atual não tem exportação automática nem um botão para excluir dados remotos de ponta a ponta. Isso não retira seu direito de solicitar essas medidas quando cabíveis.
+
+7 Por quanto tempo as informações são mantidas?
+
+• No aparelho. Perfil, metas, preferências, resumos de uso, estado de sessão e cartões podem permanecer disponíveis enquanto forem necessários ao recurso ou até que sejam removidos pelos controles disponíveis. Alguns dados são salvos em área privada do app, fora do backup normal do Android. Limpar dados do aplicativo ou desinstalá-lo normalmente remove o conteúdo local do app, não os registros do Android nem o que já saiu do aparelho.
+
+• Na conta, no serviço e nos provedores. Os dados da conta, os registros operacionais e eventuais registros de processamento são geridos separadamente. Não está definido um prazo único para o MVP nem há descarte remoto de ponta a ponta confirmado. Revogação, desinstalação e exclusão local não devem ser interpretadas como confirmação de descarte remoto.
+
+• Nos canais de contato. Mensagens e documentos enviados podem ficar registrados no e-mail para responder ao pedido e registrar seu atendimento. Não envie anexos com detalhes que não sejam relevantes.
+
+Os prazos por categoria, o descarte em cada prestador e as hipóteses de guarda por obrigação legal ainda precisam ser confirmados pela equipe antes de ampliar a distribuição. Solicitações de acesso ou exclusão são recebidas pelos canais desta Política e tratadas conforme a lei aplicável, incluindo as hipóteses em que a conservação for permitida ou exigida.
+
+8 Onde as informações podem ser processadas?
+
+Os recursos locais processam dados no Android. Quando você usa o login ou a análise remota, os provedores podem operar em infraestrutura fora do Brasil, dependendo do ambiente usado. O projeto ainda precisa confirmar as regiões e os mecanismos de transferência internacional aplicáveis ao ambiente experimental. Esta Política não afirma que todo dado fica no Brasil, nem que um mecanismo específico já foi adotado. Transferências, quando ocorrerem, devem observar a legislação brasileira aplicável. Você pode pedir informações atualizadas à equipe.
+
+9 Como protegemos as informações e tratamos solicitações legais?
+
+A versão documentada separa as autorizações de uso do aparelho e de envio, verifica a conta nos pedidos conectados, usa comunicação HTTPS no ambiente hospedado e restringe ao armazenamento privado do app os dados locais dos recursos descritos, conforme o caso. Nenhum recurso elimina todos os riscos: proteja sua conta e o acesso ao aparelho e comunique à equipe suspeitas de uso indevido ou falha.
+
+Dados podem ser preservados ou comunicados quando uma obrigação legal ou ordem válida de autoridade competente exigir, nos limites aplicáveis. Se houver um incidente, a equipe deve avaliar o ocorrido e observar as regras aplicáveis de comunicação ao responsável, às pessoas afetadas e à autoridade. Esta Política não substitui esse procedimento.
+
+10 Como você será informado sobre mudanças?
+
+A data e a versão estão no início do documento. Mudanças relevantes devem ser indicadas no mesmo canal usado para disponibilizar a Política ou a versão do aplicativo. Se houver mudança que exija nova autorização, ela deverá ser solicitada separadamente; continuar usando os recursos locais não ativa análise remota.
+
+11 Direitos de proteção de dados no Brasil
+
+A Lei Geral de Proteção de Dados Pessoais (LGPD) prevê, conforme o caso, direitos como:
+
+• Confirmar se seus dados são tratados, acessar e corrigir informações;
+
+• Conhecer as entidades com as quais houve compartilhamento e ser informado sobre a possibilidade de não consentir e suas consequências;
+
+• Revogar o consentimento quando ele se aplicar e pedir eliminação dos dados tratados com base nele, ressalvadas as hipóteses legais de conservação;
+
+• Solicitar anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a LGPD, e pedir portabilidade nos termos aplicáveis;
+
+• Questionar tratamento irregular e solicitar revisão ou informações sobre decisões exclusivamente automatizadas que afetem seus interesses, quando aplicável. As sugestões do FluIA são opcionais;
+
+• Apresentar petição à Autoridade Nacional de Proteção de Dados, conforme o procedimento aplicável, sem prejuízo das demais vias previstas em lei.
+
+As finalidades e as condições de cada fluxo estão nas seções 2 a 5. Login e uso dos recursos locais servem para entregar o que você escolheu; a análise remota só é acionada com autorização específica. A equipe deve confirmar a base legal de cada tratamento, a identificação formal do controlador, os prestadores e a governança do ambiente antes da disponibilização pública. A autorização dentro do app não é uma autorização geral para novos usos dos dados.
+
+12 Como falar com a equipe?
+
+Para dúvidas, relatos ou pedidos de privacidade, envie um e-mail com o assunto Privacidade FluIA. Descreva qual recurso utilizou e o que deseja solicitar. Se necessário, a equipe pode pedir somente as informações suficientes para verificar que você é a pessoa titular ou está autorizada a representá-la. Não envie senha, código de verificação ou documentos sensíveis no primeiro contato.
+
+• Equipe do FluIA, contato do projeto: lucasfg2805@gmail.com.
+
+• Residência em IA do Instituto Eldorado: residencia-ia@eldorado.org.br.
+
+O canal institucional é uma alternativa para encaminhamento. Estes contatos não identificam, por si sós, o controlador dos dados nem um encarregado formalmente designado.
