@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="285" android:viewportHeight="285">
+    <!-- O Android colore a silhueta alfa dos ícones pequenos de notificação. -->
+    <group android:translateX="-113" android:translateY="-145">
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="13" android:strokeLineCap="round"
+            android:pathData="M256,162 C232,146 174,156 174,212 C174,252 210,268 256,268 C302,268 338,252 338,212 C338,156 280,146 256,162 Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M202,200 C207,189 221,189 226,200 M286,200 C291,189 305,189 310,200 M244,200 C244,195 268,195 268,200 C268,206 261,212 256,212 C251,212 244,206 244,200 Z M237,216 C246,227 266,227 275,216 M180,262 C164,286 148,318 144,352 M332,262 C348,286 364,318 368,352 M144,352 C122,384 146,420 200,420 L312,420 C366,420 390,384 368,352 M144,352 C164,334 212,344 256,382 M368,352 C348,334 298,344 256,382 C242,394 234,408 234,420" />
+    </group>
+</vector>

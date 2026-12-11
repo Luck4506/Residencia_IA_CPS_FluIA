@@ -9,6 +9,7 @@ import android.net.Uri
 import android.util.AtomicFile
 import androidx.core.app.NotificationCompat
 import com.fluia.fluiagent.MainActivity
+import com.fluia.fluiagent.R
 import com.fluia.fluiagent.chat.defaultChatIdentity
 import com.fluia.fluiagent.focus.FocusState
 import com.fluia.fluiagent.focus.focusChatContext
@@ -150,7 +151,7 @@ class BackgroundSessionAnalysis(private val context: Context) {
             .putExtra(EXTRA_SCOPE, scope).putExtra(EXTRA_SUGGESTION, suggestionId)
         val pending = PendingIntent.getActivity(context, 202, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(202, NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_fluia_notification)
             .setContentTitle("Tenho uma sugestão para você")
             .setContentText("Seu limite fora do foco foi ultrapassado. Que tal ver uma sugestão?")
             .setContentIntent(pending).setAutoCancel(true)

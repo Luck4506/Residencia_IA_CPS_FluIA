@@ -977,16 +977,7 @@ private fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(88.dp),
-                ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("❋", style = MaterialTheme.typography.displaySmall)
-                    }
-                }
+                FluiaLogo(Modifier.size(88.dp))
                 Text("FluIA", style = MaterialTheme.typography.displayMedium)
                 Text(
                     "Mais clareza sobre seus hábitos digitais, no seu ritmo.",
@@ -1349,16 +1340,10 @@ private fun SoftBackButton(onClick: () -> Unit) {
     }
 }
 
-/** Marca ❋ usada no topo direito das telas de introdução. */
+/** Marca usada no topo direito das telas de introdução. */
 @Composable
 private fun FluiaAppMark() {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-    ) {
-        Text("❋", Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge)
-    }
+    FluiaLogo(Modifier.size(44.dp))
 }
 
 @Composable

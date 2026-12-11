@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+
+    <clipPath id="head-clip">
+      <path d="M 256 162 C 232 146, 174 156, 174 212 C 174 252, 210 268, 256 268 C 302 268, 338 252, 338 212 C 338 156, 280 146, 256 162 Z" />
+    </clipPath>
+  </defs>
+
+
+  <rect x="40" y="40" width="432" height="432" rx="116" fill="#065A54" />
+
+
+  <path d="M 112 288 A 150 150 0 1 1 400 288" fill="none" stroke="#C9A0FA" stroke-width="12" stroke-linecap="round" />
+
+
+  <path d="M 68 298 C 102 300, 124 324, 120 358 C 86 356, 66 332, 68 298 Z" fill="#A3F785" />
+
+
+  <path d="M 444 298 C 410 300, 388 324, 392 358 C 426 356, 446 332, 444 298 Z" fill="#A3F785" />
+
+
+  <g id="sloth-head">
+
+    <path d="M 256 162 C 232 146, 174 156, 174 212 C 174 252, 210 268, 256 268 C 302 268, 338 252, 338 212 C 338 156, 280 146, 256 162 Z" fill="#FFFFFF" />
+
+
+    <g clip-path="url(#head-clip)">
+      <path d="M 164 202 C 188 182, 224 176, 234 196 C 240 208, 226 218, 206 222 C 188 226, 172 236, 164 242 Z" fill="#DEC0FB" />
+      <path d="M 348 202 C 324 182, 288 176, 278 196 C 272 208, 286 218, 306 222 C 324 226, 340 236, 348 242 Z" fill="#DEC0FB" />
+    </g>
+
+
+    <path d="M 202 200 C 207 189, 221 189, 226 200" fill="none" stroke="#065A54" stroke-width="6.5" stroke-linecap="round" />
+    <path d="M 286 200 C 291 189, 305 189, 310 200" fill="none" stroke="#065A54" stroke-width="6.5" stroke-linecap="round" />
+
+
+    <path d="M 244 200 C 244 195, 268 195, 268 200 C 268 206, 261 212, 256 212 C 251 212, 244 206, 244 200 Z" fill="#065A54" />
+
+
+    <path d="M 237 216 C 246 227, 266 227, 275 216" fill="none" stroke="#065A54" stroke-width="6.5" stroke-linecap="round" />
+  </g>
+
+
+  <g id="sloth-body" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+
+    <path d="M 180 262 C 164 286, 148 318, 144 352" />
+
+    <path d="M 332 262 C 348 286, 364 318, 368 352" />
+
+
+    <path d="M 144 352 C 122 384, 146 420, 200 420 L 312 420 C 366 420, 390 384, 368 352" />
+
+
+    <path d="M 144 352 C 164 334, 212 344, 256 382" />
+
+    <path d="M 368 352 C 348 334, 298 344, 256 382 C 242 394, 234 408, 234 420" />
+
+
+
+    <path d="M 184 340 L 190 320" stroke-width="8" />
+    <path d="M 209 334 C 215 338, 219 344, 221 350" stroke-width="5.5" />
+    <path d="M 216 328 C 222 333, 226 339, 228 345" stroke-width="5.5" />
+
+
+    <path d="M 328 340 L 322 320" stroke-width="8" />
+    <path d="M 303 334 C 297 338, 293 344, 291 350" stroke-width="5.5" />
+    <path d="M 296 328 C 290 333, 286 339, 284 345" stroke-width="5.5" />
+  </g>
+</svg>

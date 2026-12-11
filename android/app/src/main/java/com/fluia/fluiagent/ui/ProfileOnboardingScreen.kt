@@ -388,11 +388,7 @@ internal fun ProfileNameStep(
 @Composable
 private fun ProfileBubble(text: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                Text("F", color = MaterialTheme.colorScheme.onPrimary)
-            }
-        }
+        FluiaLogo(Modifier.size(36.dp), contentDescription = "FluIA")
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,

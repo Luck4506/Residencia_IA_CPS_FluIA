@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fluia.fluiagent.MainActivity
+import com.fluia.fluiagent.R
 import com.fluia.fluiagent.focus.FocusStore
 import com.fluia.fluiagent.usage.*
 import org.json.JSONArray
@@ -38,7 +39,7 @@ class AndroidToolActions(context: Context, private val clock: Clock = Clock.syst
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val id = nextNotification.incrementAndGet()
         val notification = NotificationCompat.Builder(appContext, channel)
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("FluIA · agente de ação")
+            .setSmallIcon(R.drawable.ic_fluia_notification).setContentTitle("FluIA · agente de ação")
             .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(when (priority) {
                 "alta" -> NotificationCompat.PRIORITY_HIGH

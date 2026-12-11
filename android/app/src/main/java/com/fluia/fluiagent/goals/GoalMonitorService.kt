@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fluia.fluiagent.MainActivity
+import com.fluia.fluiagent.R
 import com.fluia.fluiagent.usage.AndroidUsageRepository
 import com.fluia.fluiagent.usage.UsageAccessChecker
 import com.fluia.fluiagent.usage.UsageAccessStatus
@@ -137,7 +138,7 @@ class GoalMonitorService : Service() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun ongoing(): Notification = NotificationCompat.Builder(this, ONGOING_CHANNEL)
-        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setSmallIcon(R.drawable.ic_fluia_notification)
         .setContentTitle("FluIA · metas em acompanhamento")
         .setContentText("Avisos locais fora da sessão de foco")
         .setContentIntent(openApp())
@@ -148,7 +149,7 @@ class GoalMonitorService : Service() {
     private fun notifyAlert(id: Int, title: String, body: String) {
         if (manager.getNotificationChannel(ALERT_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return
         manager.notify(id, NotificationCompat.Builder(this, ALERT_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_fluia_notification)
             .setContentTitle(title).setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

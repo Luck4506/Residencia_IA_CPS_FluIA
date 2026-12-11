@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.fluia.fluiagent.MainActivity
+import com.fluia.fluiagent.R
 import com.fluia.fluiagent.usage.UsageAccessChecker
 import com.fluia.fluiagent.usage.UsageAccessStatus
 import java.util.UUID
@@ -201,7 +202,7 @@ class FocusMonitorService : Service() {
                 notifications.notify(
                     101,
                     NotificationCompat.Builder(this@FocusMonitorService, ALERT_CHANNEL)
-                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setSmallIcon(R.drawable.ic_fluia_notification)
                         .setContentTitle("Vamos retomar o foco?")
                         .setContentText("O tempo fora dos apps permitidos ultrapassou seu limite.")
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -240,7 +241,7 @@ class FocusMonitorService : Service() {
         )
         val title = if (standby) "FluIA · monitor em espera" else "FluIA · monitor de foco ativo"
         return NotificationCompat.Builder(this, "focus_monitor")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_fluia_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openApp())

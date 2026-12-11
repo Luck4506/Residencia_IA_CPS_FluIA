@@ -1,0 +1,4 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_fluia_notification"
+    android:insetLeft="14dp" android:insetTop="14dp"
+    android:insetRight="14dp" android:insetBottom="14dp" />
